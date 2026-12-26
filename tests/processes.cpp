@@ -48,7 +48,7 @@ int child (const juce::StringArray& a)
 }
 TEST ("processes: one with limits has only what it was given")
 {
-    SECURITY_ATTRIBUTES open { sizeof (open), nullptr, TRUE }; HANDLE from = nullptr, to = nullptr; CHECK (CreatePipe (&from, &to, &open, 0) != FALSE); auto* other = CreateEventW (&open, TRUE, FALSE, nullptr); auto number = [] (HANDLE h) { return String ((juce::int64) reinterpret_cast<uintptr_t> (h)); }; ProcessNeeds needs; needs.handles = { to }; needs.memory = watchedBuild ? 0 : 300 << 20; /* a watched one needs more for itself */ needs.alone = true;
+    SECURITY_ATTRIBUTES open { sizeof (open), nullptr, TRUE }; HANDLE from = nullptr, to = nullptr; CHECK (CreatePipe (&from, &to, &open, 0) != FALSE); auto* other = CreateEventW (&open, TRUE, FALSE, nullptr); auto number = [] (HANDLE h) { return String ((juce::int64) reinterpret_cast<uintptr_t> (h)); }; ProcessNeeds needs; needs.handles = { to }; needs.memory = watchedBuild ? 0 : 300 << 20; /* a watched one needs more for itself */ needs.programs = 1;
     std::unique_ptr<Process> p = std::make_unique<Process> (juce::StringArray { File::getSpecialLocation (File::currentExecutableFile).getFullPathName(), "child:limits", number (to), number (other) }, needs); CloseHandle (to); CHECK (p->started() && p->handle() != nullptr && p->members() == 1); char text[200] {}; DWORD n = 0; CHECK (ReadFile (from, text, 199, &n, nullptr) != FALSE); that (String (text) == (watchedBuild ? "memory little " : "little "), "it could only do little", text, __LINE__); const int id = p->ids().empty() ? 0 : p->ids()[0]; CHECK (alive (id)); p.reset(); CHECK (! alive (id)); CloseHandle (from); CloseHandle (other);
 }
 

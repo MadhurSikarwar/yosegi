@@ -4,7 +4,7 @@
 namespace yosegi
 {
 /** What a program gets besides its arguments. */
-struct ProcessNeeds { std::vector<void*> handles; /* that it inherits, which they have to allow. It talks through those, so what it prints goes nowhere */ juce::int64 memory = 0; /* the most that it may take, in bytes */ bool alone = false; /* it cannot start others */ };
+struct ProcessNeeds { std::vector<void*> handles; /* that it inherits, which they have to allow. It talks through those, so what it prints goes nowhere */ juce::int64 memory = 0; /* the most that it may take, in bytes */ int programs = 0; /* how many there may be at a time, itself included. 0 for no limit */ };
 
 /** A program running without a window, together with every program it starts. Its output can be read as it arrives, and unlike juce::ChildProcess it can be held for a while. No shell is involved. */
 class Process
