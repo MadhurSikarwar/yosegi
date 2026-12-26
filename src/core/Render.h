@@ -9,11 +9,12 @@ class Render
 public:
     Render (const Project&, const String& target = "master", PluginFactory* = nullptr, bool original = false);
     using Writer = std::function<void (const float* interleaved, int64 values)>;
-    struct Hooks { std::function<void (double)> progress; std::function<bool()> cancelled; };
-    /** Output frame 0 is timeline frame `start`, with all latency removed. */
+    /** `again` is called when everything that was written so far is to be forgotten, because it starts from the beginning. */
+    struct Hooks { std::function<void (double)> progress; std::function<bool()> cancelled; std::function<void()> again; };
+    /** Output frame 0 is timeline frame `start`, with all latency removed. A plugin whose delay grows on the way would be late from then on. So with `again` it starts from the beginning, with the longer delay. */
     LoudnessReport run (int64 start, int64 end, const Writer&, const Hooks& = {});
 private:
-    struct Patient : PluginFactory { explicit Patient (PluginFactory* f) : from (f) {} std::unique_ptr<Processor> create (const Effect& e, double sr) override { return from ? from->createPatient (e, sr) : nullptr; } PluginFactory* from; } patient;
+    struct Patient : PluginFactory { explicit Patient (PluginFactory* f) : from (f) {} std::unique_ptr<Processor> create (const Effect& e, double sr) override { return from ? from->createPatient (e, sr) : nullptr; } void expect (const std::vector<const Effect*>& e, double sr) override { if (from) from->expectPatient (e, sr); } PluginFactory* from; } patient; const Project project;
 public:
     Engine engine;
     /** Folds the mix into one channel, and measures it as the single channel that a mono file has. */

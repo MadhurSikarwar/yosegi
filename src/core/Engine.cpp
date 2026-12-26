@@ -45,8 +45,8 @@ static bool sound (const float* L, const float* R, int n) { float s = 0; for (in
 /** One effect plus a dry path of equal delay, so bypassing neither shifts timing nor clicks. */
 struct Engine::Slot
 {
-    Slot (FxType t, std::unique_ptr<Processor> p) : type (t), proc (std::move (p)), dry (proc ? proc->latency() : 0), instrument (proc && proc->generates()) {}
-    FxType type; std::unique_ptr<Processor> proc; DelayLine dry; const bool instrument; Smooth wet { 1 }; bool bypass = false;
+    Slot (FxType t, std::shared_ptr<Processor> p) : type (t), proc (std::move (p)), dry (proc ? proc->latency() : 0), instrument (proc && proc->generates()) {}
+    FxType type; const std::shared_ptr<Processor> proc; /* another slot takes it over when its delay changes */ DelayLine dry; const bool instrument; Smooth wet { 1 }; bool bypass = false;
     void reset() { if (proc) proc->reset(); dry.reset(); wet.cur = NAN; }
     void process (float* L, float* R, int n, bool original, double sr, const float* sl, const float* srr)
     {
@@ -70,7 +70,7 @@ struct Engine::SlotPlan
         bool moved = false;
         for (auto& l : lanes)
         {
-            const double v = curveAt (l.points, l.stepped || slot->type == FxType::plugin ? frame : frame + ahead, l.stepped, l.log); if (v == l.last) continue; l.last = v;
+            const double v = curveAt (l.points, l.index < 0 ? frame - slot->dry.len /* switched where its sound comes out */ : l.stepped || slot->type == FxType::plugin ? frame : frame + ahead, l.stepped, l.log); if (v == l.last) continue; l.last = v;
             if (l.index < 0) { slot->bypass = v < 0.5; continue; }
             if (slot->type == FxType::plugin) { if (slot->proc) slot->proc->automate (l.index, v); continue; }
             if (l.index < 100) params.p[(size_t) l.index] = v; else { auto& b = params.bands[(size_t) (l.index - 100) / 3]; (l.index % 3 == 1 ? b.freq : l.index % 3 == 2 ? b.gain : b.q) = v; } moved = true;
@@ -128,6 +128,7 @@ bool pluginState (const String& s, juce::MemoryBlock& m)
 Engine::Engine (double r, PluginFactory* f) : loudness (r), sr (r), factory (f) {}
 Engine::~Engine() { delete pending.exchange (nullptr); delete current; collect(); }
 void Engine::retryPlugins() { const juce::ScopedLock sl (prefetchLock); std::erase_if (slots, [] (auto& s) { return s.second->type == FxType::plugin && ! s.second->proc; }); }
+bool Engine::settle (bool onlyLonger) { bool r = false; for (auto& s : slots) if (s.second->type == FxType::plugin && s.second->proc) r |= s.second->proc->settle (onlyLonger); return r; }
 void Engine::collect() { for (auto& r : retired) delete r.exchange (nullptr); }
 
 std::shared_ptr<DelayLine> Engine::delayFor (const String& key, int length, std::map<String, std::shared_ptr<DelayLine>>& keep)
@@ -163,6 +164,10 @@ void Engine::setProject (const Project& p)
     }
     for (int i = 0; i < master; ++i) if (all[(size_t) i]->mute && ! automated (*all[(size_t) i], "mute") && ! (alone && i == out)) audible[(size_t) i] = false;
 
+    // Plugins are only started where they are heard. With a target that is not the master, that is a part of the project.
+    auto slotFor = [&] (std::shared_ptr<Slot> s, const Effect& e, bool heard) { if (! s || s->type != e.type) return std::make_shared<Slot> (e.type, e.type == FxType::plugin ? (factory && heard ? factory->create (e, sr) : nullptr) : makeProcessor (e.type, sr)); return s->proc && s->proc->latency() != s->dry.len ? std::make_shared<Slot> (s->type, s->proc) : s; };
+    if (factory) { std::vector<const Effect*> wanted; auto look = [&] (const std::vector<Effect>& fx) { for (auto& e : fx) if (e.type == FxType::plugin && ! slots.contains (e.id)) wanted.push_back (&e); }; for (int i : order) if (used[(size_t) i]) { for (auto& c : all[(size_t) i]->clips) if (! c.midi) look (c.effects); look (all[(size_t) i]->effects); } if (! wanted.empty()) factory->expect (wanted, sr); }
+
     std::map<String, std::shared_ptr<Slot>> nextSlots; std::map<String, std::shared_ptr<Node>> nextNodes; std::map<String, std::shared_ptr<DelayLine>> nextDelays; std::map<String, std::shared_ptr<bool>> nextRunning; std::vector<int> place ((size_t) count), lat ((size_t) count); auto files = std::make_shared<std::vector<ClipPlan>>();
     for (int i : order)
     {
@@ -176,7 +181,7 @@ void Engine::setProject (const Project& p)
                 bool rings = false; for (auto& e : c.effects)
                 {
                     // Copies of a clip have effects of their own. Should two ever share one, each still gets its own state.
-                    const auto key = nextSlots.contains (e.id) ? e.id + ":" + c.id : e.id; auto sl = slots.contains (key) ? slots[key] : nullptr; if (! sl || sl->type != e.type) sl = std::make_shared<Slot> (e.type, e.type == FxType::plugin ? (factory ? factory->create (e, sr) : nullptr) : makeProcessor (e.type, sr)); nextSlots[key] = sl;
+                    const auto key = nextSlots.contains (e.id) ? e.id + ":" + c.id : e.id; auto sl = slotFor (slots.contains (key) ? slots[key] : nullptr, e, used[(size_t) i]); nextSlots[key] = sl;
                     cp.chain.push_back ({ sl, FxParams (e, sr), e.bypass, -1, nullptr }); cp.chain.back().syncs = e.type == FxType::delay && e.get ("sync") > 0.5; cp.late += sl->dry.len; rings |= ! e.bypass && (e.type == FxType::reverb || e.type == FxType::delay || e.type == FxType::room || e.type == FxType::plugin);
                 }
                 const bool goesOn = std::any_of (played.begin(), played.end(), [&] (auto& o) { return o.start == c.end() && o.source == c.source && o.offset == c.offset + c.length; }); cp.tail = rings && c.fadeOut == 0 && ! goesOn ? (int64) (sr * 6) : 0; auto& state = nextRunning[c.id] = running.contains (c.id) ? running[c.id] : std::make_shared<bool> (false); cp.running = state; n.stage = std::max (n.stage, cp.late);
@@ -186,9 +191,7 @@ void Engine::setProject (const Project& p)
         before = std::max (before, n.stage); n.align = delayFor (t.id, before - n.stage, nextDelays); int here = before;
         for (auto& e : t.effects)
         {
-            auto s = slots.contains (e.id) ? slots[e.id] : nullptr;
-            if (! s || s->type != e.type) s = std::make_shared<Slot> (e.type, e.type == FxType::plugin ? (factory ? factory->create (e, sr) : nullptr) : makeProcessor (e.type, sr));
-            nextSlots[e.id] = s; SlotPlan sp { s, FxParams (e, sr), e.bypass, -1, nullptr, here, lanesFor (p, t, e) }; sp.syncs = e.type == FxType::delay && (e.get ("sync") > 0.5 || automated (t, "fx:" + e.id + ":sync"));
+            auto s = slotFor (slots.contains (e.id) ? slots[e.id] : nullptr, e, used[(size_t) i]); nextSlots[e.id] = s; SlotPlan sp { s, FxParams (e, sr), e.bypass, -1, nullptr, here, lanesFor (p, t, e) }; sp.syncs = e.type == FxType::delay && (e.get ("sync") > 0.5 || automated (t, "fx:" + e.id + ":sync"));
             if (auto it = side.find (e.id); it != side.end()) { sp.side = place[(size_t) it->second]; sp.sideDelay = delayFor ("side" + e.id, here - lat[(size_t) it->second], nextDelays); }
             n.chain.push_back (std::move (sp)); here += s->dry.len;
         }
@@ -211,7 +214,7 @@ void Engine::setProject (const Project& p)
 void Engine::takePlan()
 {
     auto* p = pending.exchange (nullptr); if (p == nullptr) return;
-    auto begin = [] (SlotPlan& s) { s.slot->bypass = s.bypass; if (s.slot->proc) s.slot->proc->update (s.params); };
+    auto begin = [] (SlotPlan& s) { s.slot->bypass = s.bypass; if (s.slot->proc) { s.slot->proc->planned (s.slot->dry.len); s.slot->proc->update (s.params); } };
     for (auto& n : p->nodes) { for (auto& s : n.chain) begin (s); for (auto& c : n.clips) for (auto& s : c.chain) begin (s); }
     if (auto* old = std::exchange (current, p)) for (auto& r : retired) { Plan* none = nullptr; if (r.compare_exchange_strong (none, old)) break; }
 }

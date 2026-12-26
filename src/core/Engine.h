@@ -16,6 +16,9 @@ struct PluginFactory
     virtual std::unique_ptr<Processor> create (const Effect&, double sr) = 0;
     /** The same for work that nobody listens to while it is done. Such a plugin may take its time, and when it ends, its next block throws with its name. */
     virtual std::unique_ptr<Processor> createPatient (const Effect& e, double sr) { return create (e, sr); }
+    /** These will be asked for next, one after the other. Whoever takes long to make them can begin with all of them now. */
+    virtual void expect (const std::vector<const Effect*>&, double /*sr*/) {}
+    virtual void expectPatient (const std::vector<const Effect*>& e, double sr) { expect (e, sr); }
 };
 
 /** Several numbers that belong together, handed from one thread to others without either waiting. A reader gets all of them from the same call of set, never some from one and some from another. Only one thread may set. */
@@ -91,6 +94,8 @@ public:
     void setProject (const Project&);
     /** Lets the next setProject try again to make the plugins that could not be made. */
     void retryPlugins();
+    /** True when an effect has another delay now than the engine counts with. Everything is in time again after the next setProject. Same thread as setProject. */
+    bool settle (bool onlyLonger = false);
     /** Delay in samples between timeline position and output. */
     int latency() const { return totalLatency; }
 
