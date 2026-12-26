@@ -15,8 +15,26 @@
 | 1.4 | When the backup could not be made, the version before was lost, in every way tried | FIXED | `2733c91` | Reproduced, six cases of six | `recovery: a backup that cannot be made costs no version`, `files: saving leaves a whole file, whatever happens` |
 | 1.5 | When the old version could not get its name back, the message said that what was saved before is unchanged. It lay under another name that nobody was told | FIXED | `2733c91` | Read | `saving` in the window tests |
 | 1.6 | A recovery copy that nobody had looked at was written over when it could not be put aside | FIXED | `2733c91` | Read | Not tested by itself |
+| 2.1 | **A timer that Windows does not set stopped the sound for a tenth of a second for each plugin that hangs.** What `SetWaitableTimer` said was ignored | FIXED | `fd7bda7` | Reproduced: 445.6 ms for a block of 5.3, with four plugins. Now 4.3 | `apart-deadlines` |
+| 2.2 | When the time for waiting was used up, each further plugin still cost 0.1 ms of watching | FIXED | `fd7bda7` | Reproduced: 3.2 ms for a block of 1.33, with 24 that hang. Now 1.1 | `apart-deadlines` |
+| 2.3 | In a block that was more than four blocks late, every plugin got half a block again | FIXED | `fd7bda7` | Reproduced: 10.7 ms more, with eight that hang. Now none | `apart-deadlines` |
+| 2.4 | Waiting in vain is not counted in the shared time | VERIFIED | | It was counted, because all time since the block began was taken off. Now it is counted by itself as well | `apart: all waiting in one block ends at the same moment` |
+| 2.5 | Being woken again and again makes the waiting longer than its limit | VERIFIED | `fd7bda7` | Read: the timer was set once for each block, so it did not. Now the moment is settled at the first call | `apart-work`, the program that signals all the time |
+| 2.6 | A plugin for which Windows has no timer did not start | FIXED | `fd7bda7` | Read | `apart-deadlines` |
+| 3.1 | **Plugins were not told tempo, position, bar, loop or whether the song plays** | FIXED | `b5c90fe` | Read | `transport.cpp`, `apart-song` |
+| 3.2 | An export told plugins that they are heard while they work, so one that reads from the disk may leave sounds out | FIXED | `b5c90fe` | Read. Not tried with a sample library | `apart-song` |
+| 3.3 | **At the end of a loop, tracks whose clips have effects with different delays played what lies before the loop**, for as long as the longest delay. Curves behind a delay had the same fault | FIXED | `b5c90fe` | Reproduced: 7296 wrong samples in four rounds. Not in any list | `transport: a loop plays all of itself, whatever delay its effects have` |
+| 4.1 | **FFmpeg ran without the cage after three failures in a row, unnoticed** | FIXED | `a15df21` | Reproduced by the tests that were there | `cage: without it nothing runs, unless somebody has allowed that` |
+| 4.2 | An FFmpeg that cannot work in the cage was used as it is, with one message | FIXED | `a15df21` | Read. Strict is the usual way now, and the other one has to be chosen | `cage: an FFmpeg that cannot work in it is told from one that could not be tried`, `stored` |
+| 4.3 | When Windows did not make a cage once, it was never asked again until the program ended | FIXED | `a15df21` | Read | `cage: without it nothing runs, unless somebody has allowed that` |
+| 5.1 | **Stretched sound lost up to 2.3 LU.** The cause that was written down was wrong: it is the split into two layers, and not the overlap of pieces | FIXED, for clips that are stretched from now on | `4e30323` | Reproduced, and the first explanation disproved by its own correction | `fidelity: stretching that keeps the level` |
+| 8.1 | A sound card that stopped was not noticed, and when none was left, none was opened again | FIXED, tried with a simulated card. REQUIRES MANUAL TESTING with a real one | `aee74b2` | Read | `unplugged` |
+| 8.2 | A take whose card was gone at its end was placed too late | FIXED | `aee74b2` | Read | `unplugged` |
+| 8.3 | A recording went on at another rate, so that the rest of the file played too fast or too slow | FIXED | `aee74b2` | Read | `unplugged` |
+| 8.4 | A recording that was going on when the program ended said of itself that it is empty | FIXED | `aee74b2` | Read | `unplugged` |
+| 8.5 | Nothing was done when the computer went to sleep or woke up | FIXED, tried without sleeping. REQUIRES MANUAL TESTING | `aee74b2` | Read | `unplugged` |
 | 6.1 | A set of stems counted as in use, and stayed damaged in the cache, when something else had one of its files open for a moment | FIXED | `2733c91` | Failed in 2 of 4 runs of the test that was there | `cache: everything is looked through, and what can be is mended` |
 
 ## What ran before anything was changed
 
-The version of `main` with only point 0.1 in it, on the development computer: 189 of 190 engine tests. The one that failed is 6.1.
+The version of `main` with only point 0.1 in it, on the development computer: 189 of 190 engine tests. The one that failed is 6.1. All 58 window groups passed, except for four checks of time that failed while another build was running, and passed alone.
