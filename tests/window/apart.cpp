@@ -68,7 +68,7 @@ struct Card : juce::Timer
         for (int k = 0; k < blocks; ++k)
         {
             const int n = sizes ? sizes (k) : kBlock; if (inTime && k % together == 0) { next += (LONGLONG) ((double) f.QuadPart * n * together / engine->sr); QueryPerformanceCounter (&a); if (a.QuadPart < next) { LARGE_INTEGER due; due.QuadPart = -((next - a.QuadPart) * 10000000 / f.QuadPart); SetWaitableTimer (timer, &due, 0, nullptr, nullptr, FALSE); WaitForSingleObject (timer, 100); } else next = a.QuadPart; }
-            if (before) before (k); if (inTime && k % together == 0) Patience::begin(); float L[kBlock], R[kBlock]; EngineInput in; if (keys && k % 200 == 0) { in.midi = keys; in.midiCount = 1; } if (keys && k % 200 == 100) { in.midi = keys + 1; in.midiCount = 1; } QueryPerformanceCounter (&a); engine->process (at, n, L, R, true, in); QueryPerformanceCounter (&b); if (times) { if (k % together == 0) times->push_back (0); times->back() += (double) (b.QuadPart - a.QuadPart) * 1000 / (double) f.QuadPart; } at += n; for (int i = 0; i < n; ++i) { out.push_back (L[i]); out.push_back (R[i]); }
+            if (before) before (k); if (inTime && k % together == 0) Patience::mine().begin (deviceBlock); float L[kBlock], R[kBlock]; EngineInput in; if (keys && k % 200 == 0) { in.midi = keys; in.midiCount = 1; } if (keys && k % 200 == 100) { in.midi = keys + 1; in.midiCount = 1; } QueryPerformanceCounter (&a); engine->process (at, n, L, R, true, in); QueryPerformanceCounter (&b); if (k % together == together - 1) Patience::mine().finish(); if (times) { if (k % together == 0) times->push_back (0); times->back() += (double) (b.QuadPart - a.QuadPart) * 1000 / (double) f.QuadPart; } at += n; for (int i = 0; i < n; ++i) { out.push_back (L[i]); out.push_back (R[i]); }
         }
         if (forSound) AvRevertMmThreadCharacteristics (forSound); CloseHandle (timer); return out;
     }
@@ -166,6 +166,82 @@ struct Tests
         std::vector<double> ms; Card x (all, true, p); int first = 0; for (int i = 0; i < 8; ++i) for (int k = 0; k < 3; ++k) if (auto* g = x.guest ("t" + String (i) + "p" + String (k))) first += g->processId() > 0; check ("twenty-four plugins have a process each", first == 24 && hosts() == 24, String (first) + ", started in " + String (x.started, 0) + " ms"); const int a = x.guest ("t2p1")->processId(), b = x.guest ("t5p1")->processId(), c = x.guest ("t7p1")->processId();
         int then = 0; const auto s1 = x.play (1500, true, [&] (int k) { if (k == 300) { hold (a, true); hold (b, true); endProcess (c); } if (k == 340) { hold (a, false); hold (b, false); } if (k == 1200) for (int i = 0; i < 8; ++i) for (int q = 0; q < 3; ++q) then += x.guest ("t" + String (i) + "p" + String (q))->late(); }, &ms); int late = 0, since = -then; for (int i = 0; i < 8; ++i) for (int q = 0; q < 3; ++q) since += x.guest ("t" + String (i) + "p" + String (q))->late(); for (int i = 0; i < 8; ++i) for (int k = 0; k < 3; ++k) if (k != 1 || (i != 2 && i != 5 && i != 7)) late += x.guest ("t" + String (i) + "p" + String (k))->late(); std::vector<double> calm (ms.begin(), ms.begin() + 290), storm (ms.begin() + 290, ms.begin() + 360); check ("while three fail, only they are left out", late > 0 || apartBy (s1, wrong, 316, 325) < 1e-5, String (apartBy (s1, wrong, 316, 325), 7) + ", " + String (late) + " others late"); check ("afterwards all of them are back", apartBy (s1, right, 1200, 1500) < 1e-5 || (since > 0 && since < 5 /* a busy computer */), String (apartBy (s1, right, 1200, 1500), 7) + ", " + String (since) + " late since"); check ("two that hang at once hold the sound no longer than one", within (storm, 2.67), three (storm) + ", before " + three (calm));
     }
+    /* ---------- time ---------- */
+    /** What some blocks of a sound card took, in milliseconds. */
+    struct Timing
+    {
+        double block = 0; std::vector<double> took, waited;
+        static double at (std::vector<double> v, double part) { std::sort (v.begin(), v.end()); return v.empty() ? 0 : v[(size_t) (part * (double) (v.size() - 1))]; }
+        double at (double part) const { return at (took, part); }
+        /** How many blocks waited longer than this for plugins. A computer that is busy can hold the thread itself, so one in a hundred is let pass where this is checked. */
+        int waitedOver (double ms) const { return (int) std::count_if (waited.begin(), waited.end(), [ms] (double t) { return t > ms; }); }
+        bool keeps (double ms) const { return waitedOver (ms) <= std::max (1, (int) waited.size() / 100); }
+        int missed() const { return (int) std::count_if (took.begin(), took.end(), [this] (double t) { return t > block; }); }
+        String text() const { auto q = [this] (double p) { return String (at (p), 3); }; return q (0.5) + "; " + q (0.95) + "; " + q (0.99) + "; " + (took.size() >= 1000 ? q (0.999) : String ("-")) + "; " + q (1) + "; " + String (missed()) + " of " + String ((int) took.size()) + "; " + String (at (waited, 0.99), 3) + "; " + String (at (waited, 1), 3); }
+    };
+    /** Plays the way a sound card with blocks of so many frames has it played, on a thread as Windows gives it to one. `before` runs before each block, outside of its time. `stall` keeps the thread busy at the start of each block, for that part of it, as heavy effects or another program would. */
+    static Timing drive (Card& c, int frames, int blocks, const std::function<void (int)>& before = {}, const std::function<double (int)>& stall = {})
+    {
+        Timing r; const double sr = c.engine->sr; r.block = 1000.0 * frames / sr; deviceBlock = frames / sr;
+        std::thread ([&]
+        {
+            DWORD i = 0; if (auto* h = AvSetMmThreadCharacteristicsW (L"Pro Audio", &i)) AvSetMmThreadPriority (h, AVRT_PRIORITY_CRITICAL);
+            auto* timer = CreateWaitableTimerExW (nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); float L[kBlock], R[kBlock]; double next = Patience::now();
+            for (int k = 0; k < blocks; ++k)
+            {
+                if (before) before (k); next += frames / sr; const double t = Patience::now();
+                if (t < next) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG) ((next - t) * 1e7); SetWaitableTimer (timer, &due, 0, nullptr, nullptr, FALSE); WaitForSingleObject (timer, 100); } else next = t;
+                const double from = Patience::now(); const PatienceBlock time (frames / sr); if (stall) for (const double until = from + stall (k) * frames / sr; Patience::now() < until;) YieldProcessor();
+                for (int done = 0; done < frames; done += kBlock) { const int n = std::min (kBlock, frames - done); c.engine->process (c.at, n, L, R); c.at += n; }
+                r.took.push_back ((Patience::now() - from) * 1000); r.waited.push_back ((Patience::mine().onAnswers() + Patience::mine().onSilence()) * 1000);
+            }
+            CloseHandle (timer);
+        }).join();
+        deviceBlock = 0.01; return r;
+    }
+    /** So many plugins, four on each track. */
+    Project crowd (int plugins, int rate = SR) const { Project p; p.sampleRate = rate; for (int i = 0; i < (plugins + 3) / 4; ++i) { auto t = makeTrack ("t", i); t.id = "t" + String (i); auto c = tone.p.track ("t")->clips[0]; c.id = newId(); t.clips = { c }; for (int k = 0; k < 4 && i * 4 + k < plugins; ++k) t.effects.push_back (plugin ("p" + String (i * 4 + k))); p.add (t); } return p; }
+    /** Lets some of the plugins of a crowd stand still for ten blocks of every fifty, all at the same moment. */
+    static std::function<void (int)> storms (Card& c, int from, int to) { std::vector<int> ids; for (int i = from; i < to; ++i) if (auto* g = c.guest ("p" + String (i))) ids.push_back (g->processId()); return [ids] (int k) { if (k % 50 == 20) for (int id : ids) hold (id, true); if (k % 50 == 30) for (int id : ids) hold (id, false); }; }
+    static void tell (int frames, int rate, const String& what, const Timing& t) { std::cout << "     " << frames << "; " << rate << "; " << what << "; " << t.text() << std::endl; }
+    static void tellHead() { std::cout << "     frames; rate; what; p50; p95; p99; p99.9; longest; later than the block; waited, p99; waited, longest" << std::endl; }
+    /** All waiting in one block ends at one moment, whatever goes wrong. */
+    void deadlines()
+    {
+        tellHead();
+        // A timer that Windows does not make, does not set, or that never rings. For the last one there is only the clock of Windows, whose ticks can be 16 ms apart.
+        for (int fault : { 1, 2, 3 })
+        {
+            testTimerFault = fault; Card x (all, true, crowd (8), false); const auto t = drive (x, 256, 400, storms (x, 0, 4)); testTimerFault = 0; const String what = fault == 1 ? "no timer" : fault == 2 ? "a timer that cannot be set" : "a timer that never rings";
+            tell (256, SR, what + ", 4 of 8 plugins hang", t); check (what + " does not hold the sound", x.guest ("p0") != nullptr && t.keeps (fault == 3 ? t.block + 20 : t.block * 0.9), String (Timing::at (t.waited, 1), 2) + " ms of " + String (t.block, 1));
+        }
+        // Many that hang at once share the time of one block.
+        { Card x (all, true, crowd (24), false); const auto t = drive (x, 64, 1000, storms (x, 0, 24)); tell (64, SR, "24 of 24 plugins hang", t); check ("twenty-four that hang at once are waited for no longer than one", t.keeps (t.block * 0.9), t.text()); }
+        // One block that is much too late already is no reason to wait for each plugin anew.
+        { Card x (all, true, crowd (8), false); const auto t = drive (x, 128, 400, storms (x, 0, 8), [] (int k) { return k % 50 == 20 ? 5.0 : 0.0; }); tell (128, SR, "8 of 8 hang in a block that is five blocks late", t); std::vector<double> then; for (size_t k = 20; k < t.waited.size(); k += 50) then.push_back (t.waited[k]); check ("a block that is late already waits for nobody", Timing::at (then, 0.8) < 0.1, String (Timing::at (then, 1), 3) + " ms at most in " + String ((int) then.size())); }
+        // Others have used the time up, so the plugins never get any of it. That is not their fault.
+        { Card x (all, true, crowd (4)); const auto t = drive (x, 128, 1800, {}, [] (int) { return 0.9; }); tell (128, SR, "0.9 of each block used up before", t); const auto said = x.heard(); check ("plugins that are given no time are not taken for hanging", said.isEmpty() && x.guest ("p0") && x.guest ("p0")->usable(), said); const auto after = drive (x, 128, 200); const int late = x.guest ("p0")->late(); drive (x, 128, 200); check ("and are heard as soon as there is time", x.guest ("p0")->late() - late < 5, String (x.guest ("p0")->late() - late) + " late; " + after.text()); }
+        // The sound card asks for another number of frames each time.
+        { Card x (all, true, crowd (8), false); int late = 0; for (int frames : { 480, 64, 1024, 128, 32, 441, 256 }) { const int before = lateOf (x, 8); const auto t = drive (x, frames, (int) (0.4 * SR / frames), {}); tell (frames, SR, "8 plugins, the size of the blocks changes while it plays", t); late += lateOf (x, 8) - before; } check ("blocks whose size changes are answered in time", late < 20, String (late) + " late"); }
+    }
+    static int lateOf (Card& c, int plugins) { int n = 0; for (int i = 0; i < plugins; ++i) if (auto* g = c.guest ("p" + String (i))) n += g->late(); return n; }
+    /** Every size of block at every rate, with plugins that answer, with three of eight that hang at the same moment, and on a computer that is busy. Takes more than a minute, and needs the computer to itself. */
+    void matrix()
+    {
+        tellHead(); int bad = 0; for (int rate : { 44100, 48000, 88200, 96000, 192000 })
+        {
+            Card x (all, true, crowd (8, rate), false); for (int frames : { 32, 64, 128, 256, 512, 1024 }) for (bool hang : { false, true })
+            {
+                const int blocks = juce::jlimit (3, 30, (int) (1.2 * rate / frames / 50)) * 50; /* whole rounds of the storm, so that nobody is left standing still */ const auto t = drive (x, frames, blocks, hang ? storms (x, 0, 3) : std::function<void (int)>()); tell (frames, rate, hang ? "3 of 8 hang" : "8 answer", t); bad += ! t.keeps (t.block * 0.9);
+            }
+        }
+        check ("at every rate and with every size of block the waiting ends in time", bad == 0, String (bad) + " of 60 did not");
+        {
+            std::atomic<bool> stop { false }; std::vector<std::thread> crew; for (int i = 0; i < juce::SystemStats::getNumCpus(); ++i) crew.emplace_back ([&stop] { volatile double v = 1; while (! stop) v = v * 1.0000001; });
+            Card x (all, true, crowd (8), false); for (int frames : { 64, 128, 512 }) for (bool hang : { false, true }) { const auto t = drive (x, frames, frames > 128 ? 300 : 1200, hang ? storms (x, 0, 3) : std::function<void (int)>()); tell (frames, SR, String (hang ? "3 of 8 hang" : "8 answer") + ", every core is busy", t); check ("a busy computer changes nothing about that: " + String (frames) + (hang ? ", some hang" : ""), t.keeps (t.block * 0.9), t.text()); }
+            stop = true; for (auto& c : crew) c.join();
+        }
+    }
     void window()
     {
         Card x (all, true, tone.p); auto* g = x.guest ("p"); const int id = g->processId(); check ("no window is open at first", windowOf (id) == nullptr && ! g->windowOpen()); bool shown = false; gui ([&] { shown = g->showWindow ("My plugin"); }); HWND w = nullptr; check ("its window opens in its own process", shown && soon ([&] { return (w = windowOf (id)) != nullptr && g->windowOpen(); })); wchar_t title[80] {}; GetWindowTextW (w, title, 80); check ("with its title", String (title) == "My plugin", title); COLORREF c = 0; const bool drawn = soon ([&] { c = colourOf (w); return c == RGB (0x22, 0x66, 0xcc); }); check ("and what the plugin draws", drawn, String::toHexString ((int) c));
@@ -208,7 +284,7 @@ struct Tests
 
 void apart (const juce::KnownPluginList& all, const juce::PluginDescription& effect, const juce::PluginDescription& synth, const juce::File& folder, const std::function<void (const String&, bool, const String&)>& report, const String& which)
 {
-    Tests t { all, effect, synth, folder, report, {}, {} }; t.makeTone(); if (which == "sound") { t.sameSound(); t.rates(); t.instruments(); } if (which == "failing") { t.ends(); t.standsStill(); t.neverBack(); t.crashesAlways(); t.tooSlow(); t.nonsense(); t.many(); t.leaves(); } if (which == "window") { t.window(); t.badSettings(); } if (which == "work") { t.delays(); t.longerBlocks(); t.exports(); t.rogues(); } if (which == "others") for (auto& d : all.getTypes()) if (! d.isDuplicateOf (effect) && ! d.isDuplicateOf (synth)) t.other (d);
+    Tests t { all, effect, synth, folder, report, {}, {} }; t.makeTone(); if (which == "sound") { t.sameSound(); t.rates(); t.instruments(); } if (which == "failing") { t.ends(); t.standsStill(); t.neverBack(); t.crashesAlways(); t.tooSlow(); t.nonsense(); t.many(); t.leaves(); } if (which == "window") { t.window(); t.badSettings(); } if (which == "work") { t.delays(); t.longerBlocks(); t.exports(); t.rogues(); } if (which == "deadlines") t.deadlines(); if (which == "matrix") t.matrix(); if (which == "others") for (auto& d : all.getTypes()) if (! d.isDuplicateOf (effect) && ! d.isDuplicateOf (synth)) t.other (d);
 }
 
 /** Inside, outside, and outside one block later, in turns of 25 blocks, so that whatever else the computer does meets all three alike. Prints milliseconds for one block of the sound card. */
@@ -226,7 +302,7 @@ void apartSpeed (const juce::KnownPluginList& all, const juce::PluginDescription
             for (int k = 0; k < turns * 75; ++k)
             {
                 const auto w = (size_t) (k / 25) % 3; next += (double) frames / SR; const double t = Patience::now(); if (t < next) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG) ((next - t) * 1e7); SetWaitableTimer (timer, &due, 0, nullptr, nullptr, FALSE); WaitForSingleObject (timer, 100); } else next = t;
-                const double from = Patience::now(); Patience::begin(); for (int done = 0; done < frames; done += kBlock) { const int n = std::min (kBlock, frames - done); cards[w]->engine->process (at, n, L, R); at += n; } const double took = (Patience::now() - from) * 1000; if (k % 25 >= 2) ms[w].push_back (took); if (at > SR * 55) at = 0;
+                const double from = Patience::now(); const PatienceBlock time ((double) frames / SR); for (int done = 0; done < frames; done += kBlock) { const int n = std::min (kBlock, frames - done); cards[w]->engine->process (at, n, L, R); at += n; } const double took = (Patience::now() - from) * 1000; if (k % 25 >= 2) ms[w].push_back (took); if (at > SR * 55) at = 0;
             } CloseHandle (timer);
         }); sound.join(); oneBlockLater = false; const double wall = Patience::now() - began; for (size_t w = 1; w < 3; ++w) { busy[w] += work (*cards[w]) - idle[w] * std::max (0.0, wall - turns * 25.0 * frames / SR); /* while the others play it only waits */ const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->owner == cards[w]->host.get()) late[w] += g->late(); }
         const double block = 1000.0 * frames / SR, played = turns * 25 * block / 1000; for (size_t w = 0; w < 3; ++w) { auto& v = ms[w]; double own = 0; for (double x : v) own += x; std::sort (v.begin(), v.end()); auto q = [&] (double f) { return String (v[(size_t) (f * (double) (v.size() - 1))], 3); }; std::cout << "     " << l.name << "; " << frames << "; " << names[w] << "; " << q (0.5) << "; " << q (0.95) << "; " << q (0.99) << "; " << q (0.999) << "; " << String (v.back(), 3) << "; " << late[w] << "; " << String ((own / 1000 + busy[w] / cycles) / played * 100, 1) << std::endl; if (w == 2 && l.each == 10) report ("ten in a row, one block later, take less than a quarter of " + String (block, 2) + " ms", v[(size_t) (0.999 * (double) (v.size() - 1))] < block / 4, q (0.999)); }

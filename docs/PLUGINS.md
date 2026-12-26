@@ -76,7 +76,11 @@ Usually the thread of the sound card waits for each plugin, and nothing is added
 | What is heard then | the dry sound with the same delay, without a click | nothing: the work stops with the name of the plugin |
 | It is given up after | 50 late blocks in a row that last two seconds, or when its process ends | its process ends |
 
-One that is late is not asked again until it has answered, so it costs that time once. All waiting together has 85 % of the block, less what those that are well usually need. Two that hung and one that ended at the same moment, among twenty-four, took 2.3 to 2.7 ms of a block of 2.67.
+**All waiting in one block of the sound card ends at one moment** (`Patience`): 85 % of the block after it was asked for, less what those that are well usually need. That moment is settled when the block begins, and being woken for nothing, a late timer or a block that is late already do not move it. One plugin gets half of a block at most. When the time is over nobody waits, not even for the tenth of a millisecond that is otherwise watched.
+
+One that is late is not asked again until it has answered, so it costs that time once. It is given up only if it had time to answer: where others have used it up, that says nothing about this one.
+
+A timer of Windows ends the waiting. Where it cannot be made or set, the thread watches until the moment has come. If one is set and does not ring, which nobody has seen, the clock of Windows ends the waiting, whose ticks can be 16 ms apart.
 
 ### When it fails
 
@@ -155,6 +159,8 @@ Against the time that waiting takes, this was tried, also in turns: watching the
 | `apart-plugins`, `apart-faulty`, `apart-export`, `apart-instruments` | The same outside, through Yosegi's window |
 | `apart-sound` | The same to the last bit: curves, switching, clips, blocks of every size, notes, keyboard, four sample rates, both ways of handing over |
 | `apart-failing` | Ended while it plays, standing still, never answering, crashing each time, too slow, values that are no sound, three of twenty-four failing at once, a clean end |
+| `apart-deadlines` | Timers that fail, twenty-four that hang at once, a block that is late already, others that use the time up, blocks whose size changes |
+| `apart-matrix`, only when it is named | Six sizes of block at five rates, with and without plugins that hang, and with every core busy |
 | `apart-window` | The window, controls, settings that it does not survive, a window that hangs |
 | `apart-work` | A changing delay while playing and exporting, exports with every kind of failure, programs that break the rules |
 | `apart-others` | Plugins of other makers, those that are installed and those in the folder that YOSEGI_MORE_PLUGINS names |

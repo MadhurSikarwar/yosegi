@@ -49,6 +49,9 @@ void waitForLeaving (int ms);
 /** Whether plugins in processes of their own get one block of the sound card more. Then nobody waits for them, and all of them work at the same time, but each adds that much delay. */
 inline std::atomic<bool> oneBlockLater { false };
 
+/** For tests: the timer that ends the waiting for a plugin cannot be made (1), cannot be set (2), or never rings (3). */
+inline std::atomic<int> testTimerFault { 0 };
+
 /** What the other process does: runs one plugin for as long as Yosegi wants it. Has to be followed by the message loop. The second argument names the handles that it was given. In PluginHost.cpp. */
 constexpr const char* pluginHostSwitch = "--plugin-host";
 void hostPlugin (const String& handles);

@@ -150,7 +150,7 @@ void Audio::render (const Scene& scene, float* L, float* R, int n, Engine::Input
 
 void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&)
 {
-    Patience::begin();
+    const PatienceBlock time (std::max (32, n) / std::max (1.0, deviceRate.load())); // waiting for plugins ends at one moment, counted from here
     for (int c = 0; c < std::min (nIn, (int) inputPeaks.size()); ++c) { float m = inputPeaks[(size_t) c] * 0.9f; for (int i = 0; i < n; ++i) m = std::max (m, std::abs (in[c][i])); inputPeaks[(size_t) c] = m; }
     const auto& scene = adopt(); auto* const play_ = scene.play; asked = std::max (1u, juce::Time::getMillisecondCounter()); period = (juce::uint32) (1000.0 * n / deviceRate); hearKeys (n); const double perSample = rate / deviceRate; auto* recorder = rec ? scene.recorder.get() : nullptr;
     if (recorder && recorder->notes && play_->playing())

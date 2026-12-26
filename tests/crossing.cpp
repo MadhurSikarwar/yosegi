@@ -1,5 +1,6 @@
 #include "Helpers.h"
 #include "Trips.h"
+#include "core/Patience.h"
 #include "core/Wire.h"
 using namespace yosegi; using namespace yosegi::test;
 
@@ -20,6 +21,16 @@ TEST ("apart: what a plugin is told arrives with the block, in its order")
     p.count = 0; for (int i = 0; i < 600; ++i) a.automate (i, 0.5f); for (int k = 0; k < 3; ++k) trip (8); CHECK (p.count == 600); trip (8); CHECK (p.count == 600);
     // Several can be out at a time, and come back in order.
     p.said.clear(); for (int k = 1; k <= 15; ++k) { L[0] = (float) k; a.ask (L, R, k); } CHECK (a.out() == 15); for (int k = 0; k < 15; ++k) CHECK (answer (*c, last, p) == Answer::given); CHECK (a.ready() == 15); for (int k = 1; k <= 15; ++k) { a.take (x, y, k); CHECK (x[0] == (float) k + 1); } CHECK (a.out() == 0);
+}
+TEST ("apart: all waiting in one block ends at the same moment")
+{
+    // A block of 10 ms has 8.5 for waiting, and one plugin gets 5 of them at most.
+    Patience p; p.begin (0.010, 100); CHECK_NEAR (p.until (100), 100.005, 1e-9); CHECK_NEAR (p.until (100.005), 100.0085, 1e-9); CHECK (p.until (100.009) < 100.009);
+    CHECK (p.until (100.060) < 100.060); // however late it is already, nobody gets anything new
+    // What the others usually need stays theirs. Waiting in vain takes nothing of that away, and answers use it up.
+    for (int i = 0; i < 200; ++i) { p.begin (0.010, 101 + i); p.waited (0.002, true); } p.begin (0.010, 400); CHECK_NEAR (p.until (400), 400.005, 1e-6); CHECK_NEAR (p.until (400.003), 400.0065, 1e-6);
+    p.waited (0.0035, false); CHECK_NEAR (p.until (400.0035), 400.0065, 1e-6); CHECK (p.onSilence() == 0.0035 && p.onAnswers() == 0); p.waited (0.002, true); CHECK_NEAR (p.until (400.0055), 400.0085, 1e-6);
+    p.finish(); deviceBlock = 0.01; CHECK_NEAR (p.until (500), 500.005, 1e-9); // outside of any block there is no such moment
 }
 TEST ("apart: numbers from the other process are not believed")
 {

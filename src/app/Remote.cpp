@@ -17,8 +17,12 @@ bool put (HANDLE to, const void* data, size_t size) { auto* p = static_cast<cons
 bool put (HANDLE to, Word w, juce::uint32 number, const juce::MemoryBlock& m = {}) { Head h; h.word = (juce::uint32) w; h.number = number; h.size = (juce::uint32) m.getSize(); return h.fits() && put (to, &h, sizeof (h)) && put (to, m.getData(), m.getSize()); }
 double seconds() { return Patience::now(); }
 
-/** Going to sleep and being woken takes longer than most plugins need for a block, and how much longer varies. So the thread that plays watches for the answer for a tenth of a millisecond before it sleeps. docs/PLUGINS.md says what else was tried. */
-template <typename F> bool comesSoon (F&& there, double within = 0.0001) { const double until = seconds() + within; do { for (int i = 0; i < 20; ++i) { if (there()) return true; YieldProcessor(); } } while (seconds() < until); return false; }
+/** Watches for something until a moment, without going to sleep. Looks at least once. */
+template <typename F> bool comesBefore (F&& there, double until)
+{
+    do { for (int i = 0; i < 20; ++i) { if (there()) return true; YieldProcessor(); } } while (seconds() < until);
+    return false;
+}
 
 /** One process with one plugin, and everything that leads to it. It is made, asked and ended on one thread, which never has to wait. Only `asking`, the two events and what follows them are for the thread that plays. */
 class Link
@@ -28,8 +32,8 @@ public:
     explicit Link (const StartOrder& order) : rate (order.rate)
     {
         auto* me = GetCurrentProcess(); Handle map, theirIn, theirOut, given[5]; map.h = CreateFileMappingW (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof (Crossing), nullptr); auto* view = map.h ? MapViewOfFile (map.h, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof (Crossing)) : nullptr; if (view == nullptr) return; shared = new (view) Crossing; shared->rate = order.rate;
-        asked.h = CreateEventW (nullptr, FALSE, FALSE, nullptr); done.h = CreateEventW (nullptr, FALSE, FALSE, nullptr); clock.h = CreateWaitableTimerExW (nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); if (! clock.h) clock.h = CreateWaitableTimerExW (nullptr, nullptr, 0, TIMER_ALL_ACCESS);
-        if (! asked.h || ! done.h || ! clock.h || ! CreatePipe (&theirIn.h, &to.h, nullptr, 1 << 16) || ! CreatePipe (&from.h, &theirOut.h, nullptr, 1 << 20)) return;
+        asked.h = CreateEventW (nullptr, FALSE, FALSE, nullptr); done.h = CreateEventW (nullptr, FALSE, FALSE, nullptr); if (testTimerFault != 1) clock.h = CreateWaitableTimerExW (nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); // it works without one as well, see ring
+        if (! asked.h || ! done.h || ! CreatePipe (&theirIn.h, &to.h, nullptr, 1 << 16) || ! CreatePipe (&from.h, &theirOut.h, nullptr, 1 << 20)) return;
         // It gets copies of these five, with no more rights than it needs. They are closed here as soon as it has them, so that a pipe ends when the other side does.
         const std::pair<HANDLE, DWORD> what[] { { map.h, FILE_MAP_READ | FILE_MAP_WRITE }, { asked.h, SYNCHRONIZE }, { done.h, EVENT_MODIFY_STATE }, { theirIn.h, GENERIC_READ }, { theirOut.h, GENERIC_WRITE } }; ProcessNeeds needs; juce::StringArray numbers; for (size_t i = 0; i < 5; ++i) { if (! DuplicateHandle (me, what[i].first, me, &given[i].h, what[i].second, TRUE, 0)) return; needs.handles.push_back (given[i].h); numbers.add (String ((juce::int64) reinterpret_cast<uintptr_t> (given[i].h))); }
         needs.memory = (int64) juce::SystemStats::getMemorySizeInMegabytes() << 19; /* half of what the computer has */ needs.programs = 64; /* some draw their window with a browser of several */ other = std::make_unique<Process> (juce::StringArray { juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName(), pluginHostSwitch, numbers.joinIntoString (",") }, needs); if (! other->started()) { other.reset(); return; }
@@ -67,6 +71,13 @@ public:
 
     About about; String problem { "could not be started (Windows has no room for its process)" }; std::unique_ptr<Process> other; Crossing* shared = nullptr;
     // For the thread that plays.
+    /** Has the clock ring when so many seconds are over. It rings up to half a millisecond too late, so it is set earlier. False when Windows has none that is exact, or does not set it. */
+    bool ring (double after)
+    {
+        if (! clock.h || testTimerFault == 2) return false;
+        LARGE_INTEGER due; due.QuadPart = testTimerFault == 3 ? -100000000LL : -std::max (1LL, (LONGLONG) (std::max (after * 0.5, after - 0.0005) * 1e7));
+        return SetWaitableTimer (clock.h, &due, 0, nullptr, nullptr, FALSE) != FALSE;
+    }
     std::optional<Asking> asking; Handle asked, done, clock; std::atomic<bool> failed { false }, slow { false };
 
 private:
@@ -128,10 +139,21 @@ public:
     void automate (int i, double v) override { if (! juce::isPositiveAndBelow (i, (int) values.size())) return; values[(size_t) i] = (float) v; drivenTo[(size_t) i] = (float) v; driven[(size_t) i] = 1; current->asking->automate (i, (float) v); }
     void process (float* L, float* R, int n, const float*, const float*) override
     {
-        if (n < 1) return; if (auto* l = next.load (std::memory_order_acquire); l != current) { current = l; using_.store (l, std::memory_order_release); ferry.begin (l->about.delay); inARow = 0; for (size_t i = 0; i < driven.size(); ++i) if (driven[i]) l->asking->automate ((int) i, drivenTo[i]); } // its curves are where they were
-        auto& c = *current; bool armed = false; const bool here = ferry.process (L, R, n, c.failed ? nullptr : &*c.asking, ferry.lead() > 0 ? (int) Crossing::places - 1 : 1, [&] { SetEvent (c.asked.h); }, [&] { return wait (c, armed); });
-        if (here) { inARow = 0; return; } if (patient) { const bool ended = c.over(); c.failed = true; throw std::runtime_error (who + (ended ? " has crashed" : " has not answered for 10 seconds") + ", so this was stopped"); }
-        if (c.failed) return; ++missed; const auto t = now(); if (inARow++ == 0) since = t; if (inARow >= 50 && t - since > 2000) c.slow = c.failed = true; /* a computer that is busy for a moment is no reason */
+        if (n < 1) return;
+        if (auto* l = next.load (std::memory_order_acquire); l != current) goOnWith (*l);
+        auto& c = *current; const int ahead = ferry.lead() > 0 ? (int) Crossing::places - 1 : 1;
+        // One that still owes an answer from before has had all the time since then.
+        const bool owes = ! c.failed && c.asking->out() - c.asking->ready() >= ahead;
+        Waiting w; const bool here = ferry.process (L, R, n, c.failed ? nullptr : &*c.asking, ahead, [&] { SetEvent (c.asked.h); }, [&] { return wait (c, w); });
+        if (w.begun && ! patient) Patience::mine().waited (seconds() - w.from, here);
+        if (here) { inARow = 0; return; }
+        if (patient) { const bool ended = c.over(); c.failed = true; throw std::runtime_error (who + (ended ? " has crashed" : " has not answered for 10 seconds") + ", so this was stopped"); }
+        if (c.failed) return;
+        ++missed;
+        // Where others had used up the time, a missing answer says nothing about this one.
+        if (! owes && ferry.lead() == 0 && w.until - w.from < deviceBlock * 0.2) return;
+        const auto t = now(); if (inARow++ == 0) since = t;
+        if (inARow >= 50 && t - since > 2000) c.slow = c.failed = true; // a computer that is busy for a moment is no reason
     }
 
 private:
@@ -141,12 +163,32 @@ private:
     int delayNow() const { const int d = link ? link->shared->delay.load (std::memory_order_relaxed) : 0; return d >= 0 && d <= longestDelay (sr) ? d : 0; }
     /** What is added so that nobody has to wait for it. The answers for one block of the sound card come during the next, so it is as long as that, in whole blocks. Very long ones leave time enough anyway. */
     int ahead() const { if (! oneBlockLater) return 0; if (patient) return 8 * kBlock; const double w = deviceBlock * sr; const int blocks = (int) std::ceil ((std::abs (w - std::round (w)) < 0.001 ? std::round (w) : std::ceil (w) + 4) / kBlock); return blocks <= 8 ? blocks * kBlock : 0; }
-    /** Waits for something to come, but never longer than there is time. False when it is no use to wait on. */
-    bool wait (Link& c, bool& armed)
+    /** Another process has taken over, or the first one. Its curves are where they were. */
+    void goOnWith (Link& l)
     {
-        const double from = seconds(); auto& mine = Patience::mine(); const double block = deviceBlock, most = patient ? 10 : mine.left (from, block); const bool brief = ! patient && ! armed && most < 0.0007; /* a timer is not that exact, so it watches until the end */ if (comesSoon ([&] { return c.asking->ready() > 0; }, brief ? std::max (most, 0.0001) : 0.0001)) { if (! patient) mine.spent += seconds() - from; return true; } if (brief) return false;
-        if (! armed) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG) (std::max (most * 0.5, most - 0.0005 /* it rings up to that much too late */) * 1e7); SetWaitableTimer (c.clock.h, &due, 0, nullptr, nullptr, FALSE); armed = true; } const HANDLE all[] { c.other->handle(), c.clock.h, c.done.h }; const auto r = WaitForMultipleObjects (3, all, FALSE, (DWORD) std::ceil (most * 1000) + 100);
-        if (c.asking->ready() > 0) { if (! patient) mine.spent += seconds() - from; return true; } if (r == WAIT_OBJECT_0) c.failed = true; return r == WAIT_OBJECT_0 + 2; // the last is a sign for an earlier block
+        current = &l; using_.store (&l, std::memory_order_release); ferry.begin (l.about.delay); inARow = 0;
+        for (size_t i = 0; i < driven.size(); ++i) if (driven[i]) l.asking->automate ((int) i, drivenTo[i]);
+    }
+    /** The waiting for one block: when it began, and the moment at which it ends whatever happens. Being woken for nothing does not move that. */
+    struct Waiting { bool begun = false, armed = false; double from = 0, until = 0; };
+    /** Waits for something to come. False when it is no use to go on. */
+    bool wait (Link& c, Waiting& w)
+    {
+        const auto answered = [&c] { return c.asking->ready() > 0; };
+        if (! w.begun) { w.begun = true; w.from = seconds(); w.until = patient ? w.from + 10 : Patience::mine().until (w.from); }
+        auto t = seconds(); if (t >= w.until) return answered();
+        // Going to sleep and being woken takes longer than most plugins need for a block, and how much longer varies. So this watches for a tenth of a millisecond before it sleeps, and does not sleep at all when so little time is left that a timer is not exact enough. docs/PLUGINS.md says what else was tried.
+        const bool brief = ! patient && ! w.armed && w.until - t < 0.0007;
+        if (comesBefore (answered, brief ? w.until : std::min (w.until, t + 0.0001))) return true;
+        if (brief) return false;
+        t = seconds(); if (! patient && ! w.armed) w.armed = c.ring (w.until - t);
+        // Without a timer nothing would wake this thread in time, so it goes on watching.
+        if (! patient && ! w.armed) { if (comesBefore (answered, w.until)) return true; if (c.over()) c.failed = true; return false; }
+        // The time given here is only for a timer that does not ring. Windows counts it in whole milliseconds.
+        const HANDLE all[] { c.other->handle(), c.done.h, c.clock.h }; const auto r = WaitForMultipleObjects (patient ? 2 : 3, all, FALSE, (DWORD) std::ceil (std::max (0.0, w.until - t) * 1000) + 1);
+        if (answered()) return true;
+        if (r == WAIT_OBJECT_0) c.failed = true;
+        return r == WAIT_OBJECT_0 + 1; // a sign for an earlier block
     }
     /** True when it was the answer to the last question. */
     bool hear (const Message& m) { if (m.word != Word::settings || m.number != question) return false; if (const auto s = m.text.toBase64Encoding(); s != latest.text) latest = { s, now() }; if (std::exchange (unchanged, false)) good = latest; /* what it says right after its start is what it was started with */ return true; }
