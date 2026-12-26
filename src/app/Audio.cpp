@@ -53,7 +53,11 @@ Audio::CardNews Audio::watchCard()
     }
     // The card has asked, and a plugin inside does not come back with an answer. That is no fault of the card, and closing it would wait for that plugin for ever. Plugins are watched by themselves.
     if (working) { silentSince = 0; return news; }
-    if (card.isEmpty() || (d == nullptr && wantsNone())) { silentSince = 0; return news; }
+    if (card.isEmpty() || (d == nullptr && wantsNone()))
+    {
+        // There was none when Yosegi started. The first one that is plugged in is taken.
+        silentSince = 0; if (card.isEmpty() && d == nullptr && changed && ! wantsNone()) reopen(); return news;
+    }
     if (silentSince == 0) silentSince = t; if (t - silentSince < 2000) return news; // one that is being set up anew is silent for a moment
     if (! std::exchange (told, true)) { news.kind = CardNews::stopped; news.wanted = card; { const std::lock_guard g (problemLock); news.problem = std::exchange (problem, {}); } lastTry = 0; }
     if (lastTry == 0 || t - lastTry > (tries < 15 ? 2000u : 10000u)) { lastTry = t; ++tries; reopen(); } return news;
