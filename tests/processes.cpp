@@ -42,7 +42,14 @@ int child (const juce::StringArray& a)
     if (a[0] == "child:lock") { const SaveLock l (f, 1000); if (! l.handle) return 5; f.getSiblingFile ("locked").create(); juce::Thread::sleep (turns); return 0; }
     // Imports a recording into the cache that YOSEGI_HOME names, and writes down what went wrong.
     if (a[0] == "child:import") { String said ("nothing"); try { importMedia (f, SR, {}); } catch (const std::exception& e) { said = String::fromUTF8 (e.what()); } f.getSiblingFile ("import said.txt").replaceWithText (said); return 0; }
+    // Has little memory, may start nobody, and has one handle. Says over that what it could do all the same.
+    if (a[0] == "child:limits") { auto handle = [&] (int i) { return reinterpret_cast<HANDLE> ((uintptr_t) a[i].getLargeIntValue()); }; std::cout << String::repeatedString ("nobody reads this ", 20000) << std::endl; String said; if (auto* m = VirtualAlloc (nullptr, 400 << 20, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)) { said << "memory "; VirtualFree (m, 0, MEM_RELEASE); } if (auto* m = VirtualAlloc (nullptr, 50 << 20, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)) { said << "little "; VirtualFree (m, 0, MEM_RELEASE); } try { Child c ({ "child:none" }); said << "program "; } catch (const std::exception&) {} if (DWORD flags = 0; GetHandleInformation (handle (2), &flags)) said << "handle "; DWORD n = 0; WriteFile (handle (1), said.toRawUTF8(), (DWORD) said.getNumBytesAsUTF8(), &n, nullptr); juce::Thread::sleep (60000); return 0; }
     return 77;
+}
+TEST ("processes: one with limits has only what it was given")
+{
+    SECURITY_ATTRIBUTES open { sizeof (open), nullptr, TRUE }; HANDLE from = nullptr, to = nullptr; CHECK (CreatePipe (&from, &to, &open, 0) != FALSE); auto* other = CreateEventW (&open, TRUE, FALSE, nullptr); auto number = [] (HANDLE h) { return String ((juce::int64) reinterpret_cast<uintptr_t> (h)); }; ProcessNeeds needs; needs.handles = { to }; needs.memory = watchedBuild ? 0 : 300 << 20; /* a watched one needs more for itself */ needs.alone = true;
+    std::unique_ptr<Process> p = std::make_unique<Process> (juce::StringArray { File::getSpecialLocation (File::currentExecutableFile).getFullPathName(), "child:limits", number (to), number (other) }, needs); CloseHandle (to); CHECK (p->started() && p->handle() != nullptr && p->members() == 1); char text[200] {}; DWORD n = 0; CHECK (ReadFile (from, text, 199, &n, nullptr) != FALSE); that (String (text) == (watchedBuild ? "memory little " : "little "), "it could only do little", text, __LINE__); const int id = p->ids().empty() ? 0 : p->ids()[0]; CHECK (alive (id)); p.reset(); CHECK (! alive (id)); CloseHandle (from); CloseHandle (other);
 }
 
 TEST ("processes: nobody's change is lost when several count in one file")

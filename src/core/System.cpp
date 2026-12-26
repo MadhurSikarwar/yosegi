@@ -14,26 +14,27 @@ static juce::String quoted (const juce::String& a)
     return o + juce::String::repeatedString ("\\", slashes) + "\"";
 }
 
-Process::Process (const juce::StringArray& args)
+Process::Process (const juce::StringArray& args, const ProcessNeeds& needs)
 {
     // A name without a folder would be looked for in the current folder too, which may be one that somebody was sent.
     if (args.isEmpty() || ! juce::File::isAbsolutePath (args[0]) || ! juce::File (args[0]).existsAsFile()) { why = Failure::notFound; return; } const auto program = juce::File (args[0]); const int fault = testFault;
     // It belongs to a group from its first moment, and so does what it starts. The group is held together, ends together, and ends with Yosegi, even when that is ended itself. Without a group nothing is started, because nobody could promise that it ever ends.
     group = fault == 1 ? nullptr : CreateJobObjectW (nullptr, nullptr); JOBOBJECT_EXTENDED_LIMIT_INFORMATION l {}; l.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION; /* a crash is an end, and not a window that waits for somebody */ why = Failure::notContained;
+    if (needs.memory > 0) { l.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY; l.ProcessMemoryLimit = (SIZE_T) needs.memory; } if (needs.alone) { l.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS; l.BasicLimitInformation.ActiveProcessLimit = 1; }
     if (! group) return; if (fault == 2 || ! SetInformationJobObject (group, JobObjectExtendedLimitInformation, &l, sizeof (l))) { CloseHandle (group); group = nullptr; return; }
-    SECURITY_ATTRIBUTES open { sizeof (SECURITY_ATTRIBUTES), nullptr, TRUE }; HANDLE in = nullptr, out = nullptr; if (! CreatePipe (&in, &out, &open, 0)) { why = Failure::notStarted; return; } SetHandleInformation (in, HANDLE_FLAG_INHERIT, 0); HANDLE none = CreateFileW (L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &open, OPEN_EXISTING, 0, nullptr);
+    SECURITY_ATTRIBUTES open { sizeof (SECURITY_ATTRIBUTES), nullptr, TRUE }; HANDLE in = nullptr, out = nullptr; const bool silent = ! needs.handles.empty(); if (! silent) { if (! CreatePipe (&in, &out, &open, 0)) { why = Failure::notStarted; return; } SetHandleInformation (in, HANDLE_FLAG_INHERIT, 0); } HANDLE none = CreateFileW (L"NUL", GENERIC_READ | (silent ? GENERIC_WRITE : 0u), FILE_SHARE_READ | FILE_SHARE_WRITE, &open, OPEN_EXISTING, 0, nullptr);
     juce::StringArray q; for (auto& a : args) q.add (quoted (a)); const auto line = q.joinIntoString (" "); std::vector<wchar_t> text (line.toWideCharPointer(), line.toWideCharPointer() + wcslen (line.toWideCharPointer()) + 1);
-    // The program gets these two handles and no others, so it cannot hold on to files or pipes that belong to something else.
-    HANDLE given[] { out, none }, groups[] { group }; SIZE_T size = 0; InitializeProcThreadAttributeList (nullptr, 2, 0, &size); std::vector<char> room (size); auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST> (room.data()); bool ok = none != INVALID_HANDLE_VALUE && list != nullptr && InitializeProcThreadAttributeList (list, 2, 0, &size) != FALSE; const bool made = ok;
-    ok = ok && UpdateProcThreadAttribute (list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, given, sizeof (given), nullptr, nullptr) && UpdateProcThreadAttribute (list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, groups, sizeof (groups), nullptr, nullptr);
-    STARTUPINFOEXW s {}; s.StartupInfo.cb = sizeof (s); s.StartupInfo.dwFlags = STARTF_USESTDHANDLES; s.StartupInfo.hStdInput = none; s.StartupInfo.hStdOutput = s.StartupInfo.hStdError = out; s.lpAttributeList = list; PROCESS_INFORMATION p {};
+    // The program gets these handles and no others, so it cannot hold on to files or pipes that belong to something else.
+    std::vector<HANDLE> given { none }; if (silent) given.insert (given.end(), needs.handles.begin(), needs.handles.end()); else given.push_back (out); HANDLE groups[] { group }; SIZE_T size = 0; InitializeProcThreadAttributeList (nullptr, 2, 0, &size); std::vector<char> room (size); auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST> (room.data()); bool ok = none != INVALID_HANDLE_VALUE && list != nullptr && InitializeProcThreadAttributeList (list, 2, 0, &size) != FALSE; const bool made = ok;
+    ok = ok && UpdateProcThreadAttribute (list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, given.data(), given.size() * sizeof (HANDLE), nullptr, nullptr) && UpdateProcThreadAttribute (list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, groups, sizeof (groups), nullptr, nullptr);
+    STARTUPINFOEXW s {}; s.StartupInfo.cb = sizeof (s); s.StartupInfo.dwFlags = STARTF_USESTDHANDLES; s.StartupInfo.hStdInput = none; s.StartupInfo.hStdOutput = s.StartupInfo.hStdError = silent ? none : out; s.lpAttributeList = list; PROCESS_INFORMATION p {};
     ok = ok && CreateProcessW (program.getFullPathName().toWideCharPointer(), text.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, program.getParentDirectory().getFullPathName().toWideCharPointer(), &s.StartupInfo, &p) != FALSE;
-    if (made) DeleteProcThreadAttributeList (list); CloseHandle (out); if (none != INVALID_HANDLE_VALUE) CloseHandle (none); if (! ok) { CloseHandle (in); why = Failure::notStarted; return; }
+    auto shut = [] (HANDLE h) { if (h) CloseHandle (h); }; if (made) DeleteProcThreadAttributeList (list); shut (out); if (none != INVALID_HANDLE_VALUE) CloseHandle (none); if (! ok) { shut (in); why = Failure::notStarted; return; }
     // It stands still until it is certain that it is where it belongs.
-    BOOL inside = FALSE; const bool held_ = fault != 3 && IsProcessInJob (p.hProcess, group, &inside) && inside; if (! held_ || ResumeThread (p.hThread) == (DWORD) -1) { TerminateProcess (p.hProcess, 1); WaitForSingleObject (p.hProcess, 5000); CloseHandle (p.hThread); CloseHandle (p.hProcess); CloseHandle (in); if (held_) why = Failure::notStarted; return; }
+    BOOL inside = FALSE; const bool held_ = fault != 3 && IsProcessInJob (p.hProcess, group, &inside) && inside; if (! held_ || ResumeThread (p.hThread) == (DWORD) -1) { TerminateProcess (p.hProcess, 1); WaitForSingleObject (p.hProcess, 5000); CloseHandle (p.hThread); CloseHandle (p.hProcess); shut (in); if (held_) why = Failure::notStarted; return; }
     CloseHandle (p.hThread); process = p.hProcess; pipe = in; why = Failure::none;
 }
-Process::~Process() { if (process) { kill(); CloseHandle (pipe); CloseHandle (process); } if (group) CloseHandle (group); }
+Process::~Process() { if (process) { kill(); if (pipe) CloseHandle (pipe); CloseHandle (process); } if (group) CloseHandle (group); }
 
 int Process::read (char* to, int size, int ms)
 {
