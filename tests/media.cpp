@@ -1,4 +1,5 @@
 #include "Helpers.h"
+#include "Models.h"
 #include "core/Analysis.h"
 #include "core/Encode.h"
 #include "core/Separate.h"
@@ -110,6 +111,7 @@ TEST ("export: a file that is already there is not replaced unasked")
 TEST ("model: Demucs splits a mix into stems that add back up")
 {
     const auto sup = separationSupport(); if (! sup.ready) { std::cout << "    skipped: " << sup.problem << std::endl; return; }
+    if (! modelsAreHere (Folders::home(), { "955717e8" })) { std::cout << "    skipped: the model is not on this computer. YOSEGI_TEST_DOWNLOADS=1 lets the test fetch it" << std::endl; return; }
     const auto s = makeSource (SR * 6, 2, [n = noise (1)] (int64 i, int c) { const double t = (double) i / SR, u = std::fmod (t, 0.5); return (float) (0.25 * std::sin (2 * pi * 220 * t) + 0.2 * std::sin (2 * pi * 330 * t) + 0.5 * std::exp (-u * 14) * std::sin (2 * pi * 55 * u) + 0.15 * std::exp (-u * 60) * n (i, c)); });
     const auto r = separate (s, SR, "htdemucs", Device::automatic, 1, {}); std::cout << "    ran on " << r.device << (sup.gpu.isEmpty() ? String() : " (" + sup.gpu + ")") << std::endl; CHECK (r.stems.size() == 4); const auto mix = load (s); std::vector<float> sum (mix.x.size()); double drums = 0; for (auto& st : r.stems) { const auto a = load (st.source); for (size_t i = 0; i < sum.size(); ++i) sum[i] += a.x[i]; if (st.name == "drums") drums = a.level (0, a.frames()); }
     double d = 0, m = 0; for (size_t i = 0; i < sum.size(); ++i) { d += juce::square ((double) sum[i] - mix.x[i]); m += juce::square ((double) mix.x[i]); } CHECK (10 * std::log10 (d / m) < -12); CHECK (drums > -40); CHECK (separate (s, SR, "htdemucs", Device::automatic, 1, {}).cached);

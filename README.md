@@ -241,6 +241,9 @@ They end up in `yosegi_tests_artefacts\Release` and `yosegi_window_tests_artefac
 | `yosegi_tests stress` | An hour of sound from import to export, with time, memory and disk |
 | `yosegi_window_tests` | Drives the real interface with a simulated sound card, and leaves pictures in `window-output` |
 | `yosegi_window_tests recording,takes` | Only the groups that are named |
+| `yosegi_window_tests endurance` | What people do for hours, round after round, with limits for memory, handles, threads and late blocks |
+
+The tests download nothing. Where Demucs is installed, the real one is tried only with models that are there already, or when `YOSEGI_TEST_DOWNLOADS` is 1.
 
 [GitHub checks what is pushed to `main`](https://github.com/MadhurSikarwar/yosegi/actions) in nine jobs: all tests, two builds that have to be the same to the last bit, installing and upgrading, AddressSanitizer, UBSan, a fuzzer, ThreadSanitizer on Linux, the scripts for the extras, and the compiler's own analysis.
 

@@ -6,6 +6,7 @@
 #include "core/Inspect.h"
 #include "core/Separate.h"
 #include "Held.h"
+#include "Models.h"
 #include <chrono>
 #include <iostream>
 
@@ -878,7 +879,7 @@ int main (int argc, char** argv)
     if (argc > 2 && String (argv[1]) == lookAtPluginSwitch) { juce::ScopedJuceInitialiser_GUI init; const int r = lookAtPlugin (File (String (argv[2]))); std::_Exit (r); }
     if (argc > 2 && String (argv[1]) == pluginHostSwitch) { if (rogueHost (argv[2])) return 0; juce::ScopedJuceInitialiser_GUI init; hostPlugin (argv[2]); juce::MessageManager::getInstance()->runDispatchLoop(); return 0; }
     const String only = argc > 1 ? argv[1] : ""; work = File::getSpecialLocation (File::tempDirectory).getChildFile ("yosegi-window-" + String (juce::Time::getHighResolutionTicks())); work.createDirectory(); shots = File::getCurrentWorkingDirectory().getChildFile ("window-output"); shots.createDirectory(); openFaults(); _putenv_s ("YOSEGI_HOME", work.getChildFile ("home").getFullPathName().toRawUTF8()); _putenv_s ("YOSEGI_RECORDINGS", work.getChildFile ("recordings").getFullPathName().toRawUTF8()); _putenv_s ("YOSEGI_CAGE", ("Yosegi.Tests." + String (juce::Time::getHighResolutionTicks())).toRawUTF8());
-    if (! separationPython().existsAsFile()) _putenv_s ("YOSEGI_PYTHON", YOSEGI_FAKE_PYTHON); // without Demucs, everything around it is still tried
+    if (! separationPython().existsAsFile() || ! test::modelsAreHere (work.getChildFile ("home"), { "955717e8", "f7e0c4bc", "d12395a8", "92cfc3b6", "04573f0d" })) _putenv_s ("YOSEGI_PYTHON", YOSEGI_FAKE_PYTHON); // without Demucs, everything around it is still tried
     juce::ScopedJuceInitialiser_GUI init; ui::Look look; juce::LookAndFeel::setDefaultLookAndFeel (&look);
     std::thread tester ([&]
     {
