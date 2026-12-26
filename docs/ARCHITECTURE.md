@@ -187,6 +187,18 @@ Races are looked for on Linux, because ThreadSanitizer does not exist for Window
 
 A take starts at the timeline frame that was leaving the engine, minus the sound card's output and input delay. The window tests check this with a simulated card that plays into its own microphone. If the disk cannot keep up, the missing stretch becomes silence of the same length, so the rest stays in time, and the app says so. A loop is recorded as one long file, and its passes become takes that point into it. Notes from a keyboard are placed where the player heard the song, one output delay earlier than they arrive.
 
+## When the sound card goes away
+
+`Audio::watchCard` looks twenty times a second whether the card still asks for sound. So it does not matter why it stopped: a cable, a driver, a computer that was asleep.
+
+- After two seconds without a question it is said, the song stops, and a recording ends there and becomes a clip. From then on Yosegi opens the card again, every two seconds at first and every ten later. When it answers, that is said, and nothing plays by itself.
+- When Windows says that the card is gone, JUCE opens the usual one at once. Yosegi stops the song, so that it does not go on out of the speakers of a laptop, and switches off listening to the inputs, because a microphone could hear those speakers. When the first card is there again, one click takes it back with the settings that it had.
+- A recording goes on over a change of the block size. It ends when the card is another one or runs at another rate, because the rest of the file would play too fast or too slow. What was recorded until then keeps its place: the delays of the card are remembered from its beginning.
+- The length of a recording is written into the file every two seconds. If the program ends in the middle, the file can still be read up to there.
+- `PowerWatch` hears from Windows when the computer goes to sleep. Before that a recording is ended, the song is stopped, and a recovery copy is written. After waking up the card is opened anew.
+
+All of this is tried with a card that exists only in the tests (`unplugged`). Nobody has pulled a real cable or closed a real lid for it.
+
 ## Threads
 
 Threads never share a `juce::File`, not even a const one: asking Windows about it rebuilds the text inside. Each job captures copies.

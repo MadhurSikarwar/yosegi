@@ -6,13 +6,55 @@ namespace yosegi
 static juce::File setupFile() { return Folders::home().getChildFile ("audio.xml"); }
 
 Audio::Audio (Plugins& p) : Thread ("Yosegi read-ahead"), plugins (p), eng (std::make_unique<Engine> (48000, &p)), play (std::make_unique<Player> (*eng)) { for (auto& f : feed) f.resize (1 << 16); change ([this] (Scene& s) { s.play = play.get(); }); adopt(); /* nobody else is there yet */ disk.startThread(); startThread(); }
-Audio::~Audio() { stopRecording(); devices.removeMidiInputDeviceCallback ({}, &keys); devices.removeAudioCallback (this); devices.closeAudioDevice(); stopThread (2000); disk.stopThread (2000); }
+Audio::~Audio() { devices.removeChangeListener (this); stopRecording(); devices.removeMidiInputDeviceCallback ({}, &keys); devices.removeAudioCallback (this); devices.closeAudioDevice(); stopThread (2000); disk.stopThread (2000); }
 
 String Audio::open()
 {
-    const auto xml = juce::parseXML (setupFile()); auto e = devices.initialise (0, 2, xml.get(), true); if (devices.getCurrentAudioDevice() == nullptr && e.isEmpty()) e = "No sound output was found"; devices.addAudioCallback (this); for (auto& d : juce::MidiInput::getAvailableDevices()) devices.setMidiInputDeviceEnabled (d.identifier, true); devices.addMidiInputDeviceCallback ({}, &keys); return e;
+    const auto xml = juce::parseXML (setupFile()); auto e = devices.initialise (0, 2, xml.get(), true); if (devices.getCurrentAudioDevice() == nullptr && e.isEmpty()) e = "No sound output was found"; devices.addAudioCallback (this); devices.addChangeListener (this); for (auto& d : juce::MidiInput::getAvailableDevices()) devices.setMidiInputDeviceEnabled (d.identifier, true); devices.addMidiInputDeviceCallback ({}, &keys); return e;
 }
 void Audio::saveSetup() { if (auto x = devices.createStateXml()) x->writeTo (setupFile()); }
+
+/* ---------- a card that goes away ---------- */
+void Audio::audioDeviceError (const String& what) { const std::lock_guard g (problemLock); problem = what; }
+bool Audio::isThere (const String& name) const { for (auto* t : const_cast<juce::AudioDeviceManager&> (devices).getAvailableDeviceTypes()) for (const bool in : { false, true }) if (t->getDeviceNames (in).contains (name)) return true; return false; }
+/** True when somebody has chosen to have no card at all. */
+bool Audio::wantsNone() const { const auto x = devices.createStateXml(); return x && x->getStringAttribute ("audioOutputDeviceName").isEmpty() && x->getStringAttribute ("audioInputDeviceName").isEmpty() && x->hasAttribute ("audioOutputDeviceName"); }
+
+void Audio::reopen()
+{
+    const auto chosen = devices.createStateXml(); const int inputs = std::max (0, devices.getAudioDeviceSetup().inputChannels.countNumberOfSetBits());
+    devices.closeAudioDevice(); for (auto* t : devices.getAvailableDeviceTypes()) if (t->getTypeName() == devices.getCurrentAudioDeviceType()) t->scanForDevices();
+    // First the same card as it was, then whatever Windows has.
+    devices.restartLastAudioDevice(); if (devices.getCurrentAudioDevice() == nullptr) devices.initialise (inputs, 2, chosen.get(), true);
+}
+
+String Audio::useAgain()
+{
+    if (lost.setup.outputDeviceName.isEmpty() && lost.setup.inputDeviceName.isEmpty()) return {};
+    if (lost.type != devices.getCurrentAudioDeviceType()) devices.setCurrentAudioDeviceType (lost.type, false);
+    return devices.setAudioDeviceSetup (lost.setup, true);
+}
+
+Audio::CardNews Audio::watchCard()
+{
+    const auto t = std::max (1u, juce::Time::getMillisecondCounter()); auto* d = devices.getCurrentAudioDevice(); const auto name = d ? d->getName() : String(); const bool changed = std::exchange (listChanged, false); CardNews news;
+    if (d != nullptr && asking())
+    {
+        const bool back = std::exchange (told, false); silentSince = 0; tries = 0;
+        if (card.isEmpty() || name == card) { if (good.setup.outputDeviceName.isEmpty() || changed || back) good = { devices.getAudioDeviceSetup(), devices.getCurrentAudioDeviceType() }; card = name; if (back) { news.kind = CardNews::returned; news.wanted = news.now = name; missing = {}; return news; } }
+        else
+        {
+            // Somebody has chosen another one, or the one from before is gone.
+            const auto before = std::exchange (card, name); const auto was = std::exchange (good, { devices.getAudioDeviceSetup(), devices.getCurrentAudioDeviceType() }); if (isThere (before)) missing = {}; else { missing = before; lost = was; news.kind = CardNews::another; news.wanted = before; news.now = name; return news; }
+        }
+        if (changed && missing.isNotEmpty()) { if (missing == name) missing = {}; else if (isThere (missing)) { news.kind = CardNews::there; news.wanted = std::exchange (missing, {}); news.now = name; } }
+        return news;
+    }
+    if (card.isEmpty() || (d == nullptr && wantsNone())) { silentSince = 0; return news; }
+    if (silentSince == 0) silentSince = t; if (t - silentSince < 2000) return news; // one that is being set up anew is silent for a moment
+    if (! std::exchange (told, true)) { news.kind = CardNews::stopped; news.wanted = card; { const std::lock_guard g (problemLock); news.problem = std::exchange (problem, {}); } lastTry = 0; }
+    if (lastTry == 0 || t - lastTry > (tries < 15 ? 2000u : 10000u)) { lastTry = t; ++tries; reopen(); } return news;
+}
 
 String Audio::openInputs (int count)
 {
@@ -62,22 +104,27 @@ bool Audio::startRecording (const Project& p, const juce::File& folder)
         if (! t->armed || t->kind != Track::Kind::audio || t->input >= inputs) continue; const bool stereo = t->stereoInput && t->input + 1 < inputs; const auto f = folder.getNonexistentChildFile (juce::File::createLegalFileName (t->name + " " + stamp), ".wav"); std::unique_ptr<juce::OutputStream> o = f.createOutputStream(); if (! o) continue;
         if (auto wr = wav.createWriterFor (o, juce::AudioFormatWriterOptions{}.withSampleRate (deviceRate).withNumChannels (stereo ? 2 : 1).withBitsPerSample (32).withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint))) w.push_back ({ { t->id, f, 0 }, t->input, stereo, std::make_unique<DiskWriter> (std::move (wr), disk, 1 << 17) });
     }
-    const bool notes = std::any_of (p.tracks.begin(), p.tracks.end(), [] (auto& t) { return t->armed && playsNotes (*t); }); if (w.empty() && ! notes) return false; auto r = std::make_shared<Recorder>(); r->writers = std::move (w); r->notes = notes; if (notes) r->performance.messages.reserve (1 << 16); recKnown = false; dropped = 0; performance = {}; change ([&] (Scene& s) { s.recorder = r; }); rec = true; return true;
+    const bool notes = std::any_of (p.tracks.begin(), p.tracks.end(), [] (auto& t) { return t->armed && playsNotes (*t); }); if (w.empty() && ! notes) return false; auto r = std::make_shared<Recorder>(); r->writers = std::move (w); r->notes = notes; r->card = d->getName(); r->rate = deviceRate; r->outDelay = d->getOutputLatencyInSamples(); r->inDelay = d->getInputLatencyInSamples(); if (notes) r->performance.messages.reserve (1 << 16); recKnown = false; cut = false; dropped = 0; performance = {}; change ([&] (Scene& s) { s.recorder = r; }); rec = true; return true;
 }
 
 std::vector<Audio::Take> Audio::stopRecording()
 {
-    if (! rec) return {}; rec = false; std::vector<Writer> w; if (const auto r = std::exchange (wanted.recorder, nullptr)) { change ([] (Scene&) {}); settle(); /* from here on it is ours alone */ w = std::move (r->writers); performance = std::move (r->performance); } std::vector<Take> takes; auto* d = devices.getCurrentAudioDevice(); const int64 late = d ? (int64) ((d->getOutputLatencyInSamples() + d->getInputLatencyInSamples()) * projectRate / deviceRate) : 0;
+    if (! rec) return {}; rec = false; std::vector<Writer> w; std::vector<Take> takes; double at = deviceRate; int64 late = 0;
+    if (const auto r = std::exchange (wanted.recorder, nullptr)) { change ([] (Scene&) {}); settle(); /* from here on it is ours alone */ w = std::move (r->writers); performance = std::move (r->performance); at = r->rate; late = (int64) ((r->outDelay + r->inDelay) * projectRate / at); }
     // The player hears a frame one output latency after it is rendered and reaches us one input latency later.
     for (auto& x : w)
     {
         x.out.reset(); if (! recKnown) { x.take.file.deleteFile(); continue; } x.take.start = recStart - late;
         // A full disk shows only in the length of the finished file.
-        juce::WavAudioFormat wav; auto in = x.take.file.createInputStream(); const std::unique_ptr<juce::AudioFormatReader> r (in ? wav.createReaderFor (in.release(), true) : nullptr); const int64 whole = x.tape.total - x.tape.owed; x.take.lost = (double) (x.tape.lost + std::max<int64> (0, whole - (r ? r->lengthInSamples : 0))) / deviceRate; takes.push_back (x.take);
+        juce::WavAudioFormat wav; auto in = x.take.file.createInputStream(); const std::unique_ptr<juce::AudioFormatReader> r (in ? wav.createReaderFor (in.release(), true) : nullptr); const int64 whole = x.tape.total - x.tape.owed; x.take.lost = (double) (x.tape.lost + std::max<int64> (0, whole - (r ? r->lengthInSamples : 0))) / at; takes.push_back (x.take);
     } return takes;
 }
 
-void Audio::audioDeviceAboutToStart (juce::AudioIODevice* d) { deviceRate = d->getCurrentSampleRate(); deviceBlock = std::max (32, d->getCurrentBufferSizeSamples()) / std::max (1.0, deviceRate.load()); outputDelay = d->getOutputLatencyInSamples(); keys.last = 0; fed = 0; held = -1; for (auto& r : resample) r.reset(); const int ch = juce::jlimit (1, 32, d->getActiveInputChannels().countNumberOfSetBits()); mic.setSize (ch, 1 << 15); heardMic.setSize (ch, (int) feed[0].size()); }
+void Audio::audioDeviceAboutToStart (juce::AudioIODevice* d)
+{
+    // A recording goes on over a change of the block size. Another card hears something else, and at another rate the rest of the file would play too fast or too slow. No block is asked for at this moment, so the scene can be read.
+    if (rec) if (const auto* r = wanted.recorder.get(); r != nullptr && (r->card != d->getName() || r->rate != d->getCurrentSampleRate())) cut = true;
+    deviceRate = d->getCurrentSampleRate(); deviceBlock = std::max (32, d->getCurrentBufferSizeSamples()) / std::max (1.0, deviceRate.load()); outputDelay = d->getOutputLatencyInSamples(); keys.last = 0; fed = 0; held = -1; for (auto& r : resample) r.reset(); const int ch = juce::jlimit (1, 32, d->getActiveInputChannels().countNumberOfSetBits()); mic.setSize (ch, 1 << 15); heardMic.setSize (ch, (int) feed[0].size()); }
 
 /** Brings what the microphones hear to the rate of the project: `n` new samples come in, and `want` go to the mix. */
 const float* const* Audio::hearInput (const float* const* in, int channels, int n, int want)
@@ -152,7 +199,7 @@ void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, f
 {
     const PatienceBlock time (std::max (32, n) / std::max (1.0, deviceRate.load())); // waiting for plugins ends at one moment, counted from here
     for (int c = 0; c < std::min (nIn, (int) inputPeaks.size()); ++c) { float m = inputPeaks[(size_t) c] * 0.9f; for (int i = 0; i < n; ++i) m = std::max (m, std::abs (in[c][i])); inputPeaks[(size_t) c] = m; }
-    const auto& scene = adopt(); auto* const play_ = scene.play; asked = std::max (1u, juce::Time::getMillisecondCounter()); period = (juce::uint32) (1000.0 * n / deviceRate); hearKeys (n); const double perSample = rate / deviceRate; auto* recorder = rec ? scene.recorder.get() : nullptr;
+    const auto& scene = adopt(); auto* const play_ = scene.play; asked = std::max (1u, juce::Time::getMillisecondCounter()); period = (juce::uint32) (1000.0 * n / deviceRate); hearKeys (n); const double perSample = rate / deviceRate; auto* recorder = rec && ! cut ? scene.recorder.get() : nullptr;
     if (recorder && recorder->notes && play_->playing())
     {
         // Someone who plays along hears the song one output latency late, so their notes belong that much earlier.

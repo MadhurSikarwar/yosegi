@@ -25,18 +25,26 @@ class DiskWriter : private juce::TimeSliceClient
 public:
     DiskWriter (std::unique_ptr<juce::AudioFormatWriter> w, juce::TimeSliceThread& t, int frames) : writer (std::move (w)), thread (t), fifo (frames), space ((int) writer->getNumChannels(), frames) { space.clear(); thread.addTimeSliceClient (this); }
     ~DiskWriter() override { thread.removeTimeSliceClient (this); while (some()) {} }
+    /** Seconds after which the file is one that others can read, even if the program ends right then. Its length stands at its beginning, and would otherwise be written at the end only. */
+    static constexpr int readableEvery = 2;
     /** All of it or nothing. */
     bool write (const float* const* in, int n) { int a, na, b, nb; fifo.prepareToWrite (n, a, na, b, nb); if (na + nb < n) return false; for (int c = 0; c < space.getNumChannels(); ++c) { space.copyFrom (c, a, in[c], na); if (nb > 0) space.copyFrom (c, b, in[c] + na, nb); } fifo.finishedWrite (n); return true; }
 
 private:
     std::unique_ptr<juce::AudioFormatWriter> writer; juce::TimeSliceThread& thread; juce::AbstractFifo fifo; juce::AudioBuffer<float> space;
-    int useTimeSlice() override { return some() ? 0 : 8; }
+    juce::uint32 written = juce::Time::getMillisecondCounter(); // when the length was put down last
+    int useTimeSlice() override
+    {
+        if (some()) return 0;
+        if (const auto t = juce::Time::getMillisecondCounter(); t - written > readableEvery * 1000) { written = t; writer->flush(); }
+        return 8;
+    }
     bool some() { int a, na, b, nb; fifo.prepareToRead (std::max (1, fifo.getTotalSize() / 4), a, na, b, nb); if (na + nb == 0) return false; if (na > 0) writer->writeFromAudioSampleBuffer (space, a, na); if (nb > 0) writer->writeFromAudioSampleBuffer (space, b, nb); fifo.finishedRead (na + nb); return true; }
 };
 
 /** The sound card side: playback, monitoring, recording, metronome and previews.
     The sound thread takes no lock of ours. What it needs lies in a Scene, which is never changed: a new one is handed over and the old one is freed on the thread of the window. JUCE's AudioDeviceManager holds a lock of its own around the callback, which other threads only take while a device is opened or closed. */
-class Audio : private juce::AudioIODeviceCallback, private juce::Thread
+class Audio : private juce::AudioIODeviceCallback, private juce::ChangeListener, private juce::Thread
 {
 public:
     explicit Audio (Plugins&);
@@ -47,6 +55,28 @@ public:
     String open (); void saveSetup();
     /** Makes sure at least this many inputs are open. */
     String openInputs (int count);
+
+    /** What has become of the sound card since this was asked last. */
+    struct CardNews
+    {
+        enum Kind
+        {
+            nothing,
+            stopped,  // it does not ask for sound any more, for longer than a moment. It is looked for from now on
+            returned, // it does again
+            another,  // it is gone, and Windows' own choice has taken its place
+            there     // the one that was gone is there again, while another one plays
+        };
+        Kind kind = nothing; String wanted, now, problem; /* what the driver said, if anything */
+    };
+    /** To be called about twenty times a second by the thread of the window. Notices a card that has stopped, whatever the reason: a cable, a driver, sleep. Then it tries to bring it back, at first every two seconds. */
+    CardNews watchCard();
+    /** Opens the card anew that played last, or the best there is. */
+    void reopen();
+    /** Goes back to the card that was gone and is there again, with the settings that it had. Returns what is wrong, if anything. */
+    String useAgain();
+    /** The recording has ended by itself, because the card is another one now or runs at another rate. What was recorded until then is whole. */
+    bool recordingCut() const { return rec && cut; }
 
     void sync (const Project&); // message thread, on every change
     Engine& engine() const { return *eng; }
@@ -83,7 +113,7 @@ public:
 private:
     struct Writer { Take take; int input; bool stereo; std::unique_ptr<DiskWriter> out; Tape tape; };
     /** A recording that is going on. Only the sound thread touches it, until it is out of the scene again. */
-    struct Recorder { std::vector<Writer> writers; Performance performance; bool notes = false; };
+    struct Recorder { std::vector<Writer> writers; Performance performance; bool notes = false; String card; double rate = 48000; int outDelay = 0, inDelay = 0; /* as they were when it began. When it ends the card may be gone */ };
     struct Scene { Player* play = nullptr; double rate = 48000; std::shared_ptr<const TempoMap> tempo = std::make_shared<TempoMap>(); std::shared_ptr<const PcmFile> preview, reference; int64 previewFrom = 0, previewEnd = 0; int previewId = 0; std::shared_ptr<Recorder> recorder; };
     Handover<Scene> scenes; Scene wanted; /* as it was given last, for the thread of the window */ template <typename F> void change (F&& f) { f (wanted); scenes.give (std::make_unique<Scene> (wanted)); } void settle(); const Scene& adopt();
     std::atomic<juce::uint32> asked { 0 }, period { 0 }; /* when the sound card asked last, and for how many milliseconds */ bool asking() const { const auto t = asked.load(); return t != 0 && juce::Time::getMillisecondCounter() - t < 100 + 3 * period; }
@@ -97,6 +127,8 @@ private:
     std::array<juce::WindowedSincInterpolator, 32> bring; juce::AudioBuffer<float> mic, heardMic; int held = -1; const float* const* hearInput (const float* const* in, int channels, int n, int want); // the input at the rate of the project, for monitoring
 
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
-    void audioDeviceAboutToStart (juce::AudioIODevice*) override; void audioDeviceStopped() override {} void run() override;
+    void audioDeviceAboutToStart (juce::AudioIODevice*) override; void audioDeviceStopped() override {} void audioDeviceError (const String&) override; void run() override; void changeListenerCallback (juce::ChangeBroadcaster*) override { listChanged = true; }
+    std::atomic<bool> cut { false }; std::mutex problemLock; String problem; // what the driver said last
+    String card, missing; /* the one that plays, and the one that somebody chose and that is gone */ struct Used { juce::AudioDeviceManager::AudioDeviceSetup setup; String type; } good, lost; /* how the card that plays is set up, and how the one was that is gone */ bool listChanged = false, told = false; juce::uint32 silentSince = 0, lastTry = 0; int tries = 0; bool isThere (const String& name) const, wantsNone() const; // for the thread of the window
 };
 } // namespace yosegi

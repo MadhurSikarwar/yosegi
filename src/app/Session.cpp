@@ -57,20 +57,50 @@ void Session::setSpectro (const std::function<void (SpectroSettings&)>& f) { f (
 void Session::say (const String& t, bool error, const String& action, std::function<void()> run) { std::erase_if (notices, [&] (auto& n) { return n.text == t; }); /* said again, not twice */ notices.push_back ({ ++noticeId, t, error, action, std::move (run), juce::Time::getMillisecondCounter() + (error ? 10000u : 5500u) }); if (notices.size() > 4) notices.erase (notices.begin()); notify (noticeChange); }
 void Session::dismiss (int id) { std::erase_if (notices, [id] (auto& n) { return n.id == id; }); notify (noticeChange); }
 
+/** Writes the recovery copy, if there is something in it that the last one does not have. Until that has worked this comes round again every five seconds. */
+bool Session::writeCopy()
+{
+    if (! dirty() || current == autosaved || (current->tracks.empty() && current->media.empty())) return true;
+    const auto f = autosaveFile (current->id);
+    // One that nobody has looked at is somebody's only copy. If it cannot be put aside, it is not written over either.
+    const bool free = ownCopies.contains (f.getFullPathName()) || ! f.existsAsFile() || moveToFree (f, f.getParentDirectory(), f.getFileNameWithoutExtension() + " older", ".json") != File(); if (free) ownCopies.insert (f.getFullPathName());
+    auto* o = new juce::DynamicObject(); const var v (o); o->setProperty ("path", file.getFullPathName()); o->setProperty ("saved", juce::Time::currentTimeMillis()); o->setProperty ("project", toVar (withPluginState()));
+    if (free && writeSafely (f, juce::JSON::toString (v, true), {}, 1)) { autosaved = current; savedAt = juce::Time::getCurrentTime(); notify (saveChange); if (std::exchange (autosaveFails, false)) say ("Recovery copies are being written again"); return true; }
+    if (! std::exchange (autosaveFails, true)) say ("The recovery copy could not be written, so save your project now. Check that there is room on the disk with " + f.getParentDirectory().getFullPathName() + ".", true); return false;
+}
+
+/** Work goes on whatever the sound card does. A recording ends where the card did, and nothing begins to play by itself out of another one. */
+void Session::followCard()
+{
+    const auto news = audio.watchCard(); const bool recorded = audio.recordingCut() || (audio.recording() && (news.kind == Audio::CardNews::stopped || news.kind == Audio::CardNews::another));
+    if (recorded) { audio.player().stop(); finishRecording(); } const String kept (recorded ? " The recording ended there, and what there is of it is kept." : "");
+    auto settings = [this] { if (openDialog) openDialog ("audio", {}); };
+    switch (news.kind)
+    {
+        case Audio::CardNews::nothing: if (recorded) say ("The recording ended, because the sound card runs in another way now. What there is of it is kept.", true); break;
+        case Audio::CardNews::stopped: audio.player().stop(); say (news.wanted + " has stopped" + (news.problem.isEmpty() ? String() : " (" + news.problem + ")") + ". Yosegi goes on trying to reach it, and your work is safe." + kept, true, "Audio settings", settings); break;
+        case Audio::CardNews::returned: say (news.now + " is back"); break;
+        case Audio::CardNews::another:
+        {
+            // Whoever wore headphones may have speakers and a microphone in the same room now.
+            const bool open = std::any_of (current->tracks.begin(), current->tracks.end(), [] (auto& t) { return t->monitor; }); audio.player().stop();
+            if (open) edit ([] (Project& p) { std::vector<String> ids; for (auto& t : p.tracks) if (t->monitor) ids.push_back (t->id); for (auto& id : ids) p.edit (id)->monitor = false; });
+            say (news.wanted + " is gone, so the sound comes out of " + news.now + " now." + (open ? " Listening to the inputs is off, because a microphone could hear the speakers." : "") + kept, true, "Audio settings", settings); break;
+        }
+        case Audio::CardNews::there: say (news.wanted + " is there again", false, "Use it", [this] { audio.player().stop(); if (const auto e = audio.useAgain(); e.isNotEmpty()) say ("It could not be opened: " + e, true); }); break;
+    }
+}
+void Session::sleeps()
+{
+    if (audio.recording()) finishRecording(); audio.player().stop(); audio.cancelCount(); writeCopy();
+}
+void Session::wakes() { audio.reopen(); }
+
 void Session::timerCallback()
 {
     const auto now = juce::Time::getMillisecondCounter(); if (std::erase_if (notices, [now] (auto& n) { return (int) (now - n.until) > 0; })) notify (noticeChange);
     if (playing() != wasPlaying) { wasPlaying = playing(); notify (playChange); } if (previewing.isNotEmpty() && ! audio.previewing()) { previewing.clear(); notify (playChange); } if (! jobs.active.empty()) notify (jobsChange);
-    if (++ticks % 100 == 0 && dirty() && current != autosaved && (! current->tracks.empty() || ! current->media.empty()))
-    {
-        const auto f = autosaveFile (current->id);
-        // One that nobody has looked at is somebody's only copy. If it cannot be put aside, it is not written over either, and this comes round again.
-        const bool free = ownCopies.contains (f.getFullPathName()) || ! f.existsAsFile() || moveToFree (f, f.getParentDirectory(), f.getFileNameWithoutExtension() + " older", ".json") != File(); if (free) ownCopies.insert (f.getFullPathName());
-        auto* o = new juce::DynamicObject(); const var v (o); o->setProperty ("path", file.getFullPathName()); o->setProperty ("saved", juce::Time::currentTimeMillis()); o->setProperty ("project", toVar (withPluginState()));
-        // Until a copy has been written this comes round again every five seconds.
-        if (free && writeSafely (f, juce::JSON::toString (v, true), {}, 1)) { autosaved = current; savedAt = juce::Time::getCurrentTime(); notify (saveChange); if (std::exchange (autosaveFails, false)) say ("Recovery copies are being written again"); }
-        else if (! std::exchange (autosaveFails, true)) say ("The recovery copy could not be written, so save your project now. Check that there is room on the disk with " + f.getParentDirectory().getFullPathName() + ".", true);
-    }
+    if (++ticks % 100 == 0) writeCopy(); followCard();
     if (ticks % 36000 == 0) tidyCache(); // every half hour
     // Somebody should hear of a full disk while there is still time to do something.
     if (ticks % 1200 == 200) checkRoom();
@@ -90,8 +120,15 @@ void Session::checkRoom()
     jobs.start ("Look at the free space", [a = Folders::home(), b = recordings()] (const Job&) { const auto x = freeRoom (a), y = freeRoom (b); return y >= 0 && (x < 0 || y < x) ? std::pair (y, b.getFullPathName()) : std::pair (x, a.getFullPathName()); }, [this] (const std::pair<int64, String>& r) { if (r.first > lowRoom + lowRoom / 2) toldFull = false; else if (r.first >= 0 && r.first < lowRoom && ! std::exchange (toldFull, true)) say ("Only " + File::descriptionOfSizeInBytes (r.first) + " are free on " + (r.second.startsWith ("\\\\") ? r.second : "drive " + r.second.substring (0, 2)) + ". Recording, separating and exporting may stop before they are done.", true, "Stored sounds...", [this] { if (openDialog) openDialog ("stored", {}); }); });
 }
 void Session::checkExtras() { jobs.start ("Look at FFmpeg", [] (const Job&) { return ffmpegSupport(); }, [this] (const FFmpegSupport& f) { tellOld (f); }); }
+void Session::setOpenMedia (bool on)
+{
+    isolation = on ? Isolation::compatible : Isolation::strict; savePrefs();
+    say (on ? "FFmpeg is used as it is. A prepared recording could use a fault in it to read your files, so open only those that you trust. The File menu takes this back." : "From now on FFmpeg is used only while it is shut off from your other files."); checkExtras();
+}
 void Session::tellOld (const FFmpegSupport& f)
 {
+    ffmpeg = f;
+    if (f.version.isNotEmpty() && ! f.used) { say ("FFmpeg " + f.version + " cannot be shut off from your other files, so Yosegi does not use it. Set up extras installs one that can. Until then nothing can be imported or exported, unless you allow this one.", true, "Allow it", [this] { setOpenMedia (true); }); return; }
     // One that is shut off from everything is worth one word. One that is not is worth it every time.
     if (! f.works || ! f.old || (f.caged && toldOld == f.version)) return; toldOld = f.version; savePrefs();
     say ("FFmpeg " + f.version + " has faults that are known. " + (f.caged ? "Yosegi keeps it away from your files and the network, and can install a newer one." : "This build cannot be shut off from your files either, so open only recordings that you trust until you have installed the newer one."), ! f.caged, "Set up extras", [this] { if (openDialog) openDialog ("extras", {}); });
@@ -120,15 +157,8 @@ void Session::setReference (const String& id)
 }
 void Session::compareReference (bool on)
 {
-void Session::setOpenMedia (bool on)
-{
-    isolation = on ? Isolation::compatible : Isolation::strict; savePrefs();
-    say (on ? "FFmpeg is used as it is. A prepared recording could use a fault in it to read your files, so open only those that you trust. The File menu takes this back." : "From now on FFmpeg is used only while it is shut off from your other files."); checkExtras();
-}
     if (! on) { referenceOn = false; audio.setReference (nullptr, referenceDb, false); notify (playChange); return; }
     const auto it = current->media.find (current->reference); if (it == current->media.end()) { say ("Right-click a song in the Media list and choose Use as reference"); notify (playChange); return; }
-    ffmpeg = f;
-    if (f.version.isNotEmpty() && ! f.used) { say ("FFmpeg " + f.version + " cannot be shut off from your other files, so Yosegi does not use it. Set up extras installs one that can. Until then nothing can be imported or exported, unless you allow this one.", true, "Allow it", [this] { setOpenMedia (true); }); return; }
     // Louder always sounds better, so the reference is brought to the loudness of the mix, as far as that does not clip.
     auto& l = audio.engine().loudness; double mix = l.integrated(); if (! std::isfinite (mix) || mix < -60) mix = l.shortTerm; if (! std::isfinite (mix) || mix < -60) mix = current->referenceLufs; referenceDb = juce::jlimit (-30.0, 12.0, mix - current->referenceLufs); audio.setReference (&it->second.source, referenceDb, true); referenceOn = true; notify (playChange);
 }
