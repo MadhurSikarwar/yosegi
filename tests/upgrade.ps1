@@ -30,13 +30,17 @@ Use 'the new version'; Check 'what a newer version has written stays' ((Get-Cont
 Check 'the earlier one can come back' ((Run $old "/quiet /to `"$to`"") -eq 0 -and (Tree $to) -eq $was) (Tree $to)
 
 # Ended by force in the middle of an upgrade, thirty times. Whatever is there afterwards can be started, and the next try puts all of it right.
-$oldExe = (Get-FileHash "$to\Yosegi.exe").Hash; $newExe = (Get-FileHash "$Built\Yosegi_artefacts\Release\Yosegi.exe").Hash; $random = [Random]::new(7); $half = 0; $whole = 0; $wrong = @()
+$oldExe = (Get-FileHash "$to\Yosegi.exe").Hash; $newExe = (Get-FileHash "$Built\Yosegi_artefacts\Release\Yosegi.exe").Hash; $random = [Random]::new(7); $half = 0; $whole = 0; $again = 0; $wrong = @()
 for ($i = 0; $i -lt 30; $i++) {
     $p = Start-Process $new "/quiet /noshortcuts /noregistry /to `"$to`"" -PassThru; Start-Sleep -Milliseconds $random.Next(100, 900); if (-not $p.HasExited) { try { $p.Kill() } catch {}; $p.WaitForExit() }
     $h = if (Test-Path "$to\Yosegi.exe") { (Get-FileHash "$to\Yosegi.exe").Hash }; if ($h -ne $oldExe -and $h -ne $newExe) { $wrong += "${i}: the program is $h" }; $t = Tree $to; if ($t -eq $good) { $whole++ } elseif ($t -ne $was) { $half++ }
-    if ((Run $old "/quiet /noshortcuts /noregistry /to `"$to`"") -ne 0 -or (Tree $to) -ne $was) { $wrong += "${i}: it could not be put right" }
+    # This version has to put it right at once, however soon that is after it was ended.
+    if ($i % 2) { $code = Run $new "/quiet /noshortcuts /noregistry /to `"$to`""; if ($code -ne 0 -or (Tree $to) -ne $good) { $wrong += "${i}: this version could not put it right, $code" } }
+    # The earlier one looks only once whether somebody still holds a file, such as a virus scanner. That cannot be changed any more, so it may be asked again, as a person would.
+    for ($k = 0; $k -lt 4; $k++) { $code = Run $old "/quiet /noshortcuts /noregistry /to `"$to`""; if ($code -eq 0 -and (Tree $to) -eq $was) { break }; $again++; Start-Sleep 1 }
+    if ((Tree $to) -ne $was) { $wrong += "${i}: it could not be put right, $code" }
 }
-Check 'an upgrade that is broken off leaves a program that runs, and the next one works' (-not $wrong) ($wrong -join '; '); "     $half of 30 were broken off halfway, $whole were done already"
+Check 'an upgrade that is broken off leaves a program that runs, and the next one works' (-not $wrong) ($wrong -join '; '); "     $half of 30 were broken off halfway, $whole were done already, the earlier version was asked again $again times"
 Check 'and the upgrade works after all that' ((Run $new "/quiet /to `"$to`"") -eq 0 -and (Tree $to) -eq $good)
 
 # What the release check says.
