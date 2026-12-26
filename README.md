@@ -286,13 +286,13 @@ The tests download nothing. Where Demucs is installed, the real one is tried onl
 
 The version is 0.1.0.
 
-- **Plugins in processes of their own are new.** They are off by default, few plugins of other makers have been tried, and the complete tests had not been run on the joined version when it was put on `main`.
+- **Plugins of other makers have hardly been tried.** Those that need a login, a dongle or a large library have not been tried at all. That is why a process of its own for each plugin is off until you switch it on, for all of them or for a single one.
 - **Nothing is signed yet**, so Windows warns about the installer.
-- **Stretched sound gets a little quieter**, by up to 1.35 LU on real recordings.
-- **Plugins do not learn the tempo or position of the song**, so effects that follow the beat run by their own clock.
-- **A real loss of power, sleep, and a sound card that is pulled out** have not been tried.
+- **Pulling out a sound card, closing the lid and switching off the power** have only been imitated.
+- **Stretched sound** still comes out up to 0.9 LU quieter in the tests. It was 2.3 before. That holds for clips that you stretch from now on: those in older projects sound as they did, until you switch on "Keep the level when stretching".
+- **Sound of a video that begins later than its picture** starts at once, because Yosegi knows no pictures.
 
-[docs/HARDENING-3.md](docs/HARDENING-3.md) has the complete list.
+[docs/HARDENING-4.md](docs/HARDENING-4.md) has the complete list.
 
 ## Documentation
 
@@ -302,7 +302,8 @@ The version is 0.1.0.
 | [PLUGINS.md](docs/PLUGINS.md) | What can a faulty plugin do, and what does its own process cost? |
 | [FIDELITY.md](docs/FIDELITY.md) | What happens to sound on its way through? |
 | [RELEASE.md](docs/RELEASE.md) | What does a release take, and how does signing work? |
-| [HARDENING.md](docs/HARDENING.md), [2](docs/HARDENING-2.md), [3](docs/HARDENING-3.md) | What was found in three reviews, and what remains? |
+| [THIRD-PARTY.md](docs/THIRD-PARTY.md) | What is Yosegi made of, and under which licences? |
+| [HARDENING.md](docs/HARDENING.md), [2](docs/HARDENING-2.md), [3](docs/HARDENING-3.md), [4](docs/HARDENING-4.md) | What was found in four reviews, and what remains? |
 
 ## Licences
 
