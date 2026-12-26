@@ -1,5 +1,6 @@
 #pragma once
 #include "core/Engine.h"
+#include "core/Patience.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <set>
 
@@ -32,8 +33,6 @@ struct Running { juce::CriticalSection lock; std::set<Guest*> all; static Runnin
 std::unique_ptr<Guest> startHere (juce::AudioPluginFormatManager&, const juce::PluginDescription&, const juce::MemoryBlock& state, double sr, String& problem);
 /** Starts an effect in a process of its own, and waits until it is there. One that is `patient` is for work that nobody listens to while it is done: it waits for each block, and throws with the name of the plugin when none comes any more. */
 std::unique_ptr<Guest> startApart (const juce::PluginDescription&, const juce::MemoryBlock& state, double sr, bool patient, String& problem);
-/** How long a block of the sound card lasts, in seconds. A plugin has half of that for its answer. */
-inline std::atomic<double> deviceBlock { 0.01 };
 
 /** What the other process does: runs one plugin for as long as Yosegi wants it. Has to be followed by the message loop. The second argument names the handles that it was given. */
 constexpr const char* pluginHostSwitch = "--plugin-host";

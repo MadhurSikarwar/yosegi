@@ -1,5 +1,5 @@
 #include "Audio.h"
-#include "Remote.h"
+#include "core/Patience.h"
 
 namespace yosegi
 {
@@ -123,6 +123,7 @@ void Audio::render (float* L, float* R, int n, Engine::Input in)
 
 void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&)
 {
+    Patience::begin();
     for (int c = 0; c < std::min (nIn, (int) inputPeaks.size()); ++c) { float m = inputPeaks[(size_t) c] * 0.9f; for (int i = 0; i < n; ++i) m = std::max (m, std::abs (in[c][i])); inputPeaks[(size_t) c] = m; }
     // What was played on a keyboard since the last block. The collector hands it over one block late, spread as it was played.
     arriving.clear(); keys.removeNextBlockOfMessages (arriving, n); liveCount = 0; const double perSample = projectRate / deviceRate; for (const auto m : arriving) { const auto* d = m.data; const int status = d[0] & 0xf0; if (status < 0x80 || status == 0xc0 || status == 0xf0 || m.numBytes < 2 || liveCount == (int) live.size()) continue; if (status == 0x90) ++keysPlayed; live[(size_t) liveCount++] = { (int) (m.samplePosition * perSample), (juce::uint8) status, d[1], (juce::uint8) (m.numBytes > 2 ? d[2] : 0) }; }
