@@ -10,7 +10,7 @@ Nothing of Yosegi is signed today. Windows shows "Unknown publisher" for it, and
 4. All three files go to the release on GitHub. The checksum is written into the text of the release as well, because a file beside another one can be replaced together with it.
 5. `docs/sbom.cdx.json` is part of the source of that version and names every package, model and tool with its checksum.
 
-The programs themselves are not the same to the last bit when two people build them. The compiler is asked for it (`/Brepro`), but the paths of the build folder and the version of the Windows SDK are part of the result.
+**The programs are the same to the last bit as well**, in whatever folder and whenever they are built. The compiler leaves out dates and puts short names in the place of folders (`/experimental:deterministic` and `/pathmap`). CI builds everything twice, in two folders, and compares. What has to be the same is the version of the compiler and of the Windows SDK, and that JUCE is the pinned one. So whoever has those can build the commit from the provenance and compare the SHA-256 of `Yosegi.exe` with the one in there. A signature changes a program, so with a certificate this only works for what is under it.
 
 ## Where a release comes from
 

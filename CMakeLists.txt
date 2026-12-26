@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # no separate runtime to install
 
 if(MSVC)
-    add_link_options(/Brepro) # no time of building in the programs
+    add_link_options(/Brepro) # no time of building in the programs. More of that below
 endif()
 
 # Other ways to build, for finding mistakes. Each needs a build folder of its own.
@@ -35,6 +35,15 @@ endif()
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a) # the commit of that release, because a tag can be moved
 FetchContent_MakeAvailable(JUCE)
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    # The same source gives the same programs, in whatever folder and whenever it is built: no dates, and short names in the place of the folders. The compiler and the Windows SDK still have to be the same.
+    add_compile_options(/Brepro /experimental:deterministic /wd5048)
+    foreach(at "${juce_SOURCE_DIR}=juce" "${CMAKE_BINARY_DIR}=build" "${CMAKE_SOURCE_DIR}=yosegi")
+        string(REPLACE "/" "\\" at "${at}")
+        add_compile_options("/pathmap:${at}")
+    endforeach()
+endif()
 
 add_library(yosegi_options INTERFACE)
 target_compile_definitions(yosegi_options INTERFACE

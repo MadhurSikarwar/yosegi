@@ -29,7 +29,7 @@ Projects are saved as `.yosegi` files. Your recordings are never changed, a reco
 
 `scripts\package.ps1` builds `YosegiSetup.exe`, a single file that installs Yosegi for the current user on Windows 10 or 11. It needs no administrator rights, and Yosegi can be removed again in the Windows settings. The file is not signed, so Windows asks before it runs one from the internet. `docs/RELEASE.md` says what a release takes, and how signing works once there is a certificate.
 
-Yosegi uses FFmpeg to read and write audio files, and Demucs for separation. **File, Set up extras** installs both, and says when a newer version than yours can be installed. FFmpeg, the Python packages and the models are used only if they are the files that Yosegi was tested with, to the last bit. An FFmpeg that is there already is used as it is if it can do the same. `YOSEGI_HOME` moves the folder for the cache and for Demucs, and `YOSEGI_PYTHON` names a Python of your own to run it in.
+Yosegi uses FFmpeg to read and write audio files, and Demucs for separation. **File, Set up extras** installs both, and says when a newer version than yours can be installed. FFmpeg, the Python packages and the models are used only if they are the files that Yosegi was tested with, to the last bit. An FFmpeg that is there already is used as it is if it can do the same. While it reads a file of yours, it cannot reach any other, nor the network. **File, Stored sounds** shows how much room the copies of recordings, stems and edited clips take, checks all of them, and removes what can be made again. `YOSEGI_HOME` moves the folder for the cache and for Demucs, and `YOSEGI_PYTHON` names a Python of your own to run it in.
 
 ## Build and run
 
@@ -55,7 +55,7 @@ The last step makes the installer. `scripts\install.ps1` copies the app to `Apps
 scripts\build.cmd yosegi_tests yosegi_window_tests
 ```
 
-`yosegi_tests` checks the engine: effects against their theory and FFmpeg's meters, timing to the sample, tuning, repairs, every import and export format, and separation. `yosegi_tests 1/4` runs the first of four parts, so that they can run side by side, and `yosegi_tests speed` then runs those that measure time and need the computer to themselves. `yosegi_window_tests` drives the real interface with a simulated sound card, and leaves pictures in `window-output`. Every group of tests starts from the same fresh project and keeps its files in a temporary folder, so `yosegi_window_tests recording,takes` runs just those, and several can run side by side.
+`yosegi_tests` checks the engine: effects against their theory and FFmpeg's meters, timing to the sample, tuning, repairs, every import and export format, and separation. `yosegi_tests fidelity` measures what happens to sound on every way through the program, also with recordings of your own ([docs/FIDELITY.md](docs/FIDELITY.md)). `yosegi_tests 1/4` runs the first of four parts, so that they can run side by side, and `yosegi_tests speed` then runs those that measure time and need the computer to themselves. `yosegi_window_tests` drives the real interface with a simulated sound card, and leaves pictures in `window-output`. Every group of tests starts from the same fresh project and keeps its files in a temporary folder, so `yosegi_window_tests recording,takes` runs just those, and several can run side by side.
 
 ## Where things are
 

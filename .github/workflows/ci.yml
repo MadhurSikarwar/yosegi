@@ -82,6 +82,24 @@ jobs:
             *.log
             window-output/
 
+  twice:
+    # The same source has to give the same programs, wherever it is built.
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: one
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: some other place/two
+          persist-credentials: false
+      - name: Build both and compare
+        run: |
+          foreach ($d in 'one', 'some other place\two') { Push-Location $d; & "$env:GITHUB_WORKSPACE\one\scripts\ci-run.ps1" -Log build.log scripts\ci-build.cmd Yosegi YosegiSetup; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
+          foreach ($n in 'Yosegi', 'YosegiSetup') { $h = 'one', 'some other place\two' | ForEach-Object { (Get-FileHash "$_\build\${n}_artefacts\Release\$n.exe").Hash }; "$n $($h -join ' ')"; if ($h[0] -ne $h[1]) { "::error title=twice::$n.exe differs between two folders"; $bad = 1 } }; exit [int]$bad
+
   upgrade:
     # From a real earlier version to this one, on a computer that is thrown away.
     runs-on: windows-2022
