@@ -1,53 +1,228 @@
 # Yosegi
 
+[![CI](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml)
+
 A native Windows app for recording, editing, mixing and mastering audio. It is named after *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
 
-It handles songs, vocals, drums, podcasts and instrument covers alike, and everything runs on your own computer.
+It handles songs, vocals, drums, podcasts and instrument covers alike. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio is processed on your own computer, and Yosegi itself goes online only to download the extras.
+
+**Contents**
+
+- [What it does](#what-it-does)
+- [Install](#install)
+- [Build from source](#build-from-source)
+- [Architecture](#architecture)
+- [Safety](#safety)
+- [Tests](#tests)
+- [Project layout](#project-layout)
+- [Status and known limits](#status-and-known-limits)
+- [Documentation](#documentation)
+- [Licences](#licences)
 
 ## What it does
 
+### Bring sound in
+
 - **Import** MP3, WAV, FLAC, AAC, M4A, OGG, Opus, AIFF, WMA and MIDI files, and the sound of MP4, MOV, MKV, AVI and WebM videos. Recordings that were moved can be found again.
-- **Edit** on a multitrack timeline. Drag across a waveform to select sound, then cut, copy, fade, reverse or change its volume, or give it effects of its own. Cuts do not click, and waveforms stay sharp down to single samples.
-- **Shape** clips by dragging: trim, fade, stretch, slide the sound inside, or draw its volume. Clips can be locked, or grouped so that several microphones are cut together.
-- **Cut up** a recording by taking out its silence or splitting it at every stroke, with a preview on the clip. Jump from stroke to stroke with Alt and the arrow keys.
 - **Record** with input meters, a count-in and punch-in. Looping keeps every pass as a take, and a clip can be split to use the best take of each part.
 - **Play** eight built-in instruments, any recording through the sampler, or your own VST3 instruments, from a MIDI keyboard or the letter keys. Notes are edited in a piano roll.
-- **Keep time** with tempo changes, beat detection that can follow a live performance, and echoes locked to the beat.
-- **Separate** a song into vocals, drums, bass, guitar, piano and the rest with the Demucs neural network, on an NVIDIA graphics card or the processor.
-- **See** sound in a spectrogram. Draw a box or paint with a brush to lower, raise or remove a single sound, or repair the spot so that a squeak or a cough drops to the level of the music around it.
-- **Mix** with 22 effects and your own VST3 plugins, buses, sends, sidechains and linked track groups, all kept in time with each other. The EQ has dynamic and mid/side bands. There are rooms computed from their size and materials, and tube guitar amps.
-- **Repair** clicks, clipped peaks, hum, noise and pitch.
-- **Automate** any setting, by drawing a curve or by moving a control while the song plays.
-- **Inspect** a file before you use it (**File, Inspect a file**, or from the converter and the media list). It shows loudness, peaks and format, finds cut off peaks, clicks, silence, a wave that is off centre and channels that are silent or cancel each other, and plays each place. Repairs can be compared with the original and are saved as a new file.
-- **Master** with loudness, true-peak, spectrum and stereo metering, next to a reference song played at the same loudness.
-- **Export** WAV, FLAC, MP3, AAC, Opus or MIDI, or a video with a still picture, at a loudness you choose, with tags and artwork. The peaks of the finished file are measured. With a strict ceiling, a file that goes above it is not written at all.
-- **Convert** files and whole folders without opening a project (**File, Convert files**). Each file can be paused, cancelled and tried again, and shows its measured loudness, true peak, bitrate and length. Tags and artwork come along unless you change or remove them, sound that is already in the right format is copied instead of compressed again, and a size limit works out the bitrate. Surround sound stays surround, except in MP3 files or when you set a loudness. AAC and Opus know fewer arrangements, so a 2.1 file becomes 5.1 with silent extra channels. More than eight channels, as in 7.1.4, fit only into WAV files. M4A files hold only common tags, and WAV files only a few and no artwork.
 
-Projects are saved as `.yosegi` files. Your recordings are never changed, a recovery copy is written every few seconds while you work, and the version before your last save is kept beside the project as `.yosegi.bak`. A project from somebody else runs no plugin that was not found on your computer, and looks at no network folder unless you allow it.
+### Edit
+
+- **Cut** on a multitrack timeline. Drag across a waveform to select sound, then cut, copy, fade, reverse or change its volume, or give it effects of its own. Cuts do not click, and waveforms stay sharp down to single samples.
+- **Shape** clips by dragging: trim, fade, stretch, slide the sound inside, or draw its volume. Clips can be locked, or grouped so that several microphones are cut together.
+- **Slice** a recording by taking out its silence or splitting it at every stroke, with a preview on the clip.
+- **Keep time** with tempo changes, beat detection that can follow a live performance, and echoes locked to the beat.
+- **Paint** in the spectrogram. Draw a box or use a brush to lower, raise or remove a single sound, or repair the spot so that a squeak or a cough drops to the level of the music around it.
+- **Separate** a song into vocals, drums, bass, guitar, piano and the rest with the Demucs neural network, on an NVIDIA graphics card or the processor.
+- **Repair** clicks, clipped peaks, hum, noise and pitch.
+
+### Mix and master
+
+- **Mix** with 22 effects, 24 ready-made chains and your own VST3 plugins, through buses, sends, sidechains and linked track groups, all kept in time with each other. The EQ has dynamic and mid/side bands. There are rooms computed from their size and materials, and tube guitar amps.
+- **Automate** any setting, by drawing a curve or by moving a control while the song plays.
+- **Master** with loudness, true-peak, spectrum and stereo metering, next to a reference song played at the same loudness.
+
+### Get sound out
+
+- **Export** WAV, FLAC, MP3, AAC, Opus or MIDI, or a video with a still picture, at a loudness you choose, with tags and artwork. The peaks of the finished file are measured. With a strict ceiling, a file that goes above it is not written at all.
+- **Convert** files and whole folders without opening a project (**File, Convert files**). Each file can be paused, cancelled and tried again. Sound that is already in the right format is copied instead of compressed again, and a size limit works out the bitrate.
+- **Inspect** a file before you use it (**File, Inspect a file**). It shows loudness, peaks and format, and finds cut off peaks, clicks, silence, a wave that is off centre and channels that are silent or cancel each other. Repairs are saved as a new file.
+
+<details>
+<summary>What happens to surround sound and tags when converting</summary>
+
+Surround sound stays surround, except in MP3 files or when you set a loudness. AAC and Opus know fewer arrangements, so a 2.1 file becomes 5.1 with silent extra channels. More than eight channels, as in 7.1.4, fit only into WAV files. M4A files hold only common tags, and WAV files only a few and no artwork.
+
+</details>
+
+### Keep your work
+
+Projects are saved as `.yosegi` files. Your recordings are never changed. A recovery copy is written every few seconds while you work, and the version before your last save is kept beside the project as `.yosegi.bak`.
+
+### Keys to start with
+
+| Key | What it does | Key | What it does |
+|---|---|---|---|
+| `Space` | Play or pause | `S` | Split at the playhead |
+| `R` | Record on armed tracks | `Del` | Delete clips or selected sound |
+| `L` | Loop the time selection | `Ctrl+Z`, `Ctrl+Y` | Undo and redo |
+| `A` | Compare with the original | `Ctrl+I`, `Ctrl+E` | Import, export |
+| `Shift+A` | Compare with the reference song | `?` | All keys and mouse moves |
 
 ## Install
 
-`scripts\package.ps1` builds `YosegiSetup.exe`, a single file that installs Yosegi for the current user on Windows 10 or 11. It needs no administrator rights, and Yosegi can be removed again in the Windows settings. The file is not signed, so Windows asks before it runs one from the internet. `docs/RELEASE.md` says what a release takes, and how signing works once there is a certificate.
+Yosegi runs on Windows 10 and 11. `scripts\package.ps1` builds `YosegiSetup.exe`, a single file that installs it for the current user. It needs no administrator rights, and Yosegi can be removed again in the Windows settings. The file is not signed, so Windows warns before it runs one that came from the internet.
 
-Yosegi uses FFmpeg to read and write audio files, and Demucs for separation. **File, Set up extras** installs both, and says when a newer version than yours can be installed. FFmpeg, the Python packages and the models are used only if they are the files that Yosegi was tested with, to the last bit. An FFmpeg that is there already is used as it is if it can do the same. While it reads a file of yours, it cannot reach any other, nor the network. **File, Stored sounds** shows how much room the copies of recordings, stems and edited clips take, checks all of them, and removes what can be made again. `YOSEGI_HOME` moves the folder for the cache and for Demucs, and `YOSEGI_PYTHON` names a Python of your own to run it in.
+**Extras.** Yosegi uses FFmpeg to read and write audio files, and Demucs for separation. **File, Set up extras** installs both. What it downloads is used only if it is, to the last bit, the file that Yosegi was tested with. An FFmpeg that is there already is used as it is if it can do the same.
 
-## Build and run
+## Build from source
 
-You need Windows 10 or 11, [FFmpeg](https://ffmpeg.org), which the first command below installs if it is missing, and the Visual Studio 2022 C++ build tools. JUCE is downloaded during the first build.
+You need Windows 10 or 11 and the Visual Studio 2022 C++ build tools. JUCE 9.0.7 is downloaded during the first build. A folder with a copy of your own can be named in `JUCE_DIR`.
+
+Check the build tools, and install FFmpeg and Demucs if they are missing (add `-Plan` to only see what it would do, or `-Cpu` without an NVIDIA card):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
 
+Build the app. It ends up in `%USERPROFILE%\build\yosegi\Yosegi_artefacts\Release`:
+
 ```powershell
 scripts\build.cmd Yosegi
 ```
+
+Make the installer, in `%USERPROFILE%\build\yosegi`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-The last step makes the installer. `scripts\install.ps1` copies the app to `Apps\Yosegi` in your user folder instead, and `install.ps1 -Remove` undoes it.
+`scripts\install.ps1` copies a finished build to `Apps\Yosegi` in your user folder instead, and `install.ps1 -Remove` undoes it.
+
+## Architecture
+
+This is the overview. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details.
+
+### Layers
+
+The program has two layers, and dependencies point only downwards. `src/core` knows nothing about windows, so the whole engine can be tested without one.
+
+```mermaid
+flowchart TB
+    subgraph app["src/app: the interface"]
+        Shell["Shell<br/>timeline, mixer, spectrogram, piano roll, dialogs"]
+        Session["Session<br/>open project, undo, every action"]
+        Jobs["Jobs<br/>long work in the background"]
+        Audio["Audio<br/>sound card, recording, MIDI input"]
+        Plugins["Plugins<br/>finding and running VST3"]
+    end
+    subgraph core["src/core: everything else"]
+        Model["Model<br/>the project as plain values"]
+        Engine["Engine<br/>plays a project"]
+        Render["Render<br/>the same engine without a sound card"]
+        Media["Media, Encode, Convert<br/>reading and writing files"]
+        Tools["Edit, Spectral, Stretch, Repair, Analysis<br/>work on whole recordings"]
+        System["System, Cache<br/>other programs, files, stored sounds"]
+    end
+    Shell --> Session
+    Session --> Jobs
+    Session --> Audio
+    Session --> Plugins
+    Session --> Model
+    Audio --> Engine
+    Jobs --> Render
+    Jobs --> Media
+    Jobs --> Tools
+    Render --> Engine
+    Engine --> Model
+    Media --> System
+    Tools --> System
+```
+
+| Part | What it is | Where |
+|---|---|---|
+| **Model** | The project as plain values: tracks, clips, effects, automation, markers, tempo. Positions are whole frames at the project's sample rate. A track is never changed once it is published, so undo keeps old projects at almost no cost | `Model.h`, `ModelJson.cpp` |
+| **Engine** | Turns a project into a plan, the order in which strips run, and hands it to the audio thread through one atomic pointer. Works in blocks of 128 frames | `Engine.h` |
+| **Render** | The same engine without a sound card, for export and analysis. What you hear is what you export | `Render.h` |
+| **Session** | The open project, its undo history, its jobs, and every action that the interface offers | `Session.h` |
+
+### Signal path
+
+```mermaid
+flowchart LR
+    Clips["Clips or notes"] --> Gain["Input gain"] --> Fx["Effects"] --> Fader["Fader and pan"] --> Bus["Bus or master"] --> BusFx["Effects"] --> Out["Fader and meters"] --> Card["Sound card or file"]
+    Fx -. "send before the fader" .-> Aux["Other buses"]
+    Fader -. "send after the fader" .-> Aux
+    Aux --> Bus
+```
+
+- **Everything stays aligned.** Each effect reports its delay, and every input of a strip, sidechains included, is delayed to match the slowest. Parallel paths line up to the sample.
+- **Bypassing does not click.** It fades to a copy of the sound with the same delay.
+- **Heavy work happens beforehand.** Changes of speed and pitch, reversal and spectral edits are rendered to files in the cache, which are then mapped into memory for playing.
+
+### Threads
+
+| Thread | Its work |
+|---|---|
+| Message | The interface, and all changes to the project |
+| Audio | Called by the sound card for each block |
+| Read-ahead | Keeps the coming seconds of audio in memory |
+| Disk writer | Takes recorded sound from a ring for each track and writes it down |
+| Jobs | Import, rendering, analysis, export. Converting files, separation and alignment have lanes of their own |
+
+The audio thread takes no lock of Yosegi's, allocates no memory, and opens no file. Others reach it only through atomic pointers, complete descriptions that are never changed, and rings (`Realtime.h`). One lock remains around each block, and it belongs to JUCE's device manager.
+
+### Other programs
+
+Four kinds of work can run outside of the main program, so that a crash or a hostile file there does not take Yosegi with it. Windows ends all of them together with Yosegi.
+
+```mermaid
+flowchart LR
+    Y["Yosegi.exe"]
+    Y -->|"open files and a pipe"| F["FFmpeg, ffprobe<br/>locked into an AppContainer"]
+    Y -->|"files and a pipe"| D["Python with Demucs<br/>separates songs"]
+    Y -->|"question and answer as files"| T["Hidden Yosegi<br/>tries plugins out first"]
+    Y -->|"shared memory, events, pipes"| P["Hidden Yosegi for each plugin<br/>optional, off by default"]
+```
+
+- **FFmpeg** is needed for every import and export. It gets its files already open. It cannot open others, reach the network or start programs, and has at most 4 GB of memory. An FFmpeg build that cannot work like that runs with the user's rights, and Yosegi says so.
+- **Demucs** works in pieces, and goes on with the processor from the same place when the graphics card runs full.
+- **VST3 plugins** are tried out in a hidden process before they are used. They then run inside Yosegi, or, if you switch it on, each in a process of its own. A plugin that crashes there is heard dry and started again while the song goes on. To switch it on, open the menu for adding an effect, then **VST3 plugins, Run each in a process of its own**.
+
+### From a file to a file
+
+1. **Import.** FFmpeg decodes a file once to the project's sample rate, as 32-bit float. The result is stored under the SHA-256 of its content.
+2. **Edit.** Nothing touches that sound. Edits are values in the project, or further stored files that can be made again.
+3. **Play or render.** The engine reads the stored files through memory mapping.
+4. **Export.** The sound is converted from floating point once: sample rate, then dither, then the encoder. A loudness target is reached by measuring, limiting and measuring again. The finished file is read back, and only then moved to its place.
+
+### Saving
+
+A project is written to a new file, flushed to the disk, read back and compared before it takes the name of the old one. Yosegi notices when another program or another Yosegi has changed the file in the meantime, and asks. [What lies on the disk after each step](docs/ARCHITECTURE.md#saving) is written down for all of them.
+
+### Where it keeps things
+
+Everything lies in `%USERPROFILE%\.yosegi`: preferences, the plugin list, recovery copies, the installed extras and the cache. The cache can be deleted, because it is made again from your recordings as long as those are still there. **File, Stored sounds** shows how much room it takes, checks it, and removes what can be made again.
+
+| Variable | What it does |
+|---|---|
+| `YOSEGI_HOME` | Uses another folder instead of `%USERPROFILE%\.yosegi` |
+| `YOSEGI_PYTHON` | Runs separation in a Python of your own |
+| `YOSEGI_TOOL_PATIENCE` | Seconds without progress after which another program is given up, 600 by default |
+
+## Safety
+
+A project or a recording may come from anybody, so neither is trusted.
+
+| From where | What stands in the way |
+|---|---|
+| A recording or video | FFmpeg reads it inside the AppContainer |
+| A project | Every id, number and list is checked while it is read. It cannot name a plugin file to run, and it cannot make Yosegi look at a network folder unless it lies there itself or you allow it |
+| Downloads | Fixed versions, compared with their SHA-256. Models are files that hold only numbers |
+| A plugin | It runs only if you let Yosegi find it on this computer, and after a trial |
+
+**A plugin is not in a sandbox.** Inside Yosegi or in its own process, it can do whatever you can do. The process of its own protects against faults and not against bad intent.
 
 ## Tests
 
@@ -55,18 +230,75 @@ The last step makes the installer. `scripts\install.ps1` copies the app to `Apps
 scripts\build.cmd yosegi_tests yosegi_window_tests
 ```
 
-`yosegi_tests` checks the engine: effects against their theory and FFmpeg's meters, timing to the sample, tuning, repairs, every import and export format, and separation. `yosegi_tests fidelity` measures what happens to sound on every way through the program, also with recordings of your own ([docs/FIDELITY.md](docs/FIDELITY.md)). `yosegi_tests 1/4` runs the first of four parts, so that they can run side by side, and `yosegi_tests speed` then runs those that measure time and need the computer to themselves. `yosegi_window_tests` drives the real interface with a simulated sound card, and leaves pictures in `window-output`. Every group of tests starts from the same fresh project and keeps its files in a temporary folder, so `yosegi_window_tests recording,takes` runs just those, and several can run side by side.
+They end up in `yosegi_tests_artefacts\Release` and `yosegi_window_tests_artefacts\Release` under `%USERPROFILE%\build\yosegi`.
 
-## Where things are
+| Command | What it does |
+|---|---|
+| `yosegi_tests` | The engine: effects against their theory and FFmpeg's meters, timing to the sample, tuning, repairs, every format, separation, saving |
+| `yosegi_tests 1/4` | The first of four parts, so that they can run side by side. `yosegi_tests speed` then runs the ones that need the computer to themselves |
+| `yosegi_tests fidelity` | Measures what happens to sound on every way through the program, also with recordings of your own |
+| `yosegi_tests stress` | An hour of sound from import to export, with time, memory and disk |
+| `yosegi_window_tests` | Drives the real interface with a simulated sound card, and leaves pictures in `window-output` |
+| `yosegi_window_tests recording,takes` | Only the groups that are named |
+
+[GitHub checks what is pushed to `main`](https://github.com/MadhurSikarwar/yosegi/actions) in nine jobs: all tests, two builds that have to be the same to the last bit, installing and upgrading, AddressSanitizer, UBSan, a fuzzer, ThreadSanitizer on Linux, the scripts for the extras, and the compiler's own analysis.
+
+[docs/FIDELITY.md](docs/FIDELITY.md) has the measurements. Among them: a mix without effects leaves the samples as they are, and playing gives the same bits as exporting.
+
+## Project layout
 
 | Folder | Contents |
 |---|---|
-| `src/core` | Engine, effects, audio files, analysis, export. No interface code. |
-| `src/app` | The window: timeline, mixer, spectrogram, effects, dialogs |
+| `src/core` | Engine, effects, audio files, analysis, export. No interface code |
+| `src/app` | The window: timeline, mixer, spectrogram, effects, dialogs. Also the sound card and plugins |
 | `src/setup` | The installer |
-| `helper` | The Python script that runs Demucs, and the script that installs FFmpeg and Demucs |
-| `tests` | Engine tests, window tests and a small test plugin |
+| `helper` | The script that runs Demucs, the script that installs the extras, and the lists of packages with their checksums |
+| `scripts` | Building, packaging, signing, installing, and keeping the package lists |
+| `tests` | Engine tests, window tests, the search for races, the fuzzer, and two small test plugins |
 | `docs` | How it works inside, what was hardened, and what Yosegi is made of (`sbom.cdx.json`) |
+| `assets` | Typeface and icon |
+
+<details>
+<summary>Where to look in the code</summary>
+
+| For | Files |
+|---|---|
+| Playing and mixing | `core/Engine`, `core/Player`, `core/Fx`, `core/Automation`, `core/Tempo` |
+| Effects with a file of their own | `core/Amp`, `core/Room`, `core/Pitch`, `core/Repair`, `core/Filters` |
+| Instruments and notes | `core/Synth`, `core/Midi`, `app/PianoRoll` |
+| Changing recordings | `core/Edit`, `core/Stretch`, `core/Spectral` |
+| Files in and out | `core/Media`, `core/Encode`, `core/Convert`, `core/Pcm` |
+| Measuring | `core/Loudness`, `core/Analysis`, `core/Inspect` |
+| Separation | `core/Separate`, `helper/separate.py` |
+| Other programs, files and locks | `core/System`, `core/Cache` |
+| Plugins | `app/Plugins`, `app/Remote`, `app/PluginHost`, `core/Crossing.h`, `core/Wire.h` |
+| Sound card and recording | `app/Audio`, `core/Realtime.h` |
+| Actions, opening and saving | `app/Session`, `app/SessionFiles` |
+| Drawing | `app/Shell`, `app/Timeline`, `app/Mixer`, `app/Inspector`, `app/SpectroView`, `app/Look` |
+
+</details>
+
+## Status and known limits
+
+The version is 0.1.0.
+
+- **Plugins in processes of their own are new.** They are off by default, few plugins of other makers have been tried, and the complete tests had not been run on the joined version when it was put on `main`.
+- **Nothing is signed yet**, so Windows warns about the installer.
+- **Stretched sound gets a little quieter**, by up to 1.35 LU on real recordings.
+- **Plugins do not learn the tempo or position of the song**, so effects that follow the beat run by their own clock.
+- **A real loss of power, sleep, and a sound card that is pulled out** have not been tried.
+
+[docs/HARDENING-3.md](docs/HARDENING-3.md) has the complete list.
+
+## Documentation
+
+| Page | What it answers |
+|---|---|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How does it work inside, and why like that? |
+| [PLUGINS.md](docs/PLUGINS.md) | What can a faulty plugin do, and what does its own process cost? |
+| [FIDELITY.md](docs/FIDELITY.md) | What happens to sound on its way through? |
+| [RELEASE.md](docs/RELEASE.md) | What does a release take, and how does signing work? |
+| [HARDENING.md](docs/HARDENING.md), [2](docs/HARDENING-2.md), [3](docs/HARDENING-3.md) | What was found in three reviews, and what remains? |
 
 ## Licences
 
