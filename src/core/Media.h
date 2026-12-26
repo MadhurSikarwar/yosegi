@@ -66,6 +66,8 @@ String runMedia (const juce::StringArray& args, const Job&, const std::function<
 bool mediaCaged (String* why = nullptr);
 
 bool isMediaFile (const juce::File&);
+/** Copies a file, or only its first `most` bytes, and stops as soon as the job does. Throws when it cannot be done. What is there then is not whole. */
+void copyInto (const juce::File& from, const juce::File& to, const Job&, int64 most = -1);
 /** What the list of a decoded sound says it was made from: a recording with this SHA-256. */
 String madeFrom (const String& sha, int rate, int channels);
 /** What a file holds. Tags leave out what only describes the old file, such as the program that made it. `cover` is the number of the stream with the front cover, or -1. */

@@ -254,6 +254,12 @@ Source decode (const juce::File& f, const MediaInfo& info, int rate, const juce:
     if (to.getSize() < 4 * ch) fail (f.getFileName() + " contains no audio"); return { to.getFullPathName(), to.getSize() / (4 * ch), ch };
 }
 
+void copyInto (const juce::File& from, const juce::File& to, const Job& job, int64 most)
+{
+    juce::FileInputStream in (from); if (! in.openedOk()) fail (from.getFileName() + " cannot be read. " + fileProblem (lastFileError())); const int64 all = most < 0 ? in.getTotalLength() : most; if (in.getTotalLength() < all) fail (from.getFileName() + " is shorter than it should be"); to.deleteFile(); juce::FileOutputStream o (to, 0); std::vector<char> buf (1 << 22);
+    for (int64 left = all; left > 0;) { job.check(); const int n = in.read (buf.data(), (int) std::min<int64> (left, (int64) buf.size())); if (n <= 0) fail (from.getFileName() + " could not be read to its end"); if (! o.openedOk() || ! o.write (buf.data(), (size_t) n)) fail ("Could not write " + to.getFullPathName() + ". " + fileProblem (lastFileError())); left -= n; } o.flush(); if (o.getStatus().failed() || to.getSize() != all) fail ("Could not write " + to.getFullPathName() + ". " + fileProblem (lastFileError()));
+}
+
 /** Everything that decides what a recording is decoded to. The number says how it is done, and changes with it. */
 static String pcmRecipe (const String& sha, int rate, int channels) { return "pcm1|" + sha + "|" + String (rate) + "|" + String (channels); }
 String madeFrom (const String& sha, int rate, int channels) { return fingerprint (pcmRecipe (sha, rate, channels)); }

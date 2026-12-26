@@ -175,7 +175,7 @@ std::pair<Source, Source> renderRecipe (const Source& media, int rate, const Rec
         wet = cachedSound ("clips", key, ch, media.frames, [&] (const juce::File& f)
         {
             const auto src = need (media); const auto part = f.getSiblingFile (f.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".part"); struct Clean { juce::File f; ~Clean() { f.deleteFile(); } } clean { part };
-            if (! juce::File (media.path).copyFileTo (part) || part.getSize() < media.frames * 4 * ch) throw std::runtime_error ("The disk is full or cannot be written"); if (part.getSize() > media.frames * 4 * ch) { juce::FileOutputStream o (part); if (! o.openedOk() || ! o.setPosition (media.frames * 4 * ch) || o.truncate().failed()) throw std::runtime_error ("The disk cannot be written"); }
+            copyInto (juce::File (media.path), part, job, media.frames * 4 * ch); // an hour takes seconds, and somebody may change their mind
             {
                 juce::MemoryMappedFile m (part, juce::MemoryMappedFile::readWrite); auto* x = static_cast<float*> (m.getData()); if (x == nullptr) throw std::runtime_error ("Not enough memory to edit this clip");
                 // Later edits see the result of earlier ones, as they do on screen.
