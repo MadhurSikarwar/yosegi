@@ -22,6 +22,7 @@ bool Audio::wantsNone() const { const auto x = devices.createStateXml(); return 
 
 void Audio::reopen()
 {
+    if (working && ! asking()) return; // see watchCard
     const auto chosen = devices.createStateXml(); const int inputs = std::max (0, devices.getAudioDeviceSetup().inputChannels.countNumberOfSetBits());
     devices.closeAudioDevice(); for (auto* t : devices.getAvailableDeviceTypes()) if (t->getTypeName() == devices.getCurrentAudioDeviceType()) t->scanForDevices();
     // First the same card as it was, then whatever Windows has.
@@ -50,6 +51,8 @@ Audio::CardNews Audio::watchCard()
         if (changed && missing.isNotEmpty()) { if (missing == name) missing = {}; else if (isThere (missing)) { news.kind = CardNews::there; news.wanted = std::exchange (missing, {}); news.now = name; } }
         return news;
     }
+    // The card has asked, and a plugin inside does not come back with an answer. That is no fault of the card, and closing it would wait for that plugin for ever. Plugins are watched by themselves.
+    if (working) { silentSince = 0; return news; }
     if (card.isEmpty() || (d == nullptr && wantsNone())) { silentSince = 0; return news; }
     if (silentSince == 0) silentSince = t; if (t - silentSince < 2000) return news; // one that is being set up anew is silent for a moment
     if (! std::exchange (told, true)) { news.kind = CardNews::stopped; news.wanted = card; { const std::lock_guard g (problemLock); news.problem = std::exchange (problem, {}); } lastTry = 0; }
@@ -197,6 +200,7 @@ void Audio::render (const Scene& scene, float* L, float* R, int n, Engine::Input
 
 void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&)
 {
+    const struct Working { std::atomic<bool>& on; explicit Working (std::atomic<bool>& w) : on (w) { on = true; } ~Working() { on = false; } } now_ (working);
     const PatienceBlock time (std::max (32, n) / std::max (1.0, deviceRate.load())); // waiting for plugins ends at one moment, counted from here
     for (int c = 0; c < std::min (nIn, (int) inputPeaks.size()); ++c) { float m = inputPeaks[(size_t) c] * 0.9f; for (int i = 0; i < n; ++i) m = std::max (m, std::abs (in[c][i])); inputPeaks[(size_t) c] = m; }
     const auto& scene = adopt(); auto* const play_ = scene.play; asked = std::max (1u, juce::Time::getMillisecondCounter()); period = (juce::uint32) (1000.0 * n / deviceRate); hearKeys (n); const double perSample = rate / deviceRate; auto* recorder = rec && ! cut ? scene.recorder.get() : nullptr;
