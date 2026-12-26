@@ -87,20 +87,30 @@ Each imported file is decoded once to the project's rate and cached by its conte
 
 Everything that replaces the open project goes through `Session::safely`, which asks about unsaved work first. The version before the last save stays beside the project as `.yosegi.bak`. A recovery copy that fails is reported and tried again every five seconds, and one that nobody has looked at is never replaced or deleted by opening, saving or leaving a project.
 
-`writeSafely` in `Media.cpp` writes every project, list and setting. These are its steps, and what lies on the disk if the program ends right after each of them:
+`writeSafely` in `Saving.cpp` writes every project, list and setting. These are its steps, and what lies on the disk if the program ends right after each of them:
 
 | | Step | The project then is |
 |---|---|---|
-| 0 | Take `name.lock`, which keeps other Yosegis out. Give back a version that lies aside, and clear away what is older than an hour | the old one |
+| 0 | Take `~name.lock`, which keeps other Yosegis out. See to what an earlier save has left behind, see below | the old one |
 | 1 | Write all of it to `name.XXXXXXXX.part`, flush it to the disk, read it back, compare | the old one |
 | 2 | Hold the old file, so that nobody can write into it, and compare it with what it was when it was opened. If it is another by now: ask | the old one |
 | 3 | Copy it to `name.bak.XXXXXXXX.part`, and compare the copy | the old one |
 | 4 | Look whether the name still leads to the file that is held. If not: back to 2 | the old one |
 | 5 | Rename the held file to `name.XXXXXXXX.before`, without letting go of it | aside. Opening the project gives it its name back |
 | 6 | Rename the new file, but only if the name is free. If somebody was quicker: back to 2, and what lies aside is kept under "(version before)" | the new one |
-| 7 | Give the copy its name `name.bak`, and delete the one that lies aside | the new one |
+| 7 | Give the copy its name `name.bak`, and delete the one that lies aside, which is the same. Without a copy the one that lies aside gets that name itself | the new one |
 
 Files that only Yosegi writes, such as lists in the cache, skip 5: Windows replaces them in one step. A project does not, because Windows cannot replace *a certain file and no other*. In the microseconds between looking and replacing, a file that another program puts there would be lost unseen. With two steps the name is free for less than a millisecond, and whoever takes it first wins.
+
+**What an earlier save has left behind.** A save that was broken off can leave a version aside, as `name.XXXXXXXX.before`. No such version is deleted before the same content is known to have a name:
+
+- **The project is not there.** The newest whole version gets the name back (`putBack`), when the project is opened and before it is saved. Whole means that it can be read, is not empty or full of zeros, and is JSON to its end if it begins like that. One that cannot be read at the moment is not passed over for an older one.
+- **It cannot get the name back**, because somebody holds it or the rights are gone. Then nothing is saved, nothing is deleted, and Yosegi says where the version lies.
+- **The project is there.** A version aside that is not the same as the project or the backup is kept as "name (version before)", and that is said. How old it is does not matter: a file keeps its time when it is renamed, so every project that was not saved within the last hour would look old.
+- **The backup cannot be made.** The version before gets the same kind of name.
+- Copies that were being written (`.part`) never had a name. They go when they are older than an hour.
+
+The list of recent projects keeps one that lies aside. Only opening it brings it back.
 
 **What cannot be promised.** A flush reaches the disk, but a disk may still lie about it, and only a real loss of power would show that. It has not been tried. FAT32 and exFAT keep no journal, so there a loss of power can harm the folder itself. They have no file rights either. On a network drive all of this is as good as the server: the steps are the same, and were tried with the server of Windows only. While another program has the file open for writing, Yosegi cannot save over it, tries again for a while, and then says so.
 

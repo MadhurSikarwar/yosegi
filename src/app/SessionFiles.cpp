@@ -27,6 +27,21 @@ void Session::newProject() { replace (Project(), {}, false); }
 /** Stands for what a file holds, or is empty when it cannot be read. */
 static String contentOf (const File& f) { try { return f.existsAsFile() ? contentHash (f, {}) : String(); } catch (const std::exception&) { return {}; } }
 
+/** Says that nothing was saved, and where the version from before is. */
+void Session::sayNotSaved (const Written& w, const File& f)
+{
+    const auto start = "Could not save to " + f.getFullPathName() + ". " + w.problem + ". ";
+    if (w.survivor == File()) say (start + "What was saved there before is unchanged.", true);
+    else say (start + (w.problem.contains (w.survivor.getFullPathName()) ? String() : "What was saved there before is whole, but has another name now: " + w.survivor.getFullPathName() + ". Yosegi gives it its name back when you save or open the project again. ") + "Your changes are still here. You can save them under another name.", true, "Show", [v = w.survivor] { v.revealToUser(); });
+}
+/** Names the versions that an earlier save had left behind, and that have names of their own now. */
+void Session::tellKept (const Written& w, const File& f)
+{
+    juce::StringArray names; for (auto& k : w.kept) names.add (k.getFileName());
+    if (w.ok && ! w.backup && ! names.isEmpty()) names.remove (names.size() - 1); // that one is told of with the backup
+    if (! names.isEmpty()) say ("Saving " + f.getFileName() + " was broken off earlier. The version from before that is kept as " + names.joinIntoString (", "), false, "Show", [v = w.kept.front()] { v.revealToUser(); });
+}
+
 bool Session::save (const File& target, bool anyway)
 {
     auto f = target.withFileExtension ("yosegi"); Expected there; if (f != file) { there.hash = contentOf (f); there.kind = anyway || there.hash.isEmpty() ? Expected::nothing : Expected::content; /* what was agreed to be replaced a moment ago */ } else if (onDisk.isNotEmpty()) there = { Expected::content, onDisk };
@@ -35,8 +50,8 @@ bool Session::save (const File& target, bool anyway)
     if (auto* a = v["media"].getArray()) for (auto& m : *a) if (const auto o = reachable (m["originalPath"].toString(), f); o.existsAsFile() && o.getFullPathName().substring (0, 2) == f.getFullPathName().substring (0, 2)) m.getDynamicObject()->setProperty ("relativePath", o.getRelativePathFrom (f.getParentDirectory()));
     const auto done = writeSafely (f, juce::JSON::toString (v), f.getSiblingFile (f.getFileName() + ".bak"), 5, there, anyway);
     if (done.conflict) { say (there.kind == Expected::nothing ? f.getFileName() + " has just been made by another program. Saving now replaces that. The other version gets a name of its own." : f.getFileName() + " has been changed by another program or on another computer since this version of it was opened. Saving now replaces that. The other version gets a name of its own.", true, "Save anyway", [this, f] { save (f, true); }); return false; }
-    if (! done) { say ("Could not save to " + f.getFullPathName() + ". " + done.problem + ". What was saved there before is unchanged.", true); return false; } if (done.other != File()) say ("The other version is now " + done.other.getFileName(), false, "Show", [o = done.other] { o.revealToUser(); });
-    if (! done.backup) say ("Saved, but the version before could not be kept as " + f.getFileName() + ".bak", true);
+    tellKept (done, f); if (! done) { sayNotSaved (done, f); return false; } if (done.other != File()) say ("The other version is now " + done.other.getFileName(), false, "Show", [o = done.other] { o.revealToUser(); });
+    if (! done.backup) say ("Saved, but the version before could not be kept as " + f.getFileName() + ".bak" + (done.kept.empty() ? String() : ". It is now " + done.kept.back().getFileName()), true);
     current = std::make_shared<const Project> (std::move (p)); saved = current; file = f; onDisk = done.hash; savedAt = juce::Time::getCurrentTime(); lastKey.clear(); clearAutosave(); remember (f); notify (projectChange | saveChange); return true;
 }
 
@@ -47,7 +62,9 @@ void Session::open (const File& f)
 {
     try
     {
-        if (putBack (f)) say (f.getFileName() + " was found under another name, because saving it was broken off. It is the version before that.", true); String was; auto v = readJson (f, mostBytes, &was); if (auto* a = v["media"].getArray()) for (auto& m : *a) if (auto* o = m.getDynamicObject(); o && ! reachable (m["originalPath"].toString(), f).existsAsFile()) if (const auto r = m["relativePath"].toString(); r.isNotEmpty()) if (const auto x = reachable (f.getParentDirectory().getChildFile (r).getFullPathName(), f); x.existsAsFile()) o->setProperty ("originalPath", x.getFullPathName());
+        if (const auto back = putBack (f)) say (f.getFileName() + " was found under another name, because saving it was broken off. It is the version before that.", true);
+        else if (back.state == Recovery::State::failed) { say (back.problem (f) + ".", true, "Show", [v = back.version] { v.revealToUser(); }); return; }
+        String was; auto v = readJson (f, mostBytes, &was); if (auto* a = v["media"].getArray()) for (auto& m : *a) if (auto* o = m.getDynamicObject(); o && ! reachable (m["originalPath"].toString(), f).existsAsFile()) if (const auto r = m["relativePath"].toString(); r.isNotEmpty()) if (const auto x = reachable (f.getParentDirectory().getChildFile (r).getFullPathName(), f); x.existsAsFile()) o->setProperty ("originalPath", x.getFullPathName());
         restore (projectFrom (v), f, false, was);
     }
     catch (const std::exception& e) { say (f.existsAsFile() ? f.getFileName() + ": " + e.what() : "File not found: " + f.getFullPathName(), true); }
@@ -142,7 +159,7 @@ void Session::discard (const Autosaved& a) { a.file.deleteFile(); }
 
 /* ---------- lists and presets ---------- */
 static File recentFile() { return Folders::home().getChildFile ("recent.txt"); }
-juce::StringArray Session::recent() const { juce::StringArray a; a.addLines (recentFile().loadFileAsString()); for (int i = a.size(); --i >= 0;) if (! File::isAbsolutePath (a[i])) a.remove (i); else if (const File f (a[i]); ! f.existsAsFile() && ! putBack (f)) a.remove (i); return a; }
+juce::StringArray Session::recent() const { juce::StringArray a; a.addLines (recentFile().loadFileAsString()); for (int i = a.size(); --i >= 0;) if (! File::isAbsolutePath (a[i])) a.remove (i); else if (const File f (a[i]); ! f.existsAsFile() && ! liesAside (f)) a.remove (i); /* opening it brings it back, and says so */ return a; }
 void Session::remember (const File& f) { auto a = recent(); a.removeString (f.getFullPathName(), true); a.insert (0, f.getFullPathName()); a.removeRange (10, 100); writeSafely (recentFile(), a.joinIntoString ("\n"), {}, 1); }
 File Session::presetFile (const char* kind) { return Folders::home().getChildFile (String ("presets-") + kind + ".json"); }
 static std::vector<std::pair<String, var>> readPresets (const File& f) { std::vector<std::pair<String, var>> r; const auto v = juce::JSON::parse (f.loadFileAsString()); if (auto* o = v.getDynamicObject()) for (auto& p : o->getProperties()) r.emplace_back (p.name.toString(), p.value); return r; }

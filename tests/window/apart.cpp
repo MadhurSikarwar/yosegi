@@ -17,6 +17,9 @@ struct Room { char word[16]; std::atomic<int> delay; }; static Room* room = null
 void openFaults() { const auto name = "yosegi-test-" + String (juce::Time::getHighResolutionTicks()); auto* h = CreateFileMappingA (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof (Room), name.toRawUTF8()); room = h ? static_cast<Room*> (MapViewOfFile (h, FILE_MAP_WRITE, 0, 0, sizeof (Room))) : nullptr; _putenv_s ("YOSEGI_TEST_PLUGIN_ROOM", name.toRawUTF8()); }
 void setFault (const char* what) { char all[16] {}; std::memcpy (all, what, std::min<size_t> (15, std::strlen (what))); if (room) std::memcpy (room->word, all, 16); }
 static void setDelay (int samples) { if (room) room->delay = samples; }
+/** Opens a file so that nobody else can do anything with it, as some virus scanners do. */
+void* openAlone (const juce::File& f) { auto* h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr); return h == INVALID_HANDLE_VALUE ? nullptr : h; }
+void closeAlone (void* h) { CloseHandle (h); }
 /** Takes the place of a plugin host when the word begins with "rogue", and breaks the rules. False when it does not. */
 bool rogueHost (const String& handles)
 {

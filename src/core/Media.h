@@ -1,5 +1,6 @@
 #pragma once
 #include "Pcm.h"
+#include "Saving.h"
 
 namespace yosegi
 {
@@ -32,13 +33,6 @@ struct Temps
     const String id = newId(); std::vector<juce::File> files; juce::File add (const juce::File& f) { files.push_back (f); return f; }
     juce::File operator() (const char* ext) { return add (Folders::temporary().getChildFile (id + ext)); } ~Temps() { for (auto& f : files) f.deleteFile(); }
 };
-
-struct Written { bool ok = false, backup = true; /* false when the version before could not be kept */ String problem; bool conflict = false; /* the file is not what was expected, and was left alone */ juce::File other; /* where the version of somebody else is now */ String hash; /* of what was written */ explicit operator bool() const { return ok; } };
-/** What has to be in a file that is to be replaced: anything, nothing, or what has this contentHash. */
-struct Expected { enum Kind { anything, nothing, content } kind = anything; String hash; };
-/** Writes a file so that the old one stays whole until the new one is complete, on the disk and read back. With an expected content, nothing that somebody else puts there is ever replaced unseen. For that the old file lies beside its name for less than a millisecond (replaceHeld). The version before can be kept in `backup`.
-    What is there is compared with what was `expected` while nobody else can save or write into it. If it is something else, nothing is written, or with `keepOther` it gets a name of its own first. */
-Written writeSafely (const juce::File& target, const String& text, const juce::File& backup = {}, int tries = 5, const Expected& = {}, bool keepOther = false);
 
 /** Finds ffmpeg or ffprobe next to the app, then on PATH. */
 String toolPath (const String& name);

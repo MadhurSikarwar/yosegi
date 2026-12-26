@@ -1,5 +1,6 @@
 #pragma once
 #include "Juce.h"
+#include <functional>
 
 namespace yosegi
 {
@@ -73,14 +74,16 @@ struct FileGuard { explicit FileGuard (const juce::File&, bool mayBeReplaced = t
 struct SaveLock { SaveLock (const juce::File& target, int ms); ~SaveLock(); void* handle = nullptr; juce::uint32 error = 0; JUCE_DECLARE_NON_COPYABLE (SaveLock) };
 
 /** Puts a new file in the place of the one that is held. Returns 0, what Windows says is wrong, or `replacedMeanwhile` when another file has the name by now. Then nothing has changed.
-    Windows cannot replace a certain file and no other. In one step, somebody who puts another file here right between looking and replacing loses it, unseen. So where that matters (`surely`), and on drives that know no other way, there are two: the file that is held is moved to `aside`, and the new one takes the free name. Whoever takes that first is not replaced: then this returns ERROR_ALREADY_EXISTS (183), and the old file stays at `aside`. If the program ends between the two, putBack gives the file its name back. */
-juce::uint32 replaceHeld (const juce::File& part, const juce::File& target, const FileGuard& held, bool surely, juce::File& aside); constexpr juce::uint32 replacedMeanwhile = 1006;
+    Windows cannot replace a certain file and no other. In one step, somebody who puts another file here right between looking and replacing loses it, unseen. So where that matters (`surely`), and on drives that know no other way, there are two: the file that is held is moved to `aside`, and the new one takes the free name. Whoever takes that first is not replaced: then this returns `nameIsTaken`, and the old file stays at `aside`. It also stays there when it could not get its name back for another reason, with that as the result. If the program ends between the two, putBack gives the file its name back. */
+juce::uint32 replaceHeld (const juce::File& part, const juce::File& target, const FileGuard& held, bool surely, juce::File& aside); constexpr juce::uint32 replacedMeanwhile = 1006, nameIsTaken = 183;
+/** How the name of a file ends while it lies aside. Only a save that was broken off leaves one behind. */
+constexpr const char* asideEnding = ".before";
 /** Files that saving has left beside another: its name, a point, eight letters, and an ending such as ".part". The names are compared here. As a pattern, a name with a comma or a semicolon in it would be several, and could mean a recording of somebody. */
 std::vector<juce::File> leftBeside (const juce::File&, const juce::String& ending);
-/** Gives a file its name back, when a program ended while that was aside. True when it did. Waits for somebody who is saving it right now, unless whoever asks holds the lock for that already. */
-bool putBack (const juce::File& target, bool locked = false);
 /** For tests: the program ends itself at this step of saving a file (1 to 7), and Windows pretends not to know how to replace a file in one step. */
 inline std::atomic<int> testStopAt { 0 }; inline std::atomic<bool> testOldDrive { false }; void saveStep (int);
+/** For tests: called at each step of saving a file, on the thread that saves, so that something can go wrong right there. */
+inline std::function<void (int step)> testAtStep;
 
 /** What tells one state of a file from another without reading it. Windows itself notes when a file was changed in any way, and programs that put the usual time back to what it was leave that alone. FAT drives do not have it. */
 struct FileState { juce::int64 size = -1, written = 0, changed = 0; juce::uint64 id = 0; bool operator== (const FileState&) const = default; }; FileState stateOf (const juce::File&);
@@ -97,6 +100,17 @@ bool moveToNew (const juce::File& from, const juce::File& to);
 juce::uint32 moveOver (const juce::File& from, const juce::File& to, int tries = 5);
 /** Gives a finished file a name that nothing else has: "name.ext", "name (2).ext" and so on. Returns no file when none can be made in that folder. */
 juce::File moveToFree (const juce::File& from, const juce::File& folder, const juce::String& name, const juce::String& ext);
+/** Does something until it works, because a virus scanner or a cloud folder may hold a file for a moment. `works` says what is wrong in the number that it gets. Returns 0, or what was wrong the last time. */
+template <typename F> juce::uint32 patiently (int tries, F&& works)
+{
+    juce::uint32 e = 0;
+    for (int i = 0; i < std::max (1, tries); ++i)
+    {
+        if (i > 0) juce::Thread::sleep (100);
+        if (works (e)) return 0;
+    }
+    return e ? e : 1;
+}
 /** What an error of Windows about a file means, in words. */
 juce::String fileProblem (juce::uint32 error);
 juce::uint32 lastFileError();

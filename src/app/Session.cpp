@@ -63,9 +63,12 @@ void Session::timerCallback()
     if (playing() != wasPlaying) { wasPlaying = playing(); notify (playChange); } if (previewing.isNotEmpty() && ! audio.previewing()) { previewing.clear(); notify (playChange); } if (! jobs.active.empty()) notify (jobsChange);
     if (++ticks % 100 == 0 && dirty() && current != autosaved && (! current->tracks.empty() || ! current->media.empty()))
     {
-        const auto f = autosaveFile (current->id); if (ownCopies.insert (f.getFullPathName()).second && f.existsAsFile()) moveToFree (f, f.getParentDirectory(), f.getFileNameWithoutExtension() + " older", ".json"); auto* o = new juce::DynamicObject(); const var v (o); o->setProperty ("path", file.getFullPathName()); o->setProperty ("saved", juce::Time::currentTimeMillis()); o->setProperty ("project", toVar (withPluginState()));
+        const auto f = autosaveFile (current->id);
+        // One that nobody has looked at is somebody's only copy. If it cannot be put aside, it is not written over either, and this comes round again.
+        const bool free = ownCopies.contains (f.getFullPathName()) || ! f.existsAsFile() || moveToFree (f, f.getParentDirectory(), f.getFileNameWithoutExtension() + " older", ".json") != File(); if (free) ownCopies.insert (f.getFullPathName());
+        auto* o = new juce::DynamicObject(); const var v (o); o->setProperty ("path", file.getFullPathName()); o->setProperty ("saved", juce::Time::currentTimeMillis()); o->setProperty ("project", toVar (withPluginState()));
         // Until a copy has been written this comes round again every five seconds.
-        if (writeSafely (f, juce::JSON::toString (v, true), {}, 1)) { autosaved = current; savedAt = juce::Time::getCurrentTime(); notify (saveChange); if (std::exchange (autosaveFails, false)) say ("Recovery copies are being written again"); }
+        if (free && writeSafely (f, juce::JSON::toString (v, true), {}, 1)) { autosaved = current; savedAt = juce::Time::getCurrentTime(); notify (saveChange); if (std::exchange (autosaveFails, false)) say ("Recovery copies are being written again"); }
         else if (! std::exchange (autosaveFails, true)) say ("The recovery copy could not be written, so save your project now. Check that there is room on the disk with " + f.getParentDirectory().getFullPathName() + ".", true);
     }
     if (ticks % 36000 == 0) tidyCache(); // every half hour

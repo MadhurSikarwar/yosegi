@@ -155,8 +155,8 @@ static bool sameFile (HANDLE h, const juce::String& name)
     const bool same = GetFileInformationByHandleEx (h, FileIdInfo, &a, sizeof (a)) && GetFileInformationByHandleEx (o, FileIdInfo, &b, sizeof (b)) ? a.VolumeSerialNumber == b.VolumeSerialNumber && std::memcmp (&a.FileId, &b.FileId, sizeof (a.FileId)) == 0
                     : GetFileInformationByHandle (h, &x) && GetFileInformationByHandle (o, &y) && x.dwVolumeSerialNumber == y.dwVolumeSerialNumber && x.nFileIndexHigh == y.nFileIndexHigh && x.nFileIndexLow == y.nFileIndexLow; CloseHandle (o); return same;
 }
-void saveStep (int k) { if (testStopAt == k) TerminateProcess (GetCurrentProcess(), 42); }
-static juce::String asideName (const juce::File& f, const juce::String& id) { return f.getFileName() + "." + id + ".before"; }
+void saveStep (int k) { if (testStopAt == k) TerminateProcess (GetCurrentProcess(), 42); if (testAtStep) testAtStep (k); }
+static juce::String asideName (const juce::File& f, const juce::String& id) { return f.getFileName() + "." + id + asideEnding; }
 juce::uint32 replaceHeld (const juce::File& part, const juce::File& target, const FileGuard& held, bool surely, juce::File& aside)
 {
     const auto a = part.getFullPathName(), b = target.getFullPathName(); if (const auto at = GetFileAttributesW (b.toWideCharPointer()); at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_READONLY)) return ERROR_ACCESS_DENIED; takeAfter (b, a);
@@ -168,16 +168,11 @@ juce::uint32 replaceHeld (const juce::File& part, const juce::File& target, cons
     }
     auto* old = CreateFileW (b.toWideCharPointer(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); if (old == INVALID_HANDLE_VALUE) return std::max (1u, (juce::uint32) GetLastError()); if (! sameFile (held.handle, b)) { CloseHandle (old); return replacedMeanwhile; }
     const auto away = target.getSiblingFile (asideName (target, juce::Uuid().toString().substring (0, 8))); const bool moved = rename (old, away.getFullPathName(), FileRenameInfo, 0); const auto e = moved ? 0u : std::max (1u, (juce::uint32) GetLastError()); CloseHandle (old); if (! moved) return e; saveStep (5);
-    if (moveToNew (part, target)) { aside = away; return 0; } const auto why = std::max (1u, (juce::uint32) GetLastError()); if (moveToNew (away, target)) return why; aside = away; return ERROR_ALREADY_EXISTS;
+    if (moveToNew (part, target)) { aside = away; return 0; } const auto why = std::max (1u, (juce::uint32) GetLastError()); if (moveToNew (away, target)) return why; aside = away; return target.exists() ? nameIsTaken : why;
 }
 std::vector<juce::File> leftBeside (const juce::File& target, const juce::String& ending)
 {
     std::vector<juce::File> r; const auto start = target.getFileName() + "."; for (auto& f : target.getParentDirectory().findChildFiles (juce::File::findFiles, false)) if (const auto n = f.getFileName(); n.length() == start.length() + 8 + ending.length() && n.startsWithIgnoreCase (start) && n.endsWithIgnoreCase (ending) && n.substring (start.length(), start.length() + 8).containsOnly ("0123456789abcdefABCDEF")) r.push_back (f); return r;
-}
-static juce::File lyingAside (const juce::File& target) { juce::File newest; for (auto& f : leftBeside (target, ".before")) if (newest == juce::File() || f.getLastModificationTime() > newest.getLastModificationTime()) newest = f; return newest; }
-bool putBack (const juce::File& target, bool locked)
-{
-    if (target.exists() || lyingAside (target) == juce::File()) return false; std::unique_ptr<SaveLock> lock; if (! locked) { lock = std::make_unique<SaveLock> (target, 5000); if (! lock->handle || target.exists()) return false; } const auto f = lyingAside (target); return f != juce::File() && moveToNew (f, target);
 }
 juce::uint32 moveOver (const juce::File& from, const juce::File& to, int tries)
 {
@@ -202,7 +197,7 @@ juce::String fileProblem (juce::uint32 e)
     switch (e)
     {
         case ERROR_DISK_FULL: case ERROR_HANDLE_DISK_FULL: case ERROR_DISK_QUOTA_EXCEEDED: return "The disk is full"; case ERROR_SHARING_VIOLATION: case ERROR_LOCK_VIOLATION: case ERROR_USER_MAPPED_FILE: return "Another program is using the file";
-        case ERROR_ACCESS_DENIED: return "Windows does not allow writing there, or the file is read-only"; case ERROR_WRITE_PROTECT: return "The disk is write-protected"; case ERROR_PATH_NOT_FOUND: case ERROR_FILE_NOT_FOUND: case ERROR_INVALID_DRIVE: case ERROR_NOT_READY: return "The folder is not there"; case ERROR_FILENAME_EXCED_RANGE: return "The name is too long"; case ERROR_FILE_TOO_LARGE: return "The file is too large"; case ERROR_INVALID_NAME: return "Windows does not allow this name";
+        case ERROR_ACCESS_DENIED: return "Windows does not allow writing there, or the file is read-only"; case ERROR_WRITE_PROTECT: return "The disk is write-protected"; case ERROR_PATH_NOT_FOUND: case ERROR_FILE_NOT_FOUND: case ERROR_INVALID_DRIVE: case ERROR_NOT_READY: return "The folder is not there"; case ERROR_FILENAME_EXCED_RANGE: return "The name is too long"; case ERROR_FILE_TOO_LARGE: return "The file is too large"; case ERROR_ALREADY_EXISTS: case ERROR_FILE_EXISTS: return "Something else has this name already"; case ERROR_INVALID_NAME: return "Windows does not allow this name";
         case ERROR_BAD_NETPATH: case ERROR_BAD_NET_NAME: case ERROR_NETNAME_DELETED: case ERROR_NETWORK_UNREACHABLE: case ERROR_UNEXP_NET_ERR: return "The network drive does not answer"; default: break;
     }
     if (e >= 358 && e <= 404) return "The cloud folder does not let go of the file"; /* ERROR_CLOUD_FILE_... */ return e > 1 ? "Windows reports error " + juce::String ((int) e) : juce::String ("The file could not be written");

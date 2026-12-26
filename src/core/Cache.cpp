@@ -44,11 +44,20 @@ Source cachedSound (const char* kind, const String& recipe, int channels, int64 
     const auto part = f.getSiblingFile (f.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".part"); struct Clean { File f; ~Clean() { f.deleteFile(); } } clean { part }; needRoom (part.getParentDirectory(), frames * 4 * channels); make (part); if (part.getSize() != frames * 4 * channels) fail ("The edited clip is incomplete"); publishCached (part, f, channels, made, recipe, job); return r;
 }
 
+/** How the names of folders begin that nobody uses any more. */
+static constexpr const char* droppedFolder = ".old-";
 /** Moves a folder out of the way before deleting it, so that nobody finds half of it. Leaves one alone that is in use. */
-bool dropFolder (const File& d) { const auto away = d.getSiblingFile (".old-" + newId()); return moveToNew (d, away) && away.deleteRecursively(); }
+bool dropFolder (const File& d)
+{
+    const auto away = d.getSiblingFile (droppedFolder + newId());
+    // A virus scanner that looks at one of the files for a moment keeps the folder from being moved, as somebody who plays it does.
+    if (patiently (5, [&] (juce::uint32& why) { if (moveToNew (d, away)) return true; why = lastFileError(); return false; }) != 0) return false;
+    away.deleteRecursively(); return true; // what cannot be deleted yet goes with the next trimCache
+}
 
 void trimCache (int64 mostBytes, const std::set<String>& keep)
 {
+    for (auto& d : Folders::cache ("stems").findChildFiles (File::findDirectories, false, String (droppedFolder) + "*")) d.deleteRecursively(); // what dropFolder could not delete at once
     struct Entry { File f; int64 bytes; juce::Time used; }; std::vector<Entry> all; int64 sum = 0; const auto now = juce::Time::getCurrentTime();
     for (auto& d : Folders::cache ("stems").findChildFiles (File::findDirectories, false)) { if (d.getFileName().startsWithChar ('.')) continue; int64 n = 0; bool wanted = false; for (auto& f : d.findChildFiles (File::findFiles, false)) { n += f.getSize(); wanted |= keep.contains (f.getFullPathName()); } sum += n; const auto list = d.getChildFile ("stems.json"); if (! wanted) all.push_back ({ d, n, (list.existsAsFile() ? list : d).getLastModificationTime() }); }
     const auto clips = Folders::cache ("clips"); for (auto& f : clips.findChildFiles (File::findFiles, false, "*.f32")) { const auto list = listOf (f); sum += f.getSize(); if (! keep.contains (f.getFullPathName())) all.push_back ({ f, f.getSize(), (list.existsAsFile() ? list : f).getLastModificationTime() }); }
