@@ -61,7 +61,7 @@ Written writeNow (const juce::File& target, const String& text, const juce::File
         if (e == 183 && aside != juce::File()) { moveToFree (aside, target.getParentDirectory(), target.getFileNameWithoutExtension() + " (version before)", target.getFileExtension()); aside = juce::File(); } if ((e == replacedMeanwhile || e == 183) && i < 50) continue;
         if (i + 1 >= tries) return failed (fileProblem (e)); juce::Thread::sleep (100);
     }
-    saveStep (6); r.ok = true; r.hash = hash; if (copy != juce::File()) r.backup = r.backup && moveOver (copy, backup, tries) == 0; saveStep (7); if (aside != juce::File() && (backup == juce::File() || r.backup)) aside.deleteFile(); return r;
+    saveStep (6); r.ok = true; r.hash = hash; if (copy != juce::File()) r.backup = r.backup && moveOver (copy, backup, tries) == 0; saveStep (7); if (aside != juce::File()) aside.deleteFile(); /* also when there is no backup, which is said: as a leftover it would come back when somebody deletes the project */ return r;
 }
 
 String toolPath (const String& name)
@@ -141,12 +141,14 @@ bool mediaCaged (String* why)
 {
     static std::mutex busy; static std::map<String, String> known; /* what went wrong, or nothing */ const auto ffmpeg = toolPath ("ffmpeg"), probe = toolPath ("ffprobe"); auto stamp = [] (const String& p) { const juce::File f (p); return p + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds()) + "|"; }; const auto key = stamp (ffmpeg) + stamp (probe) + String (Process::testFault.load()); const std::lock_guard guard (busy); if (const auto i = known.find (key); i != known.end()) { if (why) *why = i->second; return i->second.isEmpty(); }
     // A file that somebody sent has no say in this: what is tried is made here.
-    String problem; try
+    // A busy computer or a full disk says nothing about FFmpeg. So that is tried again, and not remembered.
+    String problem; for (int turn = 0; turn < 3; ++turn) { bool passing = false; problem.clear(); try
     {
-        Temps temp; const auto wav = temp (".wav"), out = temp (".m4a"); { juce::MemoryOutputStream o; o << "RIFF"; o.writeInt (36 + 9600); o << "WAVEfmt "; o.writeInt (16); o.writeShort (1); o.writeShort (1); o.writeInt (48000); o.writeInt (96000); o.writeShort (2); o.writeShort (16); o << "data"; o.writeInt (9600); for (int i = 0; i < 4800; ++i) o.writeShort ((short) (8000 * std::sin (i * 0.05))); wav.replaceWithData (o.getData(), o.getDataSize()); }
+        Temps temp; const auto wav = temp (".wav"), out = temp (".m4a"); { juce::MemoryOutputStream o; o << "RIFF"; o.writeInt (36 + 9600); o << "WAVEfmt "; o.writeInt (16); o.writeShort (1); o.writeShort (1); o.writeInt (48000); o.writeInt (96000); o.writeShort (2); o.writeShort (16); o << "data"; o.writeInt (9600); for (int i = 0; i < 4800; ++i) o.writeShort ((short) (8000 * std::sin (i * 0.05))); if (! wav.replaceWithData (o.getData(), o.getDataSize())) throw ToolFailure (ToolFailure::noFile, "The trial could not be written"); }
         auto kind = [&] (const juce::File& f) { juce::StringArray a { probe, "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0" }; a.addArray (onlyFile (f)); return runCaged (a, {}, {}, { 20, 30 }).trim(); }; juce::StringArray a { ffmpeg, "-v", "error", "-nostdin", "-y" }; a.addArray (onlyFile (wav)); a.addArray ({ "-c:a", "aac", "-movflags", "+faststart", out.getFullPathName() });
         if (const auto k = kind (wav); k != "pcm_s16le") problem = "ffprobe took a WAV file for " + k.quoted(); else { runCaged (a, {}, {}, { 20, 30 }); if (const auto q = kind (out); q != "aac") problem = "ffprobe took an AAC file for " + q.quoted(); }
-    } catch (const ToolFailure& e) { problem = String::fromUTF8 (e.what()) + (e.detail.isEmpty() ? String() : " " + e.detail); } catch (const std::exception& e) { problem = String::fromUTF8 (e.what()); } known[key] = problem; if (why) *why = problem; return problem.isEmpty();
+    } catch (const ToolFailure& e) { passing = e.kind == ToolFailure::silent || e.kind == ToolFailure::tooLong || e.kind == ToolFailure::noFile; problem = String::fromUTF8 (e.what()) + (e.detail.isEmpty() ? String() : " " + e.detail); } catch (const std::exception& e) { problem = String::fromUTF8 (e.what()); }
+        if (! passing) { known[key] = problem; break; } } if (why) *why = problem; return problem.isEmpty();
 }
 String runMedia (const juce::StringArray& args, const Job& job, const std::function<void (const String&)>& onLine, const ToolLimits& limits) 
 {
