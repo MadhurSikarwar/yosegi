@@ -43,7 +43,7 @@ String toolPath (const String& name)
 
 FFmpegSupport ffmpegSupport()
 {
-    FFmpegSupport r; try { toolPath ("ffprobe"); const auto said = runTool ({ toolPath ("ffmpeg"), "-hide_banner", "-version" }, {}, {}, { 0, 60 }); r.version = said.fromFirstOccurrenceOf ("ffmpeg version ", false, false).upToFirstOccurrenceOf (" ", false, false).upToFirstOccurrenceOf ("-", false, false); r.works = true; for (auto* l : { "soxr", "mp3lame", "opus" }) r.works = r.works && said.contains ("--enable-lib" + String (l)); r.caged = mediaCaged(); r.old = olderThan (r.version, helperFile ("setup.ps1").loadFileAsString().fromFirstOccurrenceOf ("$version = '", false, false).upToFirstOccurrenceOf ("'", false, false)); } catch (const std::exception&) {} return r;
+    FFmpegSupport r; try { toolPath ("ffprobe"); const auto said = runTool ({ toolPath ("ffmpeg"), "-hide_banner", "-version" }, {}, {}, { 0, 60 }); r.version = said.fromFirstOccurrenceOf ("ffmpeg version ", false, false).upToFirstOccurrenceOf (" ", false, false).upToFirstOccurrenceOf ("-", false, false); r.works = true; for (auto* l : { "soxr", "mp3lame", "opus" }) r.works = r.works && said.contains ("--enable-lib" + String (l)); const auto cage = tryCage(); r.caged = cage.state == CageTrial::works; r.why = cage.why; r.used = r.caged || isolation == Isolation::compatible; r.old = olderThan (r.version, helperFile ("setup.ps1").loadFileAsString().fromFirstOccurrenceOf ("$version = '", false, false).upToFirstOccurrenceOf ("'", false, false)); } catch (const std::exception&) {} return r;
 }
 bool olderThan (const String& version, const String& other)
 {
@@ -58,7 +58,7 @@ int toolPatience() { return seconds ("YOSEGI_TOOL_PATIENCE", 600); }
 /** Reads what a program says until it ends, and ends it when it has to. */
 static String attend (Process& p, const String& name, const Job& job, const std::function<void (const String&)>& onLine, const ToolLimits& limits)
 {
-    using Bad = ToolFailure; if (! p.started()) throw ToolFailure (p.failure() == Process::Failure::notContained ? Bad::notContained : Bad::notStarted, p.failure() == Process::Failure::notContained ? "Windows does not let Yosegi keep " + name + " under control, so it was not started" : "Could not start " + name, p.detail());
+    using Bad = ToolFailure; if (! p.started()) throw ToolFailure (p.failure() == Process::Failure::notContained ? Bad::notContained : Bad::notStarted, p.failure() == Process::Failure::notContained ? "Windows does not let Yosegi keep " + name + " under control, so it was not started" : "Could not start " + name, p.detail(), p.error());
     auto now = [] { return juce::Time::getMillisecondCounter(); }; auto span = [] (juce::uint32 ms) { return ms >= 120000 ? String (ms / 60000) + " minutes" : String (ms / 1000) + " seconds"; };
     juce::MemoryOutputStream all, line; char buf[4096]; auto heard = now(), start = now(); String place; const auto patience = (juce::uint32) (limits.quiet > 0 ? std::min (limits.quiet, toolPatience()) : toolPatience()) * 1000u, most = (juce::uint32) std::min (limits.total > 0 ? std::min (limits.total, toolDeadline()) : toolDeadline(), 2000000) * 1000u;
     auto follow = [&] { if (! job.paused || ! job.paused()) return; const auto from = now(); p.hold (true); job.check(); p.hold (false); start += now() - from; heard = now(); }; // the program itself stands still while the job is paused, and that time does not count
@@ -104,25 +104,61 @@ static String runCaged (const juce::StringArray& args, const Job& job, const std
     Cage cage; const auto a = handedOver (args, cage); Process p (a, &cage); cage.close(); const auto at = args.indexOf ("-i"); try { return attend (p, juce::File (args[0]).getFileNameWithoutExtension(), job, onLine, limits); }
     catch (const ToolFailure& e) { if (e.kind != ToolFailure::failed || at < 0) throw; throw ToolFailure (e.kind, String::fromUTF8 (e.what()).replace ("fd:", juce::File::isAbsolutePath (args[at + 1]) ? juce::File (args[at + 1]).getFileName() : args[at + 1])); }
 }
-bool mediaCaged (String* why)
+/** A sound to try the cage with. A file that somebody sent has no say in this. */
+static void writeTrial (const juce::File& f)
 {
-    static std::mutex busy; static std::map<String, String> known; /* what went wrong, or nothing */ const auto ffmpeg = toolPath ("ffmpeg"), probe = toolPath ("ffprobe"); auto stamp = [] (const String& p) { const juce::File f (p); return p + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds()) + "|"; }; const auto key = stamp (ffmpeg) + stamp (probe) + String (Process::testFault.load()); const std::lock_guard guard (busy); if (const auto i = known.find (key); i != known.end()) { if (why) *why = i->second; return i->second.isEmpty(); }
-    // A file that somebody sent has no say in this: what is tried is made here.
-    // A busy computer or a full disk says nothing about FFmpeg. So that is tried again, and not remembered.
-    String problem; for (int turn = 0; turn < 3; ++turn) { bool passing = false; problem.clear(); try
-    {
-        Temps temp; const auto wav = temp (".wav"), out = temp (".m4a"); { juce::MemoryOutputStream o; o << "RIFF"; o.writeInt (36 + 9600); o << "WAVEfmt "; o.writeInt (16); o.writeShort (1); o.writeShort (1); o.writeInt (48000); o.writeInt (96000); o.writeShort (2); o.writeShort (16); o << "data"; o.writeInt (9600); for (int i = 0; i < 4800; ++i) o.writeShort ((short) (8000 * std::sin (i * 0.05))); if (! wav.replaceWithData (o.getData(), o.getDataSize())) throw ToolFailure (ToolFailure::noFile, "The trial could not be written"); }
-        auto kind = [&] (const juce::File& f) { juce::StringArray a { probe, "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0" }; a.addArray (onlyFile (f)); return runCaged (a, {}, {}, { 20, 30 }).trim(); }; juce::StringArray a { ffmpeg, "-v", "error", "-nostdin", "-y" }; a.addArray (onlyFile (wav)); a.addArray ({ "-c:a", "aac", "-movflags", "+faststart", out.getFullPathName() });
-        if (const auto k = kind (wav); k != "pcm_s16le") problem = "ffprobe took a WAV file for " + k.quoted(); else { runCaged (a, {}, {}, { 20, 30 }); if (const auto q = kind (out); q != "aac") problem = "ffprobe took an AAC file for " + q.quoted(); }
-    } catch (const ToolFailure& e) { passing = e.kind == ToolFailure::silent || e.kind == ToolFailure::tooLong || e.kind == ToolFailure::noFile; problem = String::fromUTF8 (e.what()) + (e.detail.isEmpty() ? String() : " " + e.detail); } catch (const std::exception& e) { problem = String::fromUTF8 (e.what()); }
-        if (! passing) { known[key] = problem; break; } } if (why) *why = problem; return problem.isEmpty();
+    juce::MemoryOutputStream o; o << "RIFF"; o.writeInt (36 + 9600); o << "WAVEfmt "; o.writeInt (16); o.writeShort (1); o.writeShort (1); o.writeInt (48000); o.writeInt (96000); o.writeShort (2); o.writeShort (16); o << "data"; o.writeInt (9600);
+    for (int i = 0; i < 4800; ++i) o.writeShort ((short) (8000 * std::sin (i * 0.05)));
+    if (! f.replaceWithData (o.getData(), o.getDataSize())) throw ToolFailure (ToolFailure::noFile, "The trial could not be written");
 }
-String runMedia (const juce::StringArray& args, const Job& job, const std::function<void (const String&)>& onLine, const ToolLimits& limits) 
+/** Has FFmpeg read and write a file in the cage once. Returns what was wrong with the result, if anything. */
+static String tryOnce (const String& ffmpeg, const String& probe)
 {
-    if (mediaCaged()) return runCaged (args, job, onLine, limits);
+    Temps temp; const auto wav = temp (".wav"), out = temp (".m4a"); writeTrial (wav); const ToolLimits limits { 20, 30 };
+    auto kind = [&] (const juce::File& f) { juce::StringArray a { probe, "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0" }; a.addArray (onlyFile (f)); return runCaged (a, {}, {}, limits).trim(); };
+    if (const auto k = kind (wav); k != "pcm_s16le") return "ffprobe took a WAV file for " + k.quoted();
+    juce::StringArray a { ffmpeg, "-v", "error", "-nostdin", "-y" }; a.addArray (onlyFile (wav)); a.addArray ({ "-c:a", "aac", "-movflags", "+faststart", out.getFullPathName() }); runCaged (a, {}, {}, limits);
+    if (const auto q = kind (out); q != "aac") return "ffprobe took an AAC file for " + q.quoted(); return {};
+}
+/** Whether a trial went wrong for a reason that has nothing to do with FFmpeg, or may be over in a moment. */
+static bool isPassing (const ToolFailure& e)
+{
+    switch (e.kind)
+    {
+        case ToolFailure::silent: case ToolFailure::tooLong: case ToolFailure::noFile: case ToolFailure::notContained: return true; // the last one is what Windows says when it does not make a cage or a group
+        case ToolFailure::notStarted: return e.error == 8 || e.error == 14 || e.error == 1450 || e.error == 1455 || e.error == 1816; // too little memory of several kinds
+        default: return false;
+    }
+}
+CageTrial tryCage()
+{
+    static std::mutex busy; static std::map<String, CageTrial> known;
+    const auto ffmpeg = toolPath ("ffmpeg"), probe = toolPath ("ffprobe"); auto stamp = [] (const String& p) { const juce::File f (p); return p + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds()) + "|"; };
+    const auto key = stamp (ffmpeg) + stamp (probe); const std::lock_guard guard (busy); if (const auto i = known.find (key); i != known.end() && Process::testFault == 0) return i->second;
+    // A busy computer can make anything go wrong once. So each trial is made again after a moment, and only what the last one says counts.
+    CageTrial r; for (int turn = 0; turn < 3; ++turn)
+    {
+        if (turn > 0) juce::Thread::sleep (100 * turn);
+        try { r.why = tryOnce (ffmpeg, probe); r.state = r.why.isEmpty() ? CageTrial::works : CageTrial::unfit; }
+        catch (const ToolFailure& e) { r.state = isPassing (e) ? CageTrial::failed : CageTrial::unfit; r.why = String::fromUTF8 (e.what()) + (e.detail.isEmpty() ? String() : ". " + e.detail); }
+        catch (const std::exception& e) { r.state = CageTrial::failed; r.why = String::fromUTF8 (e.what()); }
+        if (r.state == CageTrial::works) break;
+    }
+    if (r.state != CageTrial::failed && Process::testFault == 0) known[key] = r; return r;
+}
+bool mediaCaged (String* why) { const auto t = tryCage(); if (why) *why = t.why; return t.state == CageTrial::works; }
+
+String runMedia (const juce::StringArray& args, const Job& job, const std::function<void (const String&)>& onLine, const ToolLimits& limits)
+{
+    const auto trial = tryCage(); if (trial.state == CageTrial::works) return runCaged (args, job, onLine, limits);
+    if (isolation == Isolation::strict)
+        throw ToolFailure (ToolFailure::notIsolated, trial.state == CageTrial::unfit
+            ? "This FFmpeg cannot be shut off from your other files, so Yosegi does not use it (" + trial.why + "). In the File menu, Set up extras installs one that can, or you can allow this one"
+            : "FFmpeg could not be shut off from your other files just now, so it was not started (" + trial.why + "). Try again in a moment", trial.why);
     // FFmpeg would only say that something is wrong. Opening the files first says what.
     Cage look; for (int i = 0; i + 1 < args.size(); ++i) if (args[i] == "-i" && juce::File::isAbsolutePath (args[i + 1])) if (const juce::File f (args[i + 1]); look.read (f) == 0) throw ToolFailure (ToolFailure::noFile, f.getFileName() + " cannot be read. " + fileProblem (lastFileError())); look.close();
-    if (const auto& last = args[args.size() - 1]; juce::File::isAbsolutePath (last) && args[args.size() - 2] != "-i") if (const juce::File f (last); ! f.getParentDirectory().isDirectory()) throw ToolFailure (ToolFailure::noFile, "Could not write " + last + ". " + fileProblem (3)); return runTool (args, job, onLine, limits);
+    if (const auto& last = args[args.size() - 1]; juce::File::isAbsolutePath (last) && args[args.size() - 2] != "-i") if (const juce::File f (last); ! f.getParentDirectory().isDirectory()) throw ToolFailure (ToolFailure::noFile, "Could not write " + last + ". " + fileProblem (3));
+    return runTool (args, job, onLine, limits);
 }
 
 juce::StringArray onlyFile (const juce::File& f, bool picture)

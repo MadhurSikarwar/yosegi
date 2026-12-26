@@ -14,9 +14,9 @@ static std::vector<String> trackIds (const Project& p) { std::vector<String> v; 
 static Recipe recipeOf (const Clip& c) { return { c.speed, c.semitones, c.keepPitch, c.reversed, c.edits }; }
 
 static File prefsFile() { return Folders::home().getChildFile ("prefs.json"); }
-void Session::savePrefs() const { auto v = juce::JSON::parse (prefsFile().loadFileAsString()); if (! v.isObject()) v = var (new juce::DynamicObject()); auto* o = v.getDynamicObject(); /* what another version has written stays */ if (toldOld.isNotEmpty()) o->setProperty ("toldOld", toldOld); o->setProperty ("countBars", countBars); o->setProperty ("cacheGB", cacheGB); o->setProperty ("pluginsApart", plugins.apart.load()); o->setProperty ("pluginsLater", oneBlockLater.load()); if (batch.folder != File()) o->setProperty ("convertTo", batch.folder.getFullPathName()); writeSafely (prefsFile(), juce::JSON::toString (v), {}, 1); }
+void Session::savePrefs() const { auto v = juce::JSON::parse (prefsFile().loadFileAsString()); if (! v.isObject()) v = var (new juce::DynamicObject()); auto* o = v.getDynamicObject(); /* what another version has written stays */ if (toldOld.isNotEmpty()) o->setProperty ("toldOld", toldOld); o->setProperty ("countBars", countBars); o->setProperty ("cacheGB", cacheGB); o->setProperty ("pluginsApart", plugins.apart.load()); o->setProperty ("pluginsLater", oneBlockLater.load()); o->setProperty ("mediaIsolation", openMedia() ? "compatible" : "strict"); if (batch.folder != File()) o->setProperty ("convertTo", batch.folder.getFullPathName()); writeSafely (prefsFile(), juce::JSON::toString (v), {}, 1); }
 
-Session::Session() : current (std::make_shared<const Project>()), saved (current) { jobs.onChange = [this] { notify (jobsChange); }; jobs.onError = [this] (const String& e) { say (e, true); }; audio.sync (*current); const auto v = juce::JSON::parse (prefsFile().loadFileAsString()); toldOld = v["toldOld"].toString(); plugins.apart = (bool) v["pluginsApart"]; oneBlockLater = (bool) v["pluginsLater"]; if (v["countBars"].isInt()) countBars = juce::jlimit (0, 4, (int) v["countBars"]); if (v["cacheGB"].isInt() || v["cacheGB"].isDouble()) cacheGB = juce::jlimit (0.0, 100000.0, (double) v["cacheGB"]); startTimerHz (20);
+Session::Session() : current (std::make_shared<const Project>()), saved (current) { jobs.onChange = [this] { notify (jobsChange); }; jobs.onError = [this] (const String& e) { say (e, true); }; audio.sync (*current); const auto v = juce::JSON::parse (prefsFile().loadFileAsString()); toldOld = v["toldOld"].toString(); plugins.apart = (bool) v["pluginsApart"]; oneBlockLater = (bool) v["pluginsLater"]; isolation = v["mediaIsolation"].toString() == "compatible" ? Isolation::compatible : Isolation::strict; if (v["countBars"].isInt()) countBars = juce::jlimit (0, 4, (int) v["countBars"]); if (v["cacheGB"].isInt() || v["cacheGB"].isDouble()) cacheGB = juce::jlimit (0.0, 100000.0, (double) v["cacheGB"]); startTimerHz (20);
     if (const File to (v["convertTo"].toString()); to.isDirectory()) batch.folder = to; batch.settings.sound.sampleRate = batch.settings.sound.bitDepth = batch.settings.sound.channels = 0;
     batch.onFinished = [this] { const int bad = batch.failed, all = bad + batch.done; if (! batch.watched && all > 0) say (bad ? String (bad) + " of " + String (all) + (all == 1 ? " file" : " files") + " could not be converted" : String (all) + (all == 1 ? " file" : " files") + " converted", bad > 0, "Show", [this] { if (openDialog) openDialog ("convert", {}); }); };
 }
@@ -120,8 +120,15 @@ void Session::setReference (const String& id)
 }
 void Session::compareReference (bool on)
 {
+void Session::setOpenMedia (bool on)
+{
+    isolation = on ? Isolation::compatible : Isolation::strict; savePrefs();
+    say (on ? "FFmpeg is used as it is. A prepared recording could use a fault in it to read your files, so open only those that you trust. The File menu takes this back." : "From now on FFmpeg is used only while it is shut off from your other files."); checkExtras();
+}
     if (! on) { referenceOn = false; audio.setReference (nullptr, referenceDb, false); notify (playChange); return; }
     const auto it = current->media.find (current->reference); if (it == current->media.end()) { say ("Right-click a song in the Media list and choose Use as reference"); notify (playChange); return; }
+    ffmpeg = f;
+    if (f.version.isNotEmpty() && ! f.used) { say ("FFmpeg " + f.version + " cannot be shut off from your other files, so Yosegi does not use it. Set up extras installs one that can. Until then nothing can be imported or exported, unless you allow this one.", true, "Allow it", [this] { setOpenMedia (true); }); return; }
     // Louder always sounds better, so the reference is brought to the loudness of the mix, as far as that does not clip.
     auto& l = audio.engine().loudness; double mix = l.integrated(); if (! std::isfinite (mix) || mix < -60) mix = l.shortTerm; if (! std::isfinite (mix) || mix < -60) mix = current->referenceLufs; referenceDb = juce::jlimit (-30.0, 12.0, mix - current->referenceLufs); audio.setReference (&it->second.source, referenceDb, true); referenceOn = true; notify (playChange);
 }

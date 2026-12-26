@@ -16,9 +16,14 @@ static juce::String quoted (const juce::String& a)
 }
 
 static const wchar_t* cageName() { static const std::wstring name = [] { auto s = juce::SystemStats::getEnvironmentVariable ("YOSEGI_CAGE", "Yosegi.Media").substring (0, 60); return std::wstring (s.toWideCharPointer()); }(); return name.c_str(); }
+/** What Windows knows the cage by. Null when it cannot be made at the moment. Only one that was made is remembered, so that the next program asks again. */
 static PSID cageId()
 {
-    static const PSID id = [] { PSID r = nullptr; if (CreateAppContainerProfile (cageName(), L"Yosegi media tools", L"Where Yosegi lets FFmpeg read and write recordings", nullptr, 0, &r) == HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS)) DeriveAppContainerSidFromAppContainerName (cageName(), &r); return r; }(); return id;
+    static std::atomic<PSID> known { nullptr }; if (auto* id = known.load()) return id;
+    PSID id = nullptr; const auto made = CreateAppContainerProfile (cageName(), L"Yosegi media tools", L"Where Yosegi lets FFmpeg read and write recordings", nullptr, 0, &id);
+    if (made == HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS) && FAILED (DeriveAppContainerSidFromAppContainerName (cageName(), &id))) id = nullptr;
+    if (id == nullptr) { SetLastError ((DWORD) made); return nullptr; }
+    PSID before = nullptr; if (! known.compare_exchange_strong (before, id)) { FreeSid (id); return before; } return id;
 }
 bool Cage::remove() { return SUCCEEDED (DeleteAppContainerProfile (cageName())); }
 static HANDLE openFor (const juce::File& f, DWORD access, DWORD share, DWORD how) { SECURITY_ATTRIBUTES open { sizeof (SECURITY_ATTRIBUTES), nullptr, TRUE }; return CreateFileW (f.getFullPathName().toWideCharPointer(), access, share, &open, how, FILE_ATTRIBUTE_NORMAL, nullptr); }
@@ -34,7 +39,7 @@ void Cage::close() { for (auto* h : files) CloseHandle (h); files.clear(); if (a
 void Process::start (const juce::StringArray& args, const ProcessNeeds& needs, const Cage* cage)
 {
     // A name without a folder would be looked for in the current folder too, which may be one that somebody was sent.
-    if (args.isEmpty() || ! juce::File::isAbsolutePath (args[0]) || ! juce::File (args[0]).existsAsFile()) { why = Failure::notFound; return; } const auto program = juce::File (args[0]); const int fault = testFault;
+    if (args.isEmpty() || ! juce::File::isAbsolutePath (args[0]) || ! juce::File (args[0]).existsAsFile()) { why = Failure::notFound; return; } const auto program = juce::File (args[0]); const int fault = testFaultFor != 0 ? testFault.load() : 0; if (fault != 0 && testFaultFor > 0) --testFaultFor;
     // It belongs to a group from its first moment, and so does what it starts. The group is held together, ends together, and ends with Yosegi, even when that is ended itself. Without a group nothing is started, because nobody could promise that it ever ends.
     group = fault == 1 ? nullptr : CreateJobObjectW (nullptr, nullptr); JOBOBJECT_EXTENDED_LIMIT_INFORMATION l {}; l.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION; /* a crash is an end, and not a window that waits for somebody */ JOBOBJECT_BASIC_UI_RESTRICTIONS ui { JOB_OBJECT_UILIMIT_ALL }; why = Failure::notContained;
     if (needs.memory > 0) { l.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY; l.ProcessMemoryLimit = (SIZE_T) needs.memory; } if (needs.programs > 0) { l.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS; l.BasicLimitInformation.ActiveProcessLimit = (DWORD) needs.programs; }

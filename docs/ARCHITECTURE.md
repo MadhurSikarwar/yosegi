@@ -135,7 +135,9 @@ FFmpeg, Python and the setup run through `Process` in `System.cpp`, which reads 
 - Yosegi opens the files and hands them over as the numbers 3, 4 and so on. FFmpeg gets `-fd 3 -i fd:` instead of a name. It cannot open any other file, or even list a folder.
 - It reaches no network, starts no other program, learns no settings of the user, cannot write to the registry, and has at most 4 GB of memory.
 - MP4 files get their index at the beginning, for which FFmpeg opens its own result once more. It takes the standard input for that, so that is the same file.
-- `mediaCaged` tries it once with a sound of our own, right after the start. A build that needs other files beside it, or that is started by a small program of the same name, cannot do it. Then FFmpeg runs as it did before there was a cage: held together, watched, and ended with Yosegi, but with the rights of the user. The extras and a message after the start say so.
+- **Nothing runs without the cage unless somebody has said so.** `tryCage` tries it with a sound of our own, right after the start, and three times when that goes wrong. It tells two things apart:
+  - **This FFmpeg cannot do it**: it needs other files beside it, or a small program of the same name starts it. Then it is not used. A message says so, "Set up extras" installs one that can, and "Allow it" in the message or in the File menu lets Yosegi use this one as it is: held together, watched, and ended with Yosegi, but with the rights of the user. That stays until it is taken back (`mediaIsolation` in `prefs.json`, `strict` or `compatible`).
+  - **It could not be tried just now**: the disk is full, or Windows does not make the cage. Then the work stops with that reason, and the next one tries again. It is never taken for a reason to go on without.
 - There is no limit for the processor, since a conversion should be quick. What takes too long is ended by the watch over its progress.
 
 Python with Demucs is not in the cage. It reads only sound that Yosegi decoded and models that are checked to the last bit, and it needs the driver of the graphics card.

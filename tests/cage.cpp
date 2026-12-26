@@ -5,6 +5,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <tlhelp32.h>
 #pragma comment(lib, "ws2_32.lib")
 
 using namespace yosegi; using namespace yosegi::test; using juce::File; using juce::String;
@@ -29,7 +30,10 @@ namespace
 File folder() { static const auto d = [] { const auto f = tempDir().getChildFile ("cage"); f.createDirectory(); return f; }(); return d; }
 void ff (juce::StringArray a) { a.insert (0, toolPath ("ffmpeg")); for (auto* x : { "-y", "error", "-v" }) a.insert (1, x); runTool (a, {}); }
 void that (bool ok, const char* what, const String& info, int line) { yosegi::test::check (ok, what, __FILE__, line, info.toStdString()); }
-struct Open { Open() { Process::testFault = 4; } ~Open() { Process::testFault = 0; } };
+/** There is no cage, and somebody has allowed to go on without one. */
+struct Open { Open() { Process::testFault = 4; isolation = Isolation::compatible; } ~Open() { Process::testFault = 0; isolation = Isolation::strict; } };
+/** The cage goes wrong so many times, or always. */
+struct Trouble { explicit Trouble (int times) { Process::testFaultFor = times; Process::testFault = 4; } ~Trouble() { Process::testFault = 0; Process::testFaultFor = -1; } };
 String shown (const File& f) { juce::StringArray a { toolPath ("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams" }; a.addArray (onlyFile (f)); auto l = juce::StringArray::fromLines (runMedia (a, {})); for (int i = l.size(); --i >= 0;) if (l[i].contains ("\"filename\"")) l.remove (i); return l.joinIntoString ("\n"); }
 String whyNot (const std::function<void()>& f) { try { f(); return {}; } catch (const std::exception& e) { return String::fromUTF8 (e.what()); } }
 }
@@ -37,6 +41,31 @@ String whyNot (const std::function<void()>& f) { try { f(); return {}; } catch (
 TEST ("cage: FFmpeg can work in it")
 {
     String why; that (mediaCaged (&why), "in the cage", why, __LINE__); CHECK (ffmpegSupport().caged); { Open o; CHECK (! mediaCaged()); CHECK (ffmpegSupport().works && ! ffmpegSupport().caged); } CHECK (mediaCaged());
+}
+TEST ("cage: without it nothing runs, unless somebody has allowed that")
+{
+    const auto wav = folder().getChildFile ("strict.wav"), out = folder().getChildFile ("strict.flac"); ff ({ "-f", "lavfi", "-i", "sine=d=1", wav.getFullPathName() }); const juce::StringArray make { toolPath ("ffmpeg"), "-v", "error", "-y", "-i", wav.getFullPathName(), out.getFullPathName() }; const int temps = Folders::temporary().getNumberOfChildFiles (File::findFiles);
+    auto kindOf = [&] { try { runMedia (make, {}); return (int) -1; } catch (const ToolFailure& e) { return (int) e.kind; } };
+    // Windows makes no cage: nothing is started, nothing is written, and it is said why and what to do.
+    { const Trouble t (-1); CHECK (kindOf() == ToolFailure::notIsolated && ! out.exists()); const auto trial = tryCage(); that (trial.state == CageTrial::failed && trial.why.isNotEmpty(), "that says nothing about FFmpeg", trial.why, __LINE__); const auto w = whyNot ([&] { probe (wav, {}); }); that (w.contains ("shut off from your other files just now") && w.contains ("Try again") && ! w.contains ("not a readable"), "said", w, __LINE__); const auto f = ffmpegSupport(); CHECK (f.works && ! f.caged && ! f.used); }
+    // As soon as it does, everything goes on, because that was not remembered. One or two failures in a row are not even noticed.
+    CHECK (kindOf() == -1 && out.existsAsFile()); out.deleteFile(); for (int times : { 1, 2 }) { const Trouble t (times); that (kindOf() == -1 && out.existsAsFile(), "a passing failure", String (times), __LINE__); out.deleteFile(); }
+    // Whoever has allowed it gets the result without the cage as well, and it is known that there was none.
+    { const Open o; CHECK (kindOf() == -1 && out.existsAsFile()); const auto f = ffmpegSupport(); CHECK (f.used && ! f.caged && f.why.isNotEmpty()); } out.deleteFile(); CHECK (ffmpegSupport().caged && ffmpegSupport().used); that (Folders::temporary().getNumberOfChildFiles (File::findFiles) <= temps, "no trial is left behind", String (Folders::temporary().getNumberOfChildFiles (File::findFiles)), __LINE__);
+}
+TEST ("cage: an FFmpeg that cannot work in it is told from one that could not be tried")
+{
+    // A program of that name which only starts and ends, as the small ones do that other installers put in a folder of their own.
+    const auto d = folder().getChildFile ("others"); d.createDirectory(); const auto path = juce::SystemStats::getEnvironmentVariable ("PATH", {}); if (File::getSpecialLocation (File::currentExecutableFile).getSiblingFile ("ffmpeg.exe").exists() || Folders::home().getChildFile ("ffmpeg/ffmpeg.exe").exists()) { printf ("     not tried: there is an FFmpeg that is always taken first\n"); return; }
+    const auto wav = folder().getChildFile ("unfit.wav"); ff ({ "-f", "lavfi", "-i", "sine=d=1", wav.getFullPathName() }); for (auto* n : { "ffmpeg.exe", "ffprobe.exe" }) File::getSpecialLocation (File::windowsSystemDirectory).getChildFile ("where.exe").copyFileTo (d.getChildFile (n));
+    _putenv_s ("PATH", (d.getFullPathName() + ";" + path).toRawUTF8()); const auto t = tryCage(); const auto w = whyNot ([&] { probe (wav, {}); }); _putenv_s ("PATH", path.toRawUTF8()); that (t.state == CageTrial::unfit, "unfit", t.why, __LINE__); that (w.contains ("does not use it") && w.contains ("Set up extras"), "said", w, __LINE__); CHECK (tryCage().state == CageTrial::works); // the other one is judged by itself
+}
+TEST ("cage: work that is stopped leaves neither a program nor a file")
+{
+    const auto wav = folder().getChildFile ("long.wav"), out = folder().getChildFile ("long.mp3"); ff ({ "-f", "lavfi", "-i", "anoisesrc=d=900", wav.getFullPathName() }); 
+    // Only those that this program has started. Others may be at work on the same computer.
+    auto running = [] { int n = 0; auto* all = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W e {}; e.dwSize = sizeof (e); for (BOOL ok = Process32FirstW (all, &e); ok; ok = Process32NextW (all, &e)) n += e.th32ParentProcessID == GetCurrentProcessId() && String (e.szExeFile).startsWithIgnoreCase ("ff"); CloseHandle (all); return n; };
+    const int temps = Folders::temporary().getNumberOfChildFiles (File::findFiles), before = running(); for (int turn = 0; turn < 3; ++turn) { int asked = 0; Job j; j.cancelled = [&] { return ++asked > 5 + turn * 7; }; ConvertSettings c; c.sound.format = "mp3"; const auto from = juce::Time::getMillisecondCounter(); const auto w = whyNot ([&] { convert (wav, c, out, true, j); }); const auto took = juce::Time::getMillisecondCounter() - from; that (w == "Cancelled" && took < 5000, "it stops", w + ", " + String (took) + " ms", __LINE__); } const int after = running(); that (after == 0 && before == 0, "no program", String (after) + " and before " + String (before), __LINE__); that (! out.exists() && Folders::temporary().getNumberOfChildFiles (File::findFiles) <= temps && folder().getNumberOfChildFiles (File::findFiles, "*.part;*.new*") == 0, "no file", String (Folders::temporary().getNumberOfChildFiles (File::findFiles)), __LINE__);
 }
 TEST ("cage: a program in it can use its files and nothing else")
 {
