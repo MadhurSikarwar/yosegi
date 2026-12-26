@@ -87,7 +87,7 @@ public:
 
     /** `lost` is how many seconds could not be written. They are silent in the file, or missing at its end. */
     struct Take { String trackId; juce::File file; int64 start = 0; double lost = 0; };
-    bool startRecording (const Project&, const juce::File& folder); std::vector<Take> stopRecording(); bool recording() const { return rec; } /** Samples of the running recording that could not be written so far. */ int64 lostFrames() const { return dropped; }
+    bool startRecording (const Project&, const juce::File& folder); std::vector<Take> stopRecording(); bool recording() const { return rec; } /** The files that the running recording writes. */ std::vector<juce::File> recordingFiles() const { std::vector<juce::File> r; if (rec && wanted.recorder) for (auto& w : wanted.recorder->writers) r.push_back (w.take.file); return r; } /** Samples of the running recording that could not be written so far. */ int64 lostFrames() const { return dropped; }
     float inputLevel (int channel) const { return channel < (int) inputPeaks.size() ? inputPeaks[(size_t) channel].load() : 0.f; }
 
     /** Plays a note on the instrument that is listening, as a keyboard would. Velocity 0 lets go. */

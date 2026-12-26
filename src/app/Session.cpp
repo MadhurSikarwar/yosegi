@@ -181,8 +181,25 @@ void Session::toggleRecord()
     if (p.loop && p.loopEnd > p.loopStart) { loopRange = Range { p.loopStart, p.loopEnd }; audio.player().seek (p.loopStart); }
     else if (punch) { if (! range) { say ("Drag across the ruler to choose what to record, or turn off punch-in"); return; } punchRange = range; audio.player().seek (std::max<int64> (0, range->start - lead)); clicks = false; }
     toldLost = false; audio.loopTakes = loopRange.has_value(); if (! audio.startRecording (*current, recordings())) { audio.loopTakes = false; say ("Recording could not start. Check the input in Audio settings.", true); return; }
+    noteRecording();
     if (const auto free = freeRoom (recordings()); free >= 0) if (const auto minutes = free / (int64) ((audio.devices.getCurrentAudioDevice() ? std::max (1.0, audio.devices.getCurrentAudioDevice()->getCurrentSampleRate()) : 48000.0) * 4 * 60 * std::max<int64> (1, std::count_if (current->tracks.begin(), current->tracks.end(), [] (auto& t) { return t->armed && ! playsNotes (*t); }) * 2)); minutes < 30) say ("There is room for about " + String (minutes) + (minutes == 1 ? " minute" : " minutes") + " of recording on this drive", true);
     audio.stopPreview(); audio.sync (*current); if (clicks) audio.countIn (lead, beat, inBar); else audio.player().play(); notify (playChange);
+}
+/** While something is recorded, and until it is in the project, a file says where it is written to. If Yosegi ends before that, for whatever reason, it finds that file the next time. */
+File Session::recordingNote() { return Folders::home().getChildFile ("recording.json"); }
+void Session::noteRecording()
+{
+    const auto files = audio.recordingFiles(); if (files.empty()) return; juce::Array<juce::var> names; for (auto& f : files) names.add (f.getFullPathName());
+    auto* o = new juce::DynamicObject(); const juce::var note (o); o->setProperty ("files", names); o->setProperty ("project", current->name); o->setProperty ("from", (double) audio.heard() / current->sampleRate);
+    writeSafely (recordingNote(), juce::JSON::toString (note), {}, 1); // without it the recording goes on all the same, and lies in its folder
+}
+void Session::tellUnfinishedRecording()
+{
+    const auto note = recordingNote(); if (! note.existsAsFile()) return; const auto v = juce::JSON::parse (note.loadFileAsString()); note.deleteFile();
+    juce::StringArray there; if (auto* all = v["files"].getArray()) for (auto& p : *all) if (juce::File::isAbsolutePath (p.toString())) if (const File f (p.toString()); f.isAChildOf (recordings()) && f.hasFileExtension ("wav") && f.getSize() > 1000 && there.size() < 64) there.add (f.getFullPathName());
+    if (there.isEmpty()) return; const double from = v["from"]; const auto name = v["project"].toString();
+    say ("Yosegi ended while something was recorded" + (name.isEmpty() ? String() : " for " + name) + ". What there is of it is in " + File (there[0]).getFileName() + (there.size() > 1 ? " and " + String (there.size() - 1) + " more" : String()) + ", in " + recordings().getFullPathName() + ".", true, "Add it here", [this, there, from] { importFiles (there, (int64) (juce::jlimit (0.0, 1e6, from) * current->sampleRate)); });
+    notices.back().until += 10 * 60 * 1000; // it is worth more than the usual ten seconds
 }
 void Session::finishRecording()
 {
@@ -193,11 +210,12 @@ void Session::finishRecording()
         edit ([&] (Project& p) { for (auto& id : trackIds (p)) if (const auto* t = p.track (id); t->armed && playsNotes (*t)) if (const auto c = placeMidi (p, id, kept, played.start, loopRange ? round.end : played.end); c.isNotEmpty()) made.push_back (c); }); if (made.empty()) say (takes.empty() ? "No notes were played" : "No notes were played on the instrument"); else selectClips (made);
     }
     { double lost = 0; for (auto& t : takes) lost = std::max (lost, t.lost); if (lost > 0) say ("About " + String (std::max (0.1, lost), 1) + " s of this recording could not be written and is silent. The rest is in its place.", true); }
-    for (auto& t : takes) jobs.start ("Save recording", [f = t.file, rate = current->sampleRate] (const Job& j) { return importMedia (f, rate, j); }, [this, t, in, round, id = current->id] (Media m)
+    if (takes.empty()) recordingNote().deleteFile(); const auto left = std::make_shared<size_t> (takes.size()); auto oneIsIn = [left] { if (--*left == 0) recordingNote().deleteFile(); };
+    for (auto& t : takes) jobs.start ("Save recording", [f = t.file, rate = current->sampleRate] (const Job& j) { return importMedia (f, rate, j); }, [this, t, in, round, oneIsIn, id = current->id] (Media m)
     {
-        if (current->id != id) return; m.kind = Media::Kind::recording; String made; edit ([&] (Project& p) { made = placeRecording (p, { t.trackId, m, t.start, in.start, in.end, round.start, round.end, p.sampleRate }); });
+        oneIsIn(); if (current->id != id) { say ("The recording is kept as " + t.file.getFileName() + ". It is not in this project, because it was made for another one.", false, "Show in folder", [f = t.file] { f.revealToUser(); }); return; } m.kind = Media::Kind::recording; String made; edit ([&] (Project& p) { made = placeRecording (p, { t.trackId, m, t.start, in.start, in.end, round.start, round.end, p.sampleRate }); });
         if (made.isEmpty()) { say ("Nothing was recorded inside the time selection"); return; } selectClips ({ made }); if (const auto* c = current->clip (made).second; c && ! c->takes.empty()) say ("Recorded take " + String (c->take + 1) + " of " + String ((int) c->takes.size()) + ". Press [ and ] to switch takes.");
-    });
+    }, Jobs::light, [this, oneIsIn] (const String& e) { oneIsIn(); if (e.isNotEmpty()) say (e, true); });
 }
 void Session::tapTempo()
 {

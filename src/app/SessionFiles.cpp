@@ -16,10 +16,16 @@ Project Session::withPluginState() const
     return p;
 }
 
+/** Another project is opened in the middle of a recording. It has no place in that one, but it is kept. */
+void Session::leaveRecording()
+{
+    const auto takes = audio.stopRecording(); recordingNote().deleteFile(); if (takes.empty()) return;
+    say ("The recording that was going on is kept as " + takes[0].file.getFileName() + (takes.size() > 1 ? " and " + String ((int) takes.size() - 1) + " more" : String()) + ".", false, "Show in folder", [f = takes[0].file] { f.revealToUser(); });
+}
 void Session::replace (Project p, const File& f, bool unsaved)
 {
     // Only now is the old project really gone, and its recovery copy with it.
-    if (! unsaved || current->id != p.id) dropCopy(); slicing.reset(); audio.player().stop(); if (audio.recording()) audio.stopRecording(); plugins.closeAll(); wanted.clear(); if (referenceOn) { referenceOn = false; audio.setReference (nullptr, 0, false); } past.clear(); future.clear(); lastKey.clear(); clips.clear(); chosen.clear(); range.reset(); rangeTracks.clear(); region.reset(); lanes.clear(); peakCache.clear(); peakBytes = peaksKept = peakBytesKept = 0; current = std::make_shared<const Project> (std::move (p)); saved = unsaved ? nullptr : current; autosaved = nullptr; file = f; savedAt = {}; track = current->tracks.empty() ? "master" : current->tracks[0]->id; bars = TempoMap (*current);
+    if (! unsaved || current->id != p.id) dropCopy(); slicing.reset(); audio.player().stop(); if (audio.recording()) leaveRecording(); plugins.closeAll(); wanted.clear(); if (referenceOn) { referenceOn = false; audio.setReference (nullptr, 0, false); } past.clear(); future.clear(); lastKey.clear(); clips.clear(); chosen.clear(); range.reset(); rangeTracks.clear(); region.reset(); lanes.clear(); peakCache.clear(); peakBytes = peaksKept = peakBytesKept = 0; current = std::make_shared<const Project> (std::move (p)); saved = unsaved ? nullptr : current; autosaved = nullptr; file = f; savedAt = {}; track = current->tracks.empty() ? "master" : current->tracks[0]->id; bars = TempoMap (*current);
     { const auto* t = current->track (track); audio.setKeyboardTrack (track, t && playsNotes (*t)); } audio.sync (*current); audio.engine().tapHash = Engine::hash (track); audio.player().seek (0); fit(); notify (everything);
 }
 void Session::newProject() { replace (Project(), {}, false); }
