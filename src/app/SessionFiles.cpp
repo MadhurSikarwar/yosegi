@@ -117,7 +117,7 @@ void Session::searchFolder (const File& folder)
         std::map<String, File> found; int n = 0;
         for (const auto& e : juce::RangedDirectoryIterator (folder, true, "*", File::findFiles)) { if ((++n & 255) == 0) { j.check(); j.update (0.5, String (n) + " files"); } for (auto& w : want) if (! found.contains (w.id) && e.getFile().getFileName().equalsIgnoreCase (w.name)) found[w.id] = e.getFile(); if (found.size() == want.size()) break; }
         return found;
-    }, [this, n = want.size()] (const std::map<String, File>& found) { if (found.empty()) { say (n == 1 ? "That recording is not in this folder" : "None of the missing recordings are in this folder", true); return; } relink (found, false); });
+    }, [this, n = want.size(), project = current->id] (const std::map<String, File>& found) { if (! stillOpen (project)) return; if (found.empty()) { say (n == 1 ? "That recording is not in this folder" : "None of the missing recordings are in this folder", true); return; } relink (found, false); });
 }
 void Session::locate (const String& id, const File& f) { allowPlace (f.getFullPathName()); relink ({ { id, f } }, true); }
 
@@ -180,7 +180,11 @@ void Session::collect()
 {
     if (file == File()) { say ("Save the project first"); return; } if (const auto far = strangePlaces (*current, file); ! far.isEmpty()) { askForPlaces (far, [this] { collect(); }); return; } const auto folder = file.getSiblingFile (file.getFileNameWithoutExtension() + " media"); std::map<String, File> from; for (auto& [id, m] : current->media) if (m.kind != Media::Kind::stem) from[id] = File (m.originalPath); for (auto& o : owners (*current)) for (auto& e : *current->effectsOf (o)) if (e.impulse.frames > 0) from["fx:" + o + ":" + e.id] = File (e.impulsePath);
     jobs.start ("Copy media", [folder, from] (const Job& j) { folder.createDirectory(); { int64 all = 0; for (auto& [id, f] : from) if (f.getParentDirectory() != folder) all += f.getSize(); needRoom (folder, all); } std::map<String, String> to; for (auto& [id, f] : from) { j.update ((double) to.size() / (double) from.size(), f.getFileName()); if (f.getParentDirectory() == folder) continue; if (! f.existsAsFile()) throw std::runtime_error (("File not found: " + f.getFullPathName()).toStdString()); auto t = folder.getChildFile (f.getFileName()); if (t.existsAsFile() && ! t.hasIdenticalContentTo (f)) t = t.getNonexistentSibling(); if (! t.existsAsFile()) { /* it gets its name when all of it is there */ Temps own; const auto part = own.add (t.getSiblingFile (t.getFileName() + "." + newId().substring (0, 8) + ".part")); copyInto (f, part, j); part.setLastModificationTime (f.getLastModificationTime()); if (! moveToNew (part, t)) throw std::runtime_error (("Could not write " + t.getFullPathName() + ". " + fileProblem (lastFileError())).toStdString()); } to[id] = t.getFullPathName(); } return to; },
-        [this, folder] (const std::map<String, String>& to) { edit ([&] (Project& p) { for (auto& [id, path] : to) if (auto it = p.media.find (id); it != p.media.end()) it->second.originalPath = path; else if (id.startsWith ("fx:")) if (auto* fx = p.editEffects (id.substring (3).upToFirstOccurrenceOf (":", false, false))) for (auto& e : *fx) if (id.endsWith (e.id)) e.impulsePath = path; }); save (file); say ("Copied the recordings next to the project", false, "Show in folder", [folder] { folder.revealToUser(); }); });
+        [this, folder, project = current->id, name = file.getFileName()] (const std::map<String, String>& to)
+        {
+            if (! stillOpen (project)) { say ("The recordings of " + name + " are copied, but another project was opened before that was done. Open it and collect them once more, so that it uses the copies.", false, "Show in folder", [folder] { folder.revealToUser(); }); return; }
+            edit ([&] (Project& p) { for (auto& [id, path] : to) if (auto it = p.media.find (id); it != p.media.end()) it->second.originalPath = path; else if (id.startsWith ("fx:")) if (auto* fx = p.editEffects (id.substring (3).upToFirstOccurrenceOf (":", false, false))) for (auto& e : *fx) if (id.endsWith (e.id)) e.impulsePath = path; }); save (file); say ("Copied the recordings next to the project", false, "Show in folder", [folder] { folder.revealToUser(); });
+        });
 }
 
 /* ---------- export ---------- */

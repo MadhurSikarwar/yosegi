@@ -153,7 +153,7 @@ void Session::setReference (const String& id)
 {
     if (referenceOn) compareReference (false); if (id.isEmpty() || current->reference == id) { edit ([] (Project& p) { p.reference.clear(); }); return; } const auto it = current->media.find (id); if (it == current->media.end()) return; const auto src = it->second.source; const auto name = it->second.name;
     jobs.start ("Measure " + name, [src, rate = current->sampleRate] (const Job& j) { Project p; p.sampleRate = rate; auto t = makeTrack ("r", 0); Clip c; c.id = newId(); c.source = c.dry = src; c.length = src.frames; t.clips = { c }; p.add (t); Render r (p); return r.run (0, src.frames, [] (auto*, int64) {}, { [&] (double v) { j.update (v); }, j.cancelled }).integrated; },
-        [this, id, name] (double lufs) { if (! current->media.contains (id)) return; if (! std::isfinite (lufs)) { say (name + " is too quiet to compare with", true); return; } edit ([&] (Project& p) { p.reference = id; p.referenceLufs = lufs; }); say (name + " is the reference, at " + String (lufs, 1) + " LUFS. Press Shift+A, or Reference below, to hear it at the level of your mix."); });
+        [this, id, name, project = current->id] (double lufs) { if (! stillOpen (project) || ! current->media.contains (id)) return; if (! std::isfinite (lufs)) { say (name + " is too quiet to compare with", true); return; } edit ([&] (Project& p) { p.reference = id; p.referenceLufs = lufs; }); say (name + " is the reference, at " + String (lufs, 1) + " LUFS. Press Shift+A, or Reference below, to hear it at the level of your mix."); });
 }
 void Session::compareReference (bool on)
 {
@@ -299,7 +299,12 @@ void Session::useTake (const String& id, int index)
 {
     const auto* c = current->clip (id).second; if (! c || index < 0 || index >= (int) c->takes.size() || index == c->take) return; const auto m = current->media.find (c->takes[(size_t) index].mediaId); if (m == current->media.end()) { say ("The recording behind this take is missing", true); return; }
     auto r = recipeOf (*c); r.edits = c->takes[(size_t) index].edits; if (r == Recipe()) { editClip (id, [&] (Clip& x) { x = withTake (x, index, m->second.source, m->second.source); }); return; }
-    jobs.start ("Switch take", [src = m->second.source, rate = current->sampleRate, r] (const Job& j) { return renderRecipe (src, rate, r, j); }, [this, id, index] (const std::pair<Source, Source>& v) { editClip (id, [&] (Clip& x) { x = withTake (x, index, v.first, v.second); }); });
+    jobs.start ("Switch take", [src = m->second.source, rate = current->sampleRate, r] (const Job& j) { return renderRecipe (src, rate, r, j); }, [this, id, index, r, project = current->id] (const std::pair<Source, Source>& v)
+    {
+        const auto* now = stillOpen (project) ? current->clip (id).second : nullptr; if (! now || index >= (int) now->takes.size()) return;
+        auto wanted_ = recipeOf (*now); wanted_.edits = now->takes[(size_t) index].edits; if (! (wanted_ == r)) { useTake (id, index); return; } // its speed or something else was changed meanwhile
+        editClip (id, [&] (Clip& x) { x = withTake (x, index, v.first, v.second); });
+    });
 }
 void Session::stepTake (int by) { for (auto& id : std::vector<String> (clips)) if (const auto* c = current->clip (id).second; c && ! c->takes.empty()) { const int n = (int) c->takes.size(); useTake (id, ((c->take + by) % n + n) % n); } }
 void Session::keepTake (const String& id) { editClip (id, [] (Clip& c) { c.takes.clear(); c.take = 0; }); }
@@ -364,22 +369,27 @@ void Session::applyRegion (double gain, bool heal)
 void Session::matchLoudness (const String& id, double want)
 {
     const auto* c = current->clip (id).second; if (! c) return; Clip x = *c; x.gainDb = 0; Project p; p.sampleRate = current->sampleRate; auto t = makeTrack ("m", 0); t.clips = { x }; p.add (t); auto r = std::make_shared<Render> (p);
-    jobs.start ("Measure loudness", [r, a = x.start, b = x.end()] (const Job& j) { return r->run (a, b, [] (auto*, int64) {}, { [&] (double v) { j.update (v); }, j.cancelled }); }, [this, id, want] (const LoudnessReport& l)
+    jobs.start ("Measure loudness", [r, a = x.start, b = x.end()] (const Job& j) { return r->run (a, b, [] (auto*, int64) {}, { [&] (double v) { j.update (v); }, j.cancelled }); }, [this, id, want, project = current->id] (const LoudnessReport& l)
     {
+        if (! stillOpen (project) || ! current->clip (id).second) return;
         if (! std::isfinite (l.integrated)) { say ("This clip is too short or too quiet to measure", true); return; } const double full = want - l.integrated, g = std::min (full, -1 - l.truePeakDb); editClip (id, [g] (Clip& y) { y.gainDb = std::round (g * 100) / 100; });
         say (g < full ? "Set to " + String (l.integrated + g, 1) + " LUFS. Going louder would clip, so use a limiter to reach " + String (want, 1) + "." : "Set to " + String (want, 1) + " LUFS");
     });
 }
 void Session::findBeats (const String& id, bool follow)
 {
-    const auto* c = current->clip (id).second; if (! c) return; jobs.start ("Find beats", [s = Span { c->source, c->offset, c->offset + c->length }, rate = current->sampleRate] (const Job& j) { return yosegi::findBeats (s, rate, j); }, [this, follow, shift = c->start - c->offset] (const Beats& b)
-    { edit ([&] (Project& p) { std::erase_if (p.markers, [] (auto& m) { return m.kind == Marker::Kind::beat; }); for (auto f : b.frames) p.markers.push_back ({ newId(), {}, f + shift, Marker::Kind::beat }); p.bpm = b.bpm; p.beatOffset = b.frames.empty() ? 0 : b.frames.front() + shift; p.tempos.clear(); if (follow) { std::vector<int64> beats; for (auto f : b.frames) beats.push_back (f + shift); followBeats (p, beats); } }); const int n = (int) current->tempos.size(); say ("Found " + String (b.frames.size()) + " beats at " + String (b.bpm, 1) + " BPM" + (! follow ? "" : n ? ", with " + String (n) + (n == 1 ? " tempo change" : " tempo changes") : ". The tempo is steady.")); });
+    const auto* c = current->clip (id).second; if (! c) return; jobs.start ("Find beats", [s = Span { c->source, c->offset, c->offset + c->length }, rate = current->sampleRate] (const Job& j) { return yosegi::findBeats (s, rate, j); }, [this, id, follow, source = c->source, project = current->id] (const Beats& b)
+    {
+        if (! stillOpen (project)) return; const auto* now = current->clip (id).second; if (! now || ! (now->source == source)) { say ("The clip was changed while its beats were looked for, so the tempo stays as it is. Look for them again."); return; }
+        const auto shift = now->start - now->offset; /* it may have been moved */ edit ([&] (Project& p) { std::erase_if (p.markers, [] (auto& m) { return m.kind == Marker::Kind::beat; }); for (auto f : b.frames) p.markers.push_back ({ newId(), {}, f + shift, Marker::Kind::beat }); p.bpm = b.bpm; p.beatOffset = b.frames.empty() ? 0 : b.frames.front() + shift; p.tempos.clear(); if (follow) { std::vector<int64> beats; for (auto f : b.frames) beats.push_back (f + shift); followBeats (p, beats); } }); const int n = (int) current->tempos.size(); say ("Found " + String (b.frames.size()) + " beats at " + String (b.bpm, 1) + " BPM" + (! follow ? "" : n ? ", with " + String (n) + (n == 1 ? " tempo change" : " tempo changes") : ". The tempo is steady.")); });
 }
 void Session::align (const String& id, const String& ref)
 {
     const auto *a = current->clip (ref).second, *b = current->clip (id).second; if (! a || ! b) return; auto span = [] (const Clip& c) { return Span { c.dry, c.offset, c.offset + c.length }; };
-    jobs.start ("Align clips", [x = span (*a), y = span (*b), rate = current->sampleRate] (const Job& j) { return yosegi::align (x, y, rate, j); }, [this, id, from = a->start] (const Alignment& r)
+    jobs.start ("Align clips", [x = span (*a), y = span (*b), rate = current->sampleRate] (const Job& j) { return yosegi::align (x, y, rate, j); }, [this, id, ref, was = std::pair (*a, *b), project = current->id] (const Alignment& r)
     {
+        if (! stillOpen (project)) return; auto same = [] (const Clip* x, const Clip& y) { return x != nullptr && x->dry == y.dry && x->offset == y.offset; }; const auto* there = current->clip (ref).second; const auto from = was.first.start;
+        if (! same (there, was.first) || there->start != from || ! same (current->clip (id).second, was.second)) { say ("Nothing was moved, because the clips were changed while they were compared. Align them again."); return; }
         const int64 at = from + r.offset; editClip (id, [at] (Clip& c) { if (at >= 0) { c.start = at; return; } trim (c, c.start - at, c.end()); c.start = 0; }); const bool weak = r.confidence < 0.15;
         say (String (r.byWaveform ? "Matched the sound both recordings share. " : "Matched by rhythm. ") + (weak ? "The match is weak, so check it by ear." : "Moved to " + String ((double) std::max<int64> (0, at) / current->sampleRate, 3) + " s."), weak, "Undo", [this] { undo(); });
     }, Jobs::large);
@@ -553,12 +563,12 @@ void Session::learnNoise (const String& trackId, const String& fxId)
     int64 a = std::numeric_limits<int64>::max(), b = 0; for (auto& c : x.clips) { a = std::min (a, c.start); b = std::max (b, c.end()); } const bool chosen = range && range->start < b && range->end > a, quiet = ! chosen; if (chosen) { a = std::max (a, range->start); b = std::min (b, range->end); } b = std::min (b, a + current->sampleRate * 60);
     Project p; p.sampleRate = current->sampleRate; x.volume.clear(); x.panning.clear(); std::erase_if (x.lanes, [] (auto& l) { return l.target == "mute"; }); x.volumeDb = x.pan = 0; x.mute = x.solo = false; x.output.clear(); x.sends.clear(); p.add (x); auto r = std::make_shared<Render> (p, "master", &plugins);
     jobs.start ("Learn noise", [r, a, b, quiet] (const Job& j) { std::vector<float> L, R; r->run (a, b, [&] (auto* v, int64 n) { for (int64 i = 0; i < n; i += 2) { L.push_back (v[i]); R.push_back (v[i + 1]); } }, { [&] (double q) { j.update (q); }, j.cancelled, [&] { L.clear(); R.clear(); } }); return yosegi::learnNoise (L.data(), R.data(), (int64) L.size(), quiet); },
-        [this, trackId, fxId, quiet] (std::vector<float> n) { auto v = std::make_shared<const std::vector<float>> (std::move (n)); editEffect (trackId, fxId, [v] (Effect& e) { e.noise = v; }); say (quiet ? "Learned noise from the quietest moments" : "Learned noise from the selection"); });
+        [this, trackId, fxId, quiet, project = current->id] (std::vector<float> n) { if (! stillOpen (project)) return; auto v = std::make_shared<const std::vector<float>> (std::move (n)); editEffect (trackId, fxId, [v] (Effect& e) { e.noise = v; }); say (quiet ? "Learned noise from the quietest moments" : "Learned noise from the selection"); });
 }
 
 void Session::loadRoom (const String& trackId, const String& fxId, const File& f)
 {
-    allowPlace (f.getFullPathName()); jobs.start ("Load " + f.getFileName(), [f, rate = current->sampleRate] (const Job& j) { return importMedia (f, rate, j); }, [this, trackId, fxId, f] (const Media& m) { editEffect (trackId, fxId, [&] (Effect& e) { e.impulse = m.source; e.impulsePath = f.getFullPathName(); if (e.type == FxType::room) e.set ("room", 8); }); say ("Loaded " + m.name); });
+    allowPlace (f.getFullPathName()); jobs.start ("Load " + f.getFileName(), [f, rate = current->sampleRate] (const Job& j) { return importMedia (f, rate, j); }, [this, trackId, fxId, f, project = current->id] (const Media& m) { if (! stillOpen (project)) return; editEffect (trackId, fxId, [&] (Effect& e) { e.impulse = m.source; e.impulsePath = f.getFullPathName(); if (e.type == FxType::room) e.set ("room", 8); }); say ("Loaded " + m.name); });
 }
 
 /* ---------- automation ---------- */
