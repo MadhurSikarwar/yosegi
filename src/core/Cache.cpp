@@ -81,7 +81,7 @@ CacheCheck checkCache (const Job& job)
     {
         const auto bytes = f.getSize(); tell (f, bytes); const bool decoded_ = f.getParentDirectory().getFileName() == "pcm"; CachedSound c; String mend;
         {
-            juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (0)) { ++r.busy; continue; } if (! f.existsAsFile()) continue; c = lookAtCached (f, channelsOf (f), job, true); if (c.state == CachedSound::good) { ++r.whole; continue; } if (c.state == CachedSound::unlisted) { ++r.unlisted; continue; }
+            juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (500)) { ++r.busy; continue; } /* somebody may be looking at it for a moment */ if (! f.existsAsFile()) continue; c = lookAtCached (f, channelsOf (f), job, true); if (c.state == CachedSound::good) { ++r.whole; continue; } if (c.state == CachedSound::unlisted) { ++r.unlisted; continue; }
             if (! decoded_) { if (f.deleteFile()) { listOf (f).deleteFile(); ++r.dropped; } else ++r.busy; continue; } if (sameRecording (c, f, job)) mend = c.from;
         }
         // Decoding it takes the same lock.
@@ -98,7 +98,7 @@ int64 dropDecoded (const std::set<String>& keep, const Job& job)
 {
     int64 freed = 0; const auto all = Folders::cache ("pcm").findChildFiles (File::findFiles, false, "*.f32"); int k = 0; for (auto& f : all)
     {
-        job.update ((double) k++ / all.size(), f.getFileName()); job.check(); if (keep.contains (f.getFullPathName())) continue; juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (0)) continue; CachedSound c; try { const auto v = readJson (listOf (f), 1 << 20); c.made = v["made"].toString(); c.from = v["from"].toString(); } catch (const std::exception&) { continue; }
+        job.update ((double) k++ / all.size(), f.getFileName()); job.check(); if (keep.contains (f.getFullPathName())) continue; juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (500)) continue; CachedSound c; try { const auto v = readJson (listOf (f), 1 << 20); c.made = v["made"].toString(); c.from = v["from"].toString(); } catch (const std::exception&) { continue; }
         const auto bytes = f.getSize(); if (sameRecording (c, f, job) && f.deleteFile()) { listOf (f).deleteFile(); freed += bytes; }
     } return freed;
 }

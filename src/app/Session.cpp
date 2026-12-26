@@ -78,7 +78,7 @@ void Session::timerCallback()
 /** Whatever the project, or a step back or forward, may still play is not touched. */
 std::set<String> Session::inUse() const
 {
-    std::set<String> keep; auto look = [&keep] (const Project& p) { for (auto& [id, m] : p.media) keep.insert (m.source.path); for (auto& t : p.tracks) for (auto& c : t->clips) { keep.insert (c.source.path); keep.insert (c.dry.path); } }; look (*current); for (auto* v : { &past, &future }) for (auto& p : *v) look (*p); for (auto& c : clipboard.pieces) { keep.insert (c.clip.source.path); keep.insert (c.clip.dry.path); } return keep;
+    std::set<String> keep; auto rooms = [&keep] (const std::vector<Effect>& fx) { for (auto& e : fx) if (e.impulse.path.isNotEmpty()) keep.insert (e.impulse.path); }; auto look = [&] (const Project& p) { for (auto& [id, m] : p.media) keep.insert (m.source.path); if (p.master) rooms (p.master->effects); for (auto& t : p.tracks) { rooms (t->effects); for (auto& c : t->clips) { keep.insert (c.source.path); keep.insert (c.dry.path); rooms (c.effects); } } }; look (*current); for (auto* v : { &past, &future }) for (auto& p : *v) look (*p); for (auto& c : clipboard.pieces) { keep.insert (c.clip.source.path); keep.insert (c.clip.dry.path); } return keep;
 }
 void Session::checkRoom()
 {
