@@ -7,7 +7,7 @@ namespace yosegi
 class TempoMap
 {
 public:
-    struct Part { int64 start; double beat; int perBar; int64 firstBar; double bpm; }; // beat is in frames
+    struct Part { int64 start; double beat; int perBar; int64 firstBar; double bpm, firstBeat; }; // beat is in frames. firstBeat counts the beats of all bars before, whole ones
     TempoMap() = default;
     explicit TempoMap (const Project&);
     bool empty() const { return parts.empty(); }
@@ -20,6 +20,8 @@ public:
     double frameOf (int64 bar, int beat = 0) const;
     /** Beats since the first bar, running evenly through tempo changes, and back. */
     double beats (double frame) const; double frame (double beats) const;
+    /** Beats as they stand in the score: every bar has all of its beats, so each line of the grid is a whole number, also after a tempo change in the middle of a bar. There this jumps, as the bars do. Plugins count like that. */
+    double score (double frame) const;
     /** Calls back for each line of a grid whose lines are at least `apart` frames from each other. */
     void grid (double from, double to, double apart, const std::function<void (double frame, bool bar)>&) const;
     /** The nearest line of a grid whose cells are between `least` and `most` frames wide. */

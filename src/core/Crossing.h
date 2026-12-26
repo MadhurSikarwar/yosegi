@@ -8,9 +8,9 @@ namespace yosegi
     A faulty plugin can write anywhere in its own process, and so in here, at any time. So Yosegi never uses a number from here to find its way: it counts for itself, and what it reads is only `done`, which has to lie between what was answered and what was asked, the sound, which is looked at after it has been copied, and a few numbers with limits. */
 struct Crossing
 {
-    static constexpr juce::uint32 version = 2; /* goes up with every change to this, or to the messages in Wire.h */ static constexpr juce::uint32 places = 16; static constexpr int maxChanges = 256, maxValues = 4096;
+    static constexpr juce::uint32 version = 3; /* goes up with every change to this, or to the messages in Wire.h */ static constexpr juce::uint32 places = 16; static constexpr int maxChanges = 256, maxValues = 4096;
     struct Change { juce::int32 index; float value; };
-    struct Place { juce::int32 frames = 0, changes = 0, forget = 0; float in[2][kBlock] {}, out[2][kBlock] {}; std::array<Change, maxChanges> change {}; MidiBlock notes; };
+    struct Place { juce::int32 frames = 0, changes = 0, forget = 0; float in[2][kBlock] {}, out[2][kBlock] {}; std::array<Change, maxChanges> change {}; MidiBlock notes; SongTime song; /* the moment that this very block belongs to, whenever it is worked on */ };
     // What both sides have to agree about. It is written before the other process starts, and not again.
     juce::uint32 madeBy = version, size = (juce::uint32) sizeof (Crossing); double rate = 0; juce::int32 most = kBlock;
     char spaceA[40] {}; std::atomic<juce::uint32> asked { 0 }; char spaceB[60] {}; std::atomic<juce::uint32> done { 0 }; char spaceC[60] {}; // the counters share no cache line with anything else
@@ -34,6 +34,8 @@ public:
     void automate (int i, float v) { if (! juce::isPositiveAndBelow (i, (int) wanted.size())) return; wanted[(size_t) i] = v; if (! std::exchange (waits[(size_t) i], (char) 1)) order.push_back (i); }
     void midi (const MidiBlock& b) { for (int i = 0; i < b.count; ++i) { const auto& e = b.events[(size_t) i]; notes.add (e.offset, e.status, e.a, e.b); } }
     void reset() { forget = true; notes.count = 0; }
+    /** Which moment of the song the next block belongs to. */
+    void song (const SongTime& t) { moment = t; }
     /** Blocks that were handed over and have not been taken back. */
     int out() const { return (int) (turn - got); }
     /** Blocks that have been answered and can be taken. A counter that cannot be counts as no answer. */
@@ -41,7 +43,7 @@ public:
     /** Hands a block over and returns its place. Only while fewer than all places are out. */
     size_t ask (const float* L, const float* R, int n)
     {
-        const auto at = (size_t) ((turn + 1) % Crossing::places); auto& p = c.place[at]; std::copy_n (L, n, p.in[0]); std::copy_n (R, n, p.in[1]); p.frames = n; p.forget = std::exchange (forget, false); std::copy_n (notes.events.begin(), notes.count, p.notes.events.begin()); p.notes.count = std::exchange (notes.count, 0);
+        const auto at = (size_t) ((turn + 1) % Crossing::places); auto& p = c.place[at]; std::copy_n (L, n, p.in[0]); std::copy_n (R, n, p.in[1]); p.frames = n; p.forget = std::exchange (forget, false); std::copy_n (notes.events.begin(), notes.count, p.notes.events.begin()); p.notes.count = std::exchange (notes.count, 0); p.song = moment;
         const auto m = std::min<size_t> (order.size(), Crossing::maxChanges); for (size_t k = 0; k < m; ++k) { const auto i = order[k]; p.change[k] = { i, wanted[(size_t) i] }; waits[(size_t) i] = 0; } order.erase (order.begin(), order.begin() + (std::ptrdiff_t) m); p.changes = (int) m; // what is left goes with the next one
         c.asked.store (++turn, std::memory_order_release); return at;
     }
@@ -55,7 +57,7 @@ public:
     int delay (int before, int most) const { const int d = c.delay.load (std::memory_order_relaxed); return d >= 0 && d <= most ? d : before; }
 
 private:
-    Crossing& c; juce::uint32 turn = 0, got = 0; std::vector<float> wanted; std::vector<char> waits; std::vector<int> order; MidiBlock notes; bool forget = false;
+    Crossing& c; juce::uint32 turn = 0, got = 0; std::vector<float> wanted; std::vector<char> waits; std::vector<int> order; MidiBlock notes; SongTime moment; bool forget = false;
 };
 
 /** The other end: does with the plugin what was asked next, if anything was. After `impossible` the two do not understand each other, or the plugin has failed, and there is nothing to go on with. */
@@ -63,7 +65,7 @@ enum class Answer { nothing, given, impossible };
 inline Answer answer (Crossing& c, juce::uint32& last, Processor& plugin)
 {
     const auto turn = c.asked.load (std::memory_order_acquire); if (turn == last) return Answer::nothing; if (turn - last > Crossing::places) return Answer::impossible; auto& p = c.place[(size_t) ((last + 1) % Crossing::places)]; const int n = p.frames, m = p.changes, k = p.notes.count; if (n < 1 || n > kBlock || m < 0 || m > Crossing::maxChanges || k < 0 || k > (int) p.notes.events.size()) return Answer::impossible;
-    float L[kBlock], R[kBlock]; std::copy_n (p.in[0], n, L); std::copy_n (p.in[1], n, R); if (p.forget) plugin.reset(); for (int i = 0; i < m; ++i) plugin.automate (p.change[(size_t) i].index, p.change[(size_t) i].value); if (k > 0) plugin.midi (p.notes);
+    float L[kBlock], R[kBlock]; std::copy_n (p.in[0], n, L); std::copy_n (p.in[1], n, R); if (p.forget) plugin.reset(); for (int i = 0; i < m; ++i) plugin.automate (p.change[(size_t) i].index, p.change[(size_t) i].value); if (k > 0) plugin.midi (p.notes); plugin.song (p.song);
     plugin.process (L, R, n, L, R); if (std::isnan (L[0])) return Answer::impossible; std::copy_n (L, n, p.out[0]); std::copy_n (R, n, p.out[1]); c.delay.store (plugin.latency(), std::memory_order_relaxed); c.done.store (++last, std::memory_order_release); return Answer::given;
 }
 

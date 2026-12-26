@@ -119,7 +119,7 @@ void Audio::render (const Scene& scene, float* L, float* R, int n, Engine::Input
         const int m = (int) std::min<int64> (n, left); p->render (L, R, m, in); const double beat = countBeat;
         for (int i = 0; i < m; ++i) { const double before = (double) (left - i), k = std::ceil (before / beat); if (k * beat - before < 1) { clickPhase = 0; const int bar = countBar; clickHz = (int64) k % bar == 0 ? 1600 : 1050; } click (L + i, R + i); }
         auto expected = left; if (! counting.compare_exchange_strong (expected, left - m)) return; if (left > m) return;
-        p->play(); if (m == n) return; const float* shifted[32]; Engine::Input rest { shifted, std::min (in.count, 32), in.midi, in.midiCount, in.midiBase + m }; for (int c = 0; c < rest.count; ++c) shifted[c] = in.channels[c] + m; render (scene, L + m, R + m, n - m, rest); return;
+        p->play(); if (m == n) return; const float* shifted[32]; auto rest = in; rest.channels = shifted; rest.count = std::min (in.count, 32); rest.midiBase += m; for (int c = 0; c < rest.count; ++c) shifted[c] = in.channels[c] + m; render (scene, L + m, R + m, n - m, rest); return;
     }
     const int64 at = std::min (p->heard(), p->outputFrame()); const bool rolling = p->playing(); p->render (L, R, n, in); const auto* reference = scene.reference.get();
     referenceMix.target = referenceOn && rolling ? 1 : 0;
@@ -161,7 +161,7 @@ void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, f
     }
     if (recorder && play_->playing()) { if (! recKnown) { recKnown = true; recStart = play_->outputFrame() - (deviceRate == rate ? 0 : fed + (int) juce::WindowedSincInterpolator::getBaseLatency()); } for (auto& w : recorder->writers) if (w.input < nIn) { const float* ch[] { in[w.input], w.stereo && w.input + 1 < nIn ? in[w.input + 1] : in[w.input] }; w.tape.add ([&w] (const float* const* x, int k) { return w.out->write (x, k); }, ch, n); if (w.tape.lost > dropped) dropped = w.tape.lost; } }
     if (nOut == 0) return; float *L = out[0], *R = nOut > 1 ? out[1] : feed[1].data();
-    if (deviceRate == rate) { for (int i = 0; i < n;) { const int m = std::min (n - i, 4096); const float* shifted[32]; Engine::Input part { shifted, std::min (nIn, 32), live.data(), liveCount, i }; for (int c = 0; c < part.count; ++c) shifted[c] = in[c] + i; render (scene, L + i, nOut > 1 ? R + i : R, m, part); if (nOut == 1) for (int k = 0; k < m; ++k) L[i + k] = (L[i + k] + R[k]) * 0.5f; i += m; } }
+    if (deviceRate == rate) { for (int i = 0; i < n;) { const int m = std::min (n - i, 4096); const float* shifted[32]; Engine::Input part { shifted, std::min (nIn, 32), live.data(), liveCount, i, rec.load() }; for (int c = 0; c < part.count; ++c) shifted[c] = in[c] + i; render (scene, L + i, nOut > 1 ? R + i : R, m, part); if (nOut == 1) for (int k = 0; k < m; ++k) L[i + k] = (L[i + k] + R[k]) * 0.5f; i += m; } }
     else
     {
         // The sound card runs at another rate than the project, so the mix is converted on the way out.
@@ -169,7 +169,7 @@ void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, f
         const double ratio = rate / deviceRate; const int most = std::max (1, (int) ((double) feed[0].size() / 2 / ratio)); for (int done = 0; done < n;)
         {
             const int m = std::min (n - done, most), want = (int) std::ceil (m * ratio) + 4, open = play_->monitoring ? std::min ({ nIn, mic.getNumChannels(), 32 }) : 0; const float* const* mics = nullptr; const float* from[32]; for (int c = 0; c < open; ++c) from[c] = in[c] + done; if (open > 0) mics = hearInput (from, open, m, std::max (0, want - fed)); else held = -1;
-            if (want > fed) { for (int i = 0; i < liveCount; ++i) live[(size_t) i].offset = std::min (live[(size_t) i].offset, want - fed - 1); render (scene, feed[0].data() + fed, feed[1].data() + fed, want - fed, { mics, mics ? open : 0, live.data(), liveCount, 0 }); if (nOut == 1) for (int i = fed; i < want; ++i) feed[0][(size_t) i] = (feed[0][(size_t) i] + feed[1][(size_t) i]) * 0.5f; fed = want; liveCount = 0; }
+            if (want > fed) { for (int i = 0; i < liveCount; ++i) live[(size_t) i].offset = std::min (live[(size_t) i].offset, want - fed - 1); render (scene, feed[0].data() + fed, feed[1].data() + fed, want - fed, { mics, mics ? open : 0, live.data(), liveCount, 0, rec.load() }); if (nOut == 1) for (int i = fed; i < want; ++i) feed[0][(size_t) i] = (feed[0][(size_t) i] + feed[1][(size_t) i]) * 0.5f; fed = want; liveCount = 0; }
             const int used = resample[0].process (ratio, feed[0].data(), L + done, m); if (nOut > 1) resample[1].process (ratio, feed[1].data(), R + done, m); fed = std::max (0, fed - used); for (auto& f : feed) std::memmove (f.data(), f.data() + used, (size_t) fed * sizeof (float)); done += m;
         }
     }

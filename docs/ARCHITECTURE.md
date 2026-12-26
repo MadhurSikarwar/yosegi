@@ -43,6 +43,7 @@ clips or notes -> input gain -> effects -> fader and pan -> bus or master -> eff
 - **Effects on a clip** run before its fades and volume line. The clip is read ahead by the delay of its own effects, and all others on the track by the delay of the slowest, so they stay in time. They hear half a second of what comes before the clip, so a compressor has settled when it starts.
 - **Automation** (`Automation.h`) is read once per block, at the time of the audio that is passing through at that point. Effects glide to new values, so their curves are read slightly ahead to make up for it.
 - **Instruments** are effects that make sound from notes. The engine keeps track of which notes a clip has started, so a jump, an edit or a stop never leaves one hanging, and starting in the middle of a long note sounds it.
+- **The moment that a sound belongs to** (`SongPast` in `SongTime.h`). What comes out of a chain of effects went in earlier. The engine remembers which moment of the song went in when, for the last 64 jumps. So curves, clips and plugins behind a delay still belong to the end of a loop while that comes out, although the start of it already goes in.
 - **Tempo** (`Tempo.h`) turns the first tempo and its later changes into bars and beats. MIDI clips are moved to the same beats when the tempo changes.
 
 ## How the sound thread gets what it needs

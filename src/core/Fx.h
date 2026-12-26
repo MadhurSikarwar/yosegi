@@ -2,6 +2,7 @@
 #include "Dsp.h"
 #include "Midi.h"
 #include "Room.h"
+#include "SongTime.h"
 
 namespace yosegi
 {
@@ -31,6 +32,8 @@ public:
     virtual void reset() = 0;
     /** Notes for the coming block. Called before process on tracks that play notes. */
     virtual void midi (const MidiBlock&) {}
+    /** Which moment of the song the coming block belongs to. Only plugins are told. Called before process, on the same thread. */
+    virtual void song (const SongTime&) {}
     /** True for instruments, which make sound rather than change it. */
     virtual bool generates() const { return false; }
     /** The delay that the engine is to count with. It stays the same until settle says otherwise. */

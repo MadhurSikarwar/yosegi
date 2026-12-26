@@ -2,6 +2,7 @@
 #include "app/Plugins.h"
 #include "core/Crossing.h"
 #include "core/Patience.h"
+#include "core/Player.h"
 #include "core/Render.h"
 #include "core/Wire.h"
 #include <iostream>
@@ -12,8 +13,9 @@
 
 using namespace yosegi;
 
-/** What every process with a test plugin looks at: the word that tells it what to do wrong, and the delay that it is to have. The same as in tests/plugin/plugin.cpp. */
-struct Room { char word[16]; std::atomic<int> delay; }; static Room* room = nullptr;
+/** What every process with a test plugin looks at: the word that tells it what to do, or what to do wrong, the delay that it is to have, and what it was told about the song. The same as in tests/plugin/plugin.cpp. */
+struct Told { juce::int64 frame, bars; double seconds, bpm, beat, bar, loopStart, loopEnd; int perBar, known, plays, records, loops, offline, frames; float heard; };
+struct Room { char word[16]; std::atomic<int> delay, count; Told told[8192]; }; static Room* room = nullptr;
 void openFaults() { const auto name = "yosegi-test-" + String (juce::Time::getHighResolutionTicks()); auto* h = CreateFileMappingA (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof (Room), name.toRawUTF8()); room = h ? static_cast<Room*> (MapViewOfFile (h, FILE_MAP_WRITE, 0, 0, sizeof (Room))) : nullptr; _putenv_s ("YOSEGI_TEST_PLUGIN_ROOM", name.toRawUTF8()); }
 void setFault (const char* what) { char all[16] {}; std::memcpy (all, what, std::min<size_t> (15, std::strlen (what))); if (room) std::memcpy (room->word, all, 16); }
 static void setDelay (int samples) { if (room) room->delay = samples; }
@@ -166,6 +168,40 @@ struct Tests
         std::vector<double> ms; Card x (all, true, p); int first = 0; for (int i = 0; i < 8; ++i) for (int k = 0; k < 3; ++k) if (auto* g = x.guest ("t" + String (i) + "p" + String (k))) first += g->processId() > 0; check ("twenty-four plugins have a process each", first == 24 && hosts() == 24, String (first) + ", started in " + String (x.started, 0) + " ms"); const int a = x.guest ("t2p1")->processId(), b = x.guest ("t5p1")->processId(), c = x.guest ("t7p1")->processId();
         int then = 0; const auto s1 = x.play (1500, true, [&] (int k) { if (k == 300) { hold (a, true); hold (b, true); endProcess (c); } if (k == 340) { hold (a, false); hold (b, false); } if (k == 1200) for (int i = 0; i < 8; ++i) for (int q = 0; q < 3; ++q) then += x.guest ("t" + String (i) + "p" + String (q))->late(); }, &ms); int late = 0, since = -then; for (int i = 0; i < 8; ++i) for (int q = 0; q < 3; ++q) since += x.guest ("t" + String (i) + "p" + String (q))->late(); for (int i = 0; i < 8; ++i) for (int k = 0; k < 3; ++k) if (k != 1 || (i != 2 && i != 5 && i != 7)) late += x.guest ("t" + String (i) + "p" + String (k))->late(); std::vector<double> calm (ms.begin(), ms.begin() + 290), storm (ms.begin() + 290, ms.begin() + 360); check ("while three fail, only they are left out", late > 0 || apartBy (s1, wrong, 316, 325) < 1e-5, String (apartBy (s1, wrong, 316, 325), 7) + ", " + String (late) + " others late"); check ("afterwards all of them are back", apartBy (s1, right, 1200, 1500) < 1e-5 || (since > 0 && since < 5 /* a busy computer */), String (apartBy (s1, right, 1200, 1500), 7) + ", " + String (since) + " late since"); check ("two that hang at once hold the sound no longer than one", within (storm, 2.67), three (storm) + ", before " + three (calm));
     }
+    /* ---------- the position in the song ---------- */
+    /** What the plugins were told while something went on. */
+    static std::vector<Told> toldDuring (const std::function<void()>& what) { room->count = 0; { const Fault f ("tell"); what(); } return { room->told, room->told + std::min (8192, room->count.load()) }; }
+    /** Plays with a transport, in blocks that begin anywhere. */
+    static Sound roll (Card& c, Player& p, int blocks, int size) { Sound out; std::vector<float> L ((size_t) size), R ((size_t) size); for (int k = 0; k < blocks; ++k) { p.render (L.data(), R.data(), size); for (int i = 0; i < size; ++i) { out.push_back (L[(size_t) i]); out.push_back (R[(size_t) i]); } } juce::ignoreUnused (c); return out; }
+    void song()
+    {
+        // The sound says of itself which frame it is, so each plugin can tell whether the position belongs to it. Two of them, the second one behind the delay of the first, and one more on the clip.
+        const auto s = recording (folder.getChildFile ("counting.f32"), [] (int64 i, int) { return (float) ((double) i / (1 << 20)); }, SR * 12);
+        auto count = [&] (int rate) { Project p; p.sampleRate = rate; p.softCuts = false; p.bpm = 97; p.beatsPerBar = 3; p.beatOffset = 1234; p.tempos = { { rate * 2, 141, 4 } }; auto t = makeTrack ("one", 0); t.id = "t"; t.clips = { clipOf (s, 0) }; t.effects = { plugin ("p"), plugin ("q") }; t.lanes = { { "fx:p:p0", { { 0, 1 } } }, { "fx:q:p0", { { 0, 1 } } } }; /* they leave the level alone */ p.add (t); return p; };
+        for (const int how : { 0, 1, 2 }) for (const int rate : { SR, 44100, 96000 })
+        {
+            if (how == 2 && rate != SR) continue; const String where = String (how == 0 ? "inside" : how == 1 ? "outside" : "one block later") + ", " + String (rate) + " Hz"; oneBlockLater = how == 2; deviceBlock = 0.01; const auto p = count (rate); const TempoMap tempo (p); Card x (all, how > 0, p); oneBlockLater = false; Player play (*x.engine);
+            auto wrong = [&] (const std::vector<Told>& v, juce::String& why) { int bad = 0, seen = 0; for (auto& t : v) { const auto right = songTime (tempo, t.frame, rate); const bool ok = (t.known & 0x5f) == 0x5f /* all but the number of the bar, for which VST3 has no place */ && (t.heard <= 0 || t.frame == (int64) std::llround ((double) t.heard * (1 << 20))) && std::abs (t.seconds - (double) t.frame / rate) < 1e-9 && t.bpm == right.bpm && std::abs (t.beat - right.beat) < 1e-9 && t.bar == right.bar && t.perBar == right.perBar; seen += t.heard > 0; if (! ok && bad++ == 0) why = "frame " + String (t.frame) + ", heard " + String ((double) t.heard * (1 << 20), 1) + ", bpm " + String (t.bpm) + ", beat " + String (t.beat) + ", known " + String (t.known); } why << ", " << bad << " of " << (int) v.size() << ", " << seen << " with sound"; return bad > 0 || seen < 50; }; String why;
+            play.play(); auto v = toldDuring ([&] { roll (x, play, 1100, 256); }); check ("plugins are told the position of the very block that they get: " + where, ! wrong (v, why), why); check ("and that it plays, for somebody who listens: " + where, ! v.empty() && std::all_of (v.begin(), v.end(), [] (auto& t) { return t.plays && ! t.records && ! t.loops && ! t.offline; }));
+            play.setLoop (true, rate * 3, rate * 3 + 5000); play.seek (rate * 3); why = {}; roll (x, play, 20, 256); v = toldDuring ([&] { roll (x, play, 200, 256); }); const bool loops = ! v.empty() && std::all_of (v.begin(), v.end(), [&] (auto& t) { return t.loops && (t.known & 128) && std::abs (t.loopStart - tempo.score (rate * 3)) < 1e-9 && std::abs (t.loopEnd - tempo.score (rate * 3 + 5000)) < 1e-9; }); check ("also in a loop, whose ends they are told: " + where, ! wrong (v, why) && loops, why);
+            play.setLoop (false, 0, 0); play.monitoring = true; play.stop(); roll (x, play, 20, 256); v = toldDuring ([&] { roll (x, play, 20, 256); }); check ("and that it stands still: " + where, ! v.empty() && std::all_of (v.begin(), v.end(), [&] (auto& t) { return ! t.plays && t.frame == v[0].frame; }), String ((int) v.size()));
+        }
+        for (const bool apart : { false, true }) { const auto p = count (SR); const auto v = toldDuring ([&] { mix (p, apart, nullptr, 2); }); bool fine = ! v.empty(); for (auto& t : v) fine &= t.offline && t.plays && (t.heard <= 0 || t.frame == (int64) std::llround ((double) t.heard * (1 << 20))); check (String ("in an export they are told that nobody listens: ") + (apart ? "outside" : "inside"), fine, String ((int) v.size())); }
+        // What it is good for: effects that follow the beat, and an instrument that plays its notes in turn.
+        const auto noise = recording (folder.getChildFile ("steady.f32"), [] (int64 i, int c) { return 0.25f + 0.2f * (float) std::sin (0.013 * (double) i + c); }, SR * 8); Project q; q.bpm = 110; q.beatOffset = 3000; q.tempos = { { SR * 3, 150, 3 } }; { auto t = makeTrack ("one", 0); t.id = "t"; t.clips = { clipOf (noise, 0) }; t.effects = { plugin ("p"), plugin ("q") }; q.add (t); } const TempoMap beat (q);
+        for (const char* word : { "rhythm", "echo" })
+        {
+            const Fault f (word); const auto in = mix (q, false), out = mix (q, true); Card a (all, false, q), b (all, true, q); Player pa (*a.engine), pb (*b.engine); pa.play(); pb.play(); const auto ha = roll (a, pa, 800, 300), hb = roll (b, pb, 800, 300); int late = 0; for (auto* id : { "p", "q" }) late += b.guest (id)->late();
+            check (String (word) + ": the same to the last bit inside and outside, exported", in == out && steepest (in) > 0, String (firstDifference (in, out))); check (String (word) + ": and played", late > 0 || ha == hb, String (firstDifference (ha, hb)) + ", " + String (late) + " late");
+            if (String (word) == "rhythm") { int bad = 0; for (size_t i = 0; i < in.size(); i += 2) { const double at = beat.score ((double) (i / 2)), part = at - std::floor (at); if (part < 0.01 || part > 0.99 || std::abs (part - 0.5) < 0.01) continue; bad += (std::abs (in[i]) > 1e-4f) != (part < 0.5); } check ("rhythm: it opens and shuts with the beat, behind another plugin as well", bad <= 2 * kBlock, String (bad)); }
+            else { /* two of them hold the sound back by two beats and 200 samples, which the engine makes up for */ const int beats = 2 * juce::roundToInt (SR * 60 / 110.0); double worst = 0; for (int64 i = 60000; i < 140000 /* before the tempo changes */; ++i) { const double v = 0.25 + 0.2 * std::sin (0.013 * (double) (i - beats)); worst = std::max (worst, std::abs (in[(size_t) i * 2] - v * std::pow (10.0, -24 / 20.0))); } check ("echo: a beat is as long as the tempo says", worst < 1e-3, String (worst, 5)); }
+        }
+        {
+            const Fault f ("arp"); Project p; p.bpm = 100; auto t = makeTrack ("notes", 0, Track::Kind::instrument); t.id = "k"; t.effects = { plugin ("s", {}, true) }; Clip c; c.id = newId(); c.midi = true; c.length = SR * 6; for (int n : { 45, 57, 69 }) c.notes.push_back ({ 0, SR * 6, n, 100 }); t.clips = { c }; p.add (t); const auto in = mix (p, false), out = mix (p, true); check ("arp: the same to the last bit inside and outside", in == out, String (firstDifference (in, out)));
+            // The notes are an octave apart, so the number of waves in each sixteenth says which one it was.
+            const double step = SR * 60 / 100.0 / 4; int bad = 0; for (int k = 0; k < 36; ++k) { int up = 0; const auto from = (size_t) (k * step + step * 0.1), to = (size_t) (k * step + step * 0.9); for (size_t i = from; i < to; ++i) up += in[i * 2] <= 0 && in[(i + 1) * 2] > 0; const double hz = 110.0 * std::pow (2.0, k % 3); bad += std::abs (up - hz * 0.8 * step / SR) > 1.5; } check ("arp: each sixteenth has the note whose turn it is", bad == 0, String (bad) + " of 36 wrong");
+        }
+    }
     /* ---------- time ---------- */
     /** What some blocks of a sound card took, in milliseconds. */
     struct Timing
@@ -284,7 +320,7 @@ struct Tests
 
 void apart (const juce::KnownPluginList& all, const juce::PluginDescription& effect, const juce::PluginDescription& synth, const juce::File& folder, const std::function<void (const String&, bool, const String&)>& report, const String& which)
 {
-    Tests t { all, effect, synth, folder, report, {}, {} }; t.makeTone(); if (which == "sound") { t.sameSound(); t.rates(); t.instruments(); } if (which == "failing") { t.ends(); t.standsStill(); t.neverBack(); t.crashesAlways(); t.tooSlow(); t.nonsense(); t.many(); t.leaves(); } if (which == "window") { t.window(); t.badSettings(); } if (which == "work") { t.delays(); t.longerBlocks(); t.exports(); t.rogues(); } if (which == "deadlines") t.deadlines(); if (which == "matrix") t.matrix(); if (which == "others") for (auto& d : all.getTypes()) if (! d.isDuplicateOf (effect) && ! d.isDuplicateOf (synth)) t.other (d);
+    Tests t { all, effect, synth, folder, report, {}, {} }; t.makeTone(); if (which == "sound") { t.sameSound(); t.rates(); t.instruments(); } if (which == "failing") { t.ends(); t.standsStill(); t.neverBack(); t.crashesAlways(); t.tooSlow(); t.nonsense(); t.many(); t.leaves(); } if (which == "window") { t.window(); t.badSettings(); } if (which == "work") { t.delays(); t.longerBlocks(); t.exports(); t.rogues(); } if (which == "song") t.song(); if (which == "deadlines") t.deadlines(); if (which == "matrix") t.matrix(); if (which == "others") for (auto& d : all.getTypes()) if (! d.isDuplicateOf (effect) && ! d.isDuplicateOf (synth)) t.other (d);
 }
 
 /** Inside, outside, and outside one block later, in turns of 25 blocks, so that whatever else the computer does meets all three alike. Prints milliseconds for one block of the sound card. */

@@ -36,6 +36,20 @@ struct PluginWindow : juce::DocumentWindow
     std::function<void()> closed;
 };
 
+/** What a plugin asks when it wants to know where the song is. It is asked while the plugin works on a block, on the same thread. */
+struct SongHead final : juce::AudioPlayHead
+{
+    SongTime now;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo p; const bool plays = now.is (SongTime::playing);
+        p.setTimeInSamples (now.frame); p.setTimeInSeconds ((double) now.frame / now.rate); p.setBpm (now.bpm);
+        p.setPpqPosition (now.beat); p.setPpqPositionOfLastBarStart (now.bar); p.setBarCount (now.bars); p.setTimeSignature (TimeSignature { now.perBar, 4 });
+        if (now.is (SongTime::looping)) p.setLoopPoints (LoopPoints { now.loopStart, now.loopEnd });
+        p.setIsPlaying (plays); p.setIsRecording (plays && now.is (SongTime::recording)); p.setIsLooping (now.is (SongTime::looping)); return p;
+    }
+};
+
 /** A plugin that runs in this process: in Yosegi itself, or in the one that it has for itself. */
 class Hosted final : public Guest, private juce::AudioProcessorListener
 {
@@ -44,10 +58,10 @@ public:
     {
         instrument = plugin->getPluginDescription().isInstrument; if (instrument) { auto l = plugin->getBusesLayout(); if (! l.outputBuses.isEmpty()) { l.outputBuses.getReference (0) = juce::AudioChannelSet::stereo(); plugin->setBusesLayout (l); } } else {
         plugin->enableAllBuses(); juce::AudioProcessor::BusesLayout stereo; stereo.inputBuses.add (juce::AudioChannelSet::stereo()); stereo.outputBuses.add (juce::AudioChannelSet::stereo()); plugin->setBusesLayout (stereo); }
-        plugin->setRateAndBufferSizeDetails (sr, kBlock); plugin->prepareToPlay (sr, kBlock); delay = says = std::clamp (plugin->getLatencySamples(), 0, longest = longestDelay (sr)); channels = std::max ({ 2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels() }); space.setSize (channels, kBlock); notes.ensureSize (1 << 14);
+        head.now.rate = sr; plugin->setPlayHead (&head); plugin->setRateAndBufferSizeDetails (sr, kBlock); plugin->prepareToPlay (sr, kBlock); delay = says = std::clamp (plugin->getLatencySamples(), 0, longest = longestDelay (sr)); channels = std::max ({ 2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels() }); space.setSize (channels, kBlock); notes.ensureSize (1 << 14);
         name = plugin->getName(); plugin->addListener (this); Running::get().add (this);
     }
-    ~Hosted() override { Running::get().remove (this); window.reset(); if (! usable() || ! guarded ([&] { plugin->removeListener (this); plugin->releaseResources(); plugin.reset(); })) plugin.release(); /* rather lost than touched again */ }
+    ~Hosted() override { Running::get().remove (this); window.reset(); plugin->setPlayHead (nullptr); /* the plugin may outlive this */ if (! usable() || ! guarded ([&] { plugin->removeListener (this); plugin->releaseResources(); plugin.reset(); })) plugin.release(); /* rather lost than touched again */ }
     bool usable() const override { return ! failed && ! hangs(); }
     bool hangs() const override { const auto t = since.load(); return t != 0 && juce::Time::getMillisecondCounter() - t > 4000; }
     bool state (juce::MemoryBlock& m) override { if (! guarded ([&] { plugin->getStateInformation (m); })) failed = true; return ! failed; }
@@ -74,6 +88,7 @@ public:
     }
     bool generates() const override { return instrument; }
     void midi (const MidiBlock& b) override { for (int i = 0; i < b.count; ++i) { const auto& e = b.events[(size_t) i]; const juce::uint8 raw[] { e.status, e.a, e.b }; notes.addEvent (raw, e.status == 0xd0 ? 2 : 3, e.offset); } }
+    void song (const SongTime& t) override { head.now = t; }
     void automate (int i, double v) override { if (failed) return; if (auto* p = param (i); p && ! guarded ([&] { p->setValue ((float) v); })) failed = true; }
     int paramCount() const override { return plugin->getParameters().size(); }
     String paramName (int i) const override { auto* p = param (i); return p ? p->getName (60) : String(); }
@@ -84,13 +99,13 @@ public:
 private:
     void audioProcessorParameterChanged (juce::AudioProcessor*, int i, float v) override { ++edits; if (auto* e = ear.load()) e->moved (i, v); }
     void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& c) override { if (c.latencyChanged) says = std::clamp (plugin->getLatencySamples(), 0, longest); if (c.programChanged || c.nonParameterStateChanged) { ++edits; if (auto* e = ear.load()) e->changed(); } }
-    std::atomic<juce::uint32> since { 0 }, /* when it was asked for the block that it is working on */ edits { 0 }; juce::uint32 seen = 0; std::atomic<int> says { 0 }; bool instrument = false, told = false, toldOdd = false; int delay = 0, longest = 0, channels = 2; juce::AudioBuffer<float> space; juce::MidiBuffer notes; std::unique_ptr<PluginWindow> window; JUCE_DECLARE_WEAK_REFERENCEABLE (Hosted)
+    std::atomic<juce::uint32> since { 0 }, /* when it was asked for the block that it is working on */ edits { 0 }; juce::uint32 seen = 0; std::atomic<int> says { 0 }; bool instrument = false, told = false, toldOdd = false; int delay = 0, longest = 0, channels = 2; juce::AudioBuffer<float> space; juce::MidiBuffer notes; SongHead head; std::unique_ptr<PluginWindow> window; JUCE_DECLARE_WEAK_REFERENCEABLE (Hosted)
 };
 } // namespace
 
-std::unique_ptr<Guest> startHere (juce::AudioPluginFormatManager& formats, const juce::PluginDescription& d, const juce::MemoryBlock& state, double sr, String& problem)
+std::unique_ptr<Guest> startHere (juce::AudioPluginFormatManager& formats, const juce::PluginDescription& d, const juce::MemoryBlock& state, double sr, String& problem, bool offline)
 {
-    auto p = formats.createPluginInstance (d, sr, kBlock, problem); if (! p) { problem = "could not be started (" + problem + ")"; return nullptr; } std::unique_ptr<Hosted> h;
+    auto p = formats.createPluginInstance (d, sr, kBlock, problem); if (! p) { problem = "could not be started (" + problem + ")"; return nullptr; } p->setNonRealtime (offline); std::unique_ptr<Hosted> h;
     if (! guarded ([&] { if (state.getSize() > 0) p->setStateInformation (state.getData(), (int) state.getSize()); h = std::make_unique<Hosted> (std::move (p), sr); }) || ! h) { problem = "crashed while it was starting"; p.release(); return nullptr; } return h;
 }
 
@@ -208,7 +223,7 @@ std::unique_ptr<Processor> Plugins::make (const Effect& e, double sr, bool patie
         lastError = e.pluginName + " " + problem; if (patient) return std::make_unique<Absent> (lastError); return nullptr;
     }
     loadingFile().replaceWithText (d->createIdentifierString()); struct Survived { ~Survived() { loadingFile().deleteFile(); } } survived;
-    try { auto g = startHere (formats, *d, state, sr, problem); if (! g) { lastError = e.pluginName + " " + problem; return nullptr; } g->id = e.id; g->owner = this; known_.ok = true; return g; }
+    try { auto g = startHere (formats, *d, state, sr, problem, patient); if (! g) { lastError = e.pluginName + " " + problem; return nullptr; } g->id = e.id; g->owner = this; known_.ok = true; return g; }
     catch (...) { lastError = e.pluginName + " failed while it was starting"; return nullptr; }
 }
 

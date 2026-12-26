@@ -80,7 +80,13 @@ private:
 double fadeGain (const Clip&, int64 frame);
 
 /** What arrives from the sound card and the keyboard for one block. Not inside Engine, because a class cannot use the defaults of one within it before it is complete, and only some compilers let that pass. */
-struct EngineInput { const float* const* channels = nullptr; int count = 0; const MidiMessage* midi = nullptr; int midiCount = 0, midiBase = 0; /* added to offsets that count from an earlier point */ };
+struct EngineInput
+{
+    const float* const* channels = nullptr; int count = 0;
+    const MidiMessage* midi = nullptr; int midiCount = 0, midiBase = 0; /* added to offsets that count from an earlier point */
+    /** What plugins are told besides the position: whether something is being recorded, and the loop that is played, in frames of the timeline. */
+    bool recording = false, looping = false; int64 loopStart = 0, loopEnd = 0;
+};
 
 /** The mix graph: clips to tracks to buses to the master, with sends, sidechains and latency compensation.
     setProject may be called at any time from one thread while another calls process. */
@@ -129,7 +135,11 @@ private:
     std::map<String, std::shared_ptr<Slot>> slots; std::map<String, std::shared_ptr<Node>> nodes; std::map<String, std::shared_ptr<DelayLine>> delays; std::map<String, std::shared_ptr<bool>> running;
     std::atomic<Plan*> pending { nullptr }; Plan* current = nullptr; std::array<std::atomic<Plan*>, 8> retired {}; std::atomic<int> totalLatency { 0 };
     std::shared_ptr<const std::vector<ClipPlan>> clipsForPrefetch; mutable juce::CriticalSection prefetchLock;
-    void collect(); void takePlan(); void run (NodePlan&, int64 pos, int n, bool rolling, bool dry, Input); void gather (NodePlan&, int64 pos, int n, bool rolling, Input);
+    /** Of the sound thread: which moment of the song went in when. */ SongPast past;
+    void collect(); void takePlan(); void run (NodePlan&, int64 pos, int n, bool rolling, bool dry, Input);
+    void playClips (NodePlan&, int n, bool dry); void playPlain (const ClipPlan&, int64 out, int n, float* L, float* R, bool dry) const; void playTreated (ClipPlan&, int64 ago, int64 out, int n, float* L, float* R, bool dry);
+    SongTime timeOf (int64 frame, bool rolling) const; Input given; /* with the block that is being made */
+    void gather (NodePlan&, int64 pos, int n, bool rolling, Input);
     std::shared_ptr<DelayLine> delayFor (const String& key, int length, std::map<String, std::shared_ptr<DelayLine>>& keep);
 };
 } // namespace yosegi

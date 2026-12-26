@@ -38,8 +38,8 @@ public:
 /** All plugins that play, in every engine. Each is in here from the end of its constructor to the start of its destructor. */
 struct Running { juce::CriticalSection lock; std::set<Guest*> all; static Running& get() { static Running r; return r; } void add (Guest* g) { const juce::ScopedLock sl (lock); all.insert (g); } void remove (Guest* g) { const juce::ScopedLock sl (lock); all.erase (g); } };
 
-/** Starts a plugin in this process. Null when it does not start, with the reason, to be read after its name. In Plugins.cpp. */
-std::unique_ptr<Guest> startHere (juce::AudioPluginFormatManager&, const juce::PluginDescription&, const juce::MemoryBlock& state, double sr, String& problem);
+/** Starts a plugin in this process. Null when it does not start, with the reason, to be read after its name. It is told when it works `offline`, for something that nobody listens to while it is made: then one that reads its sounds from the disk waits for them instead of leaving them out. In Plugins.cpp. */
+std::unique_ptr<Guest> startHere (juce::AudioPluginFormatManager&, const juce::PluginDescription&, const juce::MemoryBlock& state, double sr, String& problem, bool offline = false);
 /** Begins to start a plugin in a process of its own, and does not wait for it. One that is `patient` is for work that nobody listens to while it is done: it waits for each block, and throws with the name of the plugin when none comes any more. Nothing else may be done with it before awaitApart has said that it is there. */
 std::unique_ptr<Guest> beginApart (const juce::PluginDescription&, const String& state, double sr, bool patient);
 bool awaitApart (Guest&, String& problem);

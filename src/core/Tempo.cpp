@@ -4,7 +4,7 @@ namespace yosegi
 {
 TempoMap::TempoMap (const Project& p)
 {
-    if (p.bpm <= 0) return; auto add = [&] (int64 start, double bpm, int perBar, int64 bar) { parts.push_back ({ start, 60.0 * p.sampleRate / bpm, std::max (1, perBar), bar, bpm }); }; add (p.beatOffset, p.bpm, p.beatsPerBar, 0);
+    if (p.bpm <= 0) return; auto add = [&] (int64 start, double bpm, int perBar, int64 bar) { const double before = parts.empty() ? 0 : parts.back().firstBeat + (double) (bar - parts.back().firstBar) * parts.back().perBar; parts.push_back ({ start, 60.0 * p.sampleRate / bpm, std::max (1, perBar), bar, bpm, before }); }; add (p.beatOffset, p.bpm, p.beatsPerBar, 0);
     auto changes = p.tempos; std::stable_sort (changes.begin(), changes.end(), [] (auto& a, auto& b) { return a.frame < b.frame; });
     for (auto& c : changes)
     {
@@ -21,6 +21,13 @@ TempoMap::Position TempoMap::position (double f) const
 double TempoMap::frameOf (int64 bar, int beat) const { if (parts.empty()) return 0; size_t i = parts.size() - 1; while (i > 0 && bar < parts[i].firstBar) --i; const auto& p = parts[i]; return (double) p.start + ((double) (bar - p.firstBar) * p.perBar + beat) * p.beat; }
 
 double TempoMap::beats (double f) const { double sum = 0; for (size_t i = 0; i < parts.size(); ++i) { const bool last = i + 1 == parts.size() || f < (double) parts[i + 1].start; const double end = last ? f : (double) parts[i + 1].start; sum += (end - (double) parts[i].start) / parts[i].beat; if (last) break; } return sum; }
+double TempoMap::score (double f) const
+{
+    if (parts.empty()) return 0;
+    const auto& p = at (f); const double beat = p.firstBeat + (f - (double) p.start) / p.beat;
+    // Bars that were played by hand can be a few milliseconds longer than their tempo says. The count waits for the next one then, and never goes back.
+    return &p == &parts.back() ? beat : std::min (beat, (&p + 1)->firstBeat);
+}
 double TempoMap::frame (double b) const { for (size_t i = 0; i < parts.size(); ++i) { const double here = i + 1 == parts.size() ? 1e300 : (double) (parts[i + 1].start - parts[i].start) / parts[i].beat; if (b < here) return (double) parts[i].start + b * parts[i].beat; b -= here; } return 0; }
 
 void TempoMap::grid (double from, double to, double apart, const std::function<void (double, bool)>& line) const

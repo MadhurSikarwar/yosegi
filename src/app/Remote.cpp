@@ -136,12 +136,13 @@ public:
     void planned (int total) override { if (auto* l = nextLines.load (std::memory_order_acquire); l != usingLines.load (std::memory_order_relaxed) && l->total == total) { ferry.use (l); usingLines.store (l, std::memory_order_release); } }
     void reset() override { ferry.reset (current ? &*current->asking : nullptr); }
     void midi (const MidiBlock& b) override { current->asking->midi (b); }
+    void song (const SongTime& t) override { moment = t; }
     void automate (int i, double v) override { if (! juce::isPositiveAndBelow (i, (int) values.size())) return; values[(size_t) i] = (float) v; drivenTo[(size_t) i] = (float) v; driven[(size_t) i] = 1; current->asking->automate (i, (float) v); }
     void process (float* L, float* R, int n, const float*, const float*) override
     {
         if (n < 1) return;
         if (auto* l = next.load (std::memory_order_acquire); l != current) goOnWith (*l);
-        auto& c = *current; const int ahead = ferry.lead() > 0 ? (int) Crossing::places - 1 : 1;
+        auto& c = *current; c.asking->song (moment); const int ahead = ferry.lead() > 0 ? (int) Crossing::places - 1 : 1;
         // One that still owes an answer from before has had all the time since then.
         const bool owes = ! c.failed && c.asking->out() - c.asking->ready() >= ahead;
         Waiting w; const bool here = ferry.process (L, R, n, c.failed ? nullptr : &*c.asking, ahead, [&] { SetEvent (c.asked.h); }, [&] { return wait (c, w); });
@@ -213,7 +214,7 @@ private:
 
     const double sr; const bool patient, instrument; std::string who; /* a text of its own, for the thread that plays */ String xml; bool listed = false, off = false, wanted = false, unchanged = false, wasDeaf = false, toldOdd = false; std::unique_ptr<Link> link, coming; std::vector<std::unique_ptr<Link>> old; std::vector<juce::uint32> falls; Kept latest, good; juce::uint32 question = 1, fetched = 0, touched = 0, started = 0; int told = 0; juce::StringArray names;
     std::vector<std::atomic<float>> values; std::vector<std::atomic<char>> driven; std::vector<std::atomic<float>> drivenTo; /* what curves have set */ std::vector<std::unique_ptr<Ferry::Lines>> lines; std::atomic<Ferry::Lines*> nextLines { nullptr }, usingLines { nullptr }; std::atomic<Link*> next { nullptr }, using_ { nullptr }; std::atomic<int> missed { 0 };
-    Link* current = nullptr; Ferry ferry; int inARow = 0; juce::uint32 since = 0; // for the thread that plays
+    Link* current = nullptr; SongTime moment; Ferry ferry; int inARow = 0; juce::uint32 since = 0; // for the thread that plays
 };
 } // namespace
 

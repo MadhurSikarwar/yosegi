@@ -62,6 +62,20 @@ To the engine a plugin outside is an effect like any other. It learned three thi
 - Yosegi fills a place and raises `asked`; the other side works and raises `done`. Both threads belong to the class that Windows keeps for sound. Nothing on that way takes memory, locks, or waits without a limit.
 - **Nothing from the other side is believed.** Yosegi finds its way with its own counters. Of the shared memory it reads `done`, which has to lie between what was answered and what was asked, the sound, which is looked at after it has been copied, and a few numbers with limits. The start, the settings and the rate never come from there.
 
+### The song
+
+A plugin can ask where the song is, inside and outside alike (`SongTime.h`). It is told
+
+- the frame and the time in seconds, on the timeline,
+- the tempo, the time signature, the beat, and the beat that the bar began with,
+- whether the song plays, whether it is recorded, and the two ends of the loop while there is one.
+
+**It is the moment that the sound of this block belongs to**, and not when it is asked for or heard. The delays of all effects before the plugin are taken off, on clips, tracks, buses and the master. When a loop begins anew, a plugin behind others is still told the end of the loop for as long as it still gets the end of the loop. Outside, the position travels with each block, so it is right however late the block is worked on. The tests let the sound say of itself which frame it is, and compare.
+
+Bars and beats are those of the grid. A tempo change in the middle of a bar begins a new one, so the count goes on with the next whole beat there. Without a tempo it is 120, from the beginning, as for Yosegi's own echoes. VST3 has no place for the number of the bar, so plugins of that kind cannot be told it.
+
+In an export a plugin is told as well that nobody listens (VST3 calls it offline). One that reads its sounds from the disk waits for them then, instead of leaving them out.
+
 ### Waiting, or one block later
 
 Usually the thread of the sound card waits for each plugin, and nothing is added to its delay. Plugins in a row then cost one trip each, one after the other.
@@ -159,6 +173,8 @@ Against the time that waiting takes, this was tried, also in turns: watching the
 | `apart-plugins`, `apart-faulty`, `apart-export`, `apart-instruments` | The same outside, through Yosegi's window |
 | `apart-sound` | The same to the last bit: curves, switching, clips, blocks of every size, notes, keyboard, four sample rates, both ways of handing over |
 | `apart-failing` | Ended while it plays, standing still, never answering, crashing each time, too slow, values that are no sound, three of twenty-four failing at once, a clean end |
+| `yosegi_tests transport` | The position that every effect is told, behind delays, in loops, after jumps, standing still and in exports; bars and beats; an effect that follows the beat to the sample |
+| `apart-song` | The same through real VST3 plugins, inside, outside and one block later, at three rates: what they are told, one that opens and shuts with the beat, an echo as long as a beat, and an instrument that plays its notes in turn |
 | `apart-deadlines` | Timers that fail, twenty-four that hang at once, a block that is late already, others that use the time up, blocks whose size changes |
 | `apart-matrix`, only when it is named | Six sizes of block at five rates, with and without plugins that hang, and with every core busy |
 | `apart-window` | The window, controls, settings that it does not survive, a window that hangs |
@@ -171,5 +187,4 @@ Against the time that waiting takes, this was tried, also in turns: watching the
 - **A slow computer, and one on battery.** Everything was measured on one.
 - **A sound card with very short blocks.** The tests give the time themselves; no ASIO card was used.
 - **A list of exceptions** for plugins that need the process of their host, or that have to share one with others of the same maker.
-- The position and tempo of the song are given to plugins neither inside nor outside, so effects that follow the beat run by their own clock.
 - Inside stays until all that is known. Then it can go, and the guards with it.

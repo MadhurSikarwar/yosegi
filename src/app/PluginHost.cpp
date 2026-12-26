@@ -49,7 +49,7 @@ private:
     void start (const Message& m)
     {
         const auto order = StartOrder::from (m.text); juce::PluginDescription d; const auto x = order ? juce::parseXML (order->plugin) : nullptr; if (plugin || ! x || ! d.loadFromXml (*x) || order->rate != shared->rate) leave (2);
-        String problem; plugin = startHere (formats, d, order->state, order->rate, problem); if (! plugin) { juce::MemoryOutputStream o; o << problem.fromFirstOccurrenceOf ("(", false, false).upToLastOccurrenceOf (")", false, false).substring (0, 900); o.flush(); if (o.getDataSize() == 0) leave (3); say (Word::problem, m.number, o.getMemoryBlock()); return; }
+        String problem; plugin = startHere (formats, d, order->state, order->rate, problem, order->patient); if (! plugin) { juce::MemoryOutputStream o; o << problem.fromFirstOccurrenceOf ("(", false, false).upToLastOccurrenceOf (")", false, false).substring (0, 900); o.flush(); if (o.getDataSize() == 0) leave (3); say (Word::problem, m.number, o.getMemoryBlock()); return; }
         About a; a.delay = plugin->latency(); const int count = std::min (plugin->paramCount(), About::maxParams); for (int i = 0; i < count; ++i) { a.values.push_back ((float) plugin->paramValue (i)); a.names.add (plugin->paramName (i)); if (i < Crossing::maxValues) shared->value[(size_t) i] = a.values.back(); } shared->delay = a.delay;
         plugin->ear = this; quit = CreateEventW (nullptr, TRUE, FALSE, nullptr); sound = std::thread ([this, patient = order->patient] { play (patient); }); say (Word::started, m.number, a.text());
     }
