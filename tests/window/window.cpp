@@ -5,6 +5,7 @@
 #include "core/Encode.h"
 #include "core/Inspect.h"
 #include "core/Separate.h"
+#include "Held.h"
 #include <chrono>
 #include <iostream>
 
@@ -629,7 +630,6 @@ void many()
 {
     const auto id = now().tracks[1]->id; auto timed = [] (auto fn) { const auto t = juce::Time::getMillisecondCounterHiRes(); gui (fn); return juce::Time::getMillisecondCounterHiRes() - t; }; std::vector<String> ids; const double cut = timed ([&] { session->edit ([&] (Project& p) { std::vector<int64> at; for (int i = 1; i < 5000; ++i) at.push_back (i * 115); ids = splitAt (p, p.track (id)->clips[0].id, at); }); }), choose = timed ([&] { session->selectClips (ids); }), change = timed ([&] { session->edit ([] (Project& p) { p.bpm = 100; }); }), nudge = timed ([&] { session->nudge (10); }), louder = timed ([&] { session->seek (0); }); rest (300); auto draw = [&] { return timed ([] { auto& v = shell->timeline.canvas; v.createComponentSnapshot (v.getLocalBounds(), true, 1.25f); }); }; const double all = draw(); shot ("many-clips"); gui ([] { session->selectClips ({}); }); rest (300); const double none = draw();
     std::cout << "     splitting " << cut << " ms, selecting " << choose << " ms, an edit " << change << " ms, moving all " << nudge << " ms, seeking " << louder << " ms, drawing " << none << " ms, with all selected " << all << " ms" << std::endl; check ("drawing them stays quick", all < 300 && none < 300, String (none, 0) + " and " + String (all, 0) + " ms"); check ("5000 clips are split quickly", ids.size() == 5000 && cut < 500, String (cut, 0) + " ms"); check ("an edit stays quick", change < 60, String (change, 0) + " ms"); check ("moving all of them too", nudge < 250, String (nudge, 0) + " ms");
-}
 
     // Many sounds are something else than many clips of one: each has a waveform that has to be drawn first, and that stays drawn.
     const auto folder = work.getChildFile ("many sounds"); folder.createDirectory(); constexpr int rows = 4, inRow = 112; std::vector<Clip> each;
@@ -643,6 +643,7 @@ void many()
     auto jobsSoFar = [] { return gui ([] { return session->jobs.start ("Count", [] (const Job&) { return 0; }, [] (int) {})->id; }); };
     for (int i = 0; i < 20; ++i) { rest (100); draw(); } const int before = jobsSoFar(); for (int i = 0; i < 20; ++i) { rest (100); draw(); }
     const int more = jobsSoFar() - before - 1; shot ("many-sounds"); check ("448 sounds are drawn once and not again and again", more == 0, String (more) + " more in two seconds");
+}
 void tabs()
 {
     const auto id = now().tracks[1]->id; auto open = [] { return gui ([] { auto* b = find<ui::Button> (&shell->inspector, "Clip"); return b && b->isEnabled(); }); }; gui ([&] { session->selectClips ({}); session->selectTrack (id); }); rest (100); check ("the Clip tab is off without a clip", ! open()); gui ([&] { session->selectClips ({ session->project().track (id)->clips[0].id }); }); rest (100); check ("choosing a clip opens the Clip tab", open()); gui ([] { session->selectClips ({}); }); rest (100); check ("and it closes again", ! open());
@@ -725,6 +726,81 @@ void unplugged()
     // The computer goes to sleep in the middle of a recording, and wakes up with a card that has to be opened anew.
     const auto copies = work.getChildFile ("home/autosave"); copies.deleteRecursively(); const auto had = clipsOf (id); recordFor (1200); gui ([] { session->editTrack (session->project().tracks[0]->id, [] (Track& t) { t.name = "right before"; }); session->sleeps(); }); check ("before it sleeps nothing plays or records", ! gui ([] { return session->playing() || session->audio.recording(); })); check ("and there is a recovery copy with the last change", gui ([] { const auto a = session->autosaves(); return a.size() == 1 && juce::JSON::parse (a[0].file.loadFileAsString())["project"]["tracks"][0]["name"] == "right before"; })); FakeCard::dead = true; rest (300); FakeCard::dead = false; gui ([] { session->wakes(); }); idle(); rest (300); check ("the recording is there afterwards", clipsOf (id) >= had && card() == "Test card"); key (juce::KeyPress::homeKey); key (juce::KeyPress::spaceKey); check ("and it plays again", listen (500) > 0.01f); key (juce::KeyPress::spaceKey); calm();
 }
+
+/* ---------- endurance ---------- */
+/** One round of a long evening: what somebody does over and over, while the song plays. Each part says itself whether it went well. */
+struct Evening
+{
+    Project main, other; File mainFile, otherFile; std::optional<juce::PluginDescription> plugin; juce::Random dice { 7 };
+    String firstMix; int seeks = 0, steps = 0, opened = 0, exports = 0, ended = 0, back = 0; std::vector<String> wrong;
+
+    static String text() { return gui ([] { return juce::JSON::toString (toVar (session->project())); }); }
+    static Processor* running (const String& fx) { return session->audio.engine().processor (fx); }
+    void need (bool ok, const String& what) { if (! ok) wrong.push_back (what); }
+
+    void seeking()
+    {
+        for (int i = 0; i < 60; ++i, ++seeks) { gui ([&] { session->seek (dice.nextInt (11 * SR)); if (! session->playing()) session->togglePlay(); }); rest (4); }
+    }
+    void undoing()
+    {
+        const auto before = text(); constexpr int many = 40;
+        for (int i = 0; i < many; ++i) gui ([&]
+        {
+            const auto id = session->project().tracks[(size_t) (i % 2)]->id; if (i % 4 == 3) { session->split ((dice.nextInt (10) + 1) * SR); return; }
+            session->editTrack (id, [&] (Track& t) { t.volumeDb = -dice.nextInt (24); t.pan = dice.nextDouble() * 2 - 1; }, "step " + String (i));
+        });
+        const auto after = text(); int back_ = 0; while (gui ([] { return session->canUndo(); }) && text() != before && back_ < many) { gui ([] { session->undo(); }); ++back_; }
+        need (text() == before, "undoing leads back to where it began"); for (int i = 0; i < back_; ++i) gui ([] { session->redo(); });
+        need (text() == after, "redoing leads to the end again"); for (int i = 0; i < back_; ++i) gui ([] { session->undo(); }); need (text() == before, "and undoing back once more"); steps += 3 * back_;
+    }
+    /** Effects come and go while they are heard. Then four plugins that run by themselves are ended at the same moment. */
+    void effectsComeAndGo()
+    {
+        const auto id = gui ([] { return session->project().tracks[0]->id; });
+        for (auto type : { FxType::reverb, FxType::eq, FxType::limiter, FxType::delay }) { const auto e = makeEffect (type); gui ([&] { session->addEffect (id, e); }); rest (25); gui ([&] { session->removeEffect (id, e.id); }); }
+        if (! plugin) return; std::vector<Effect> four; for (int i = 0; i < 4; ++i) { four.push_back (Plugins::effectFor (*plugin)); gui ([&] { session->addEffect (id, four.back()); }); }
+        auto all = [&] { return std::all_of (four.begin(), four.end(), [] (auto& e) { auto* g = dynamic_cast<Guest*> (running (e.id)); return g != nullptr && g->usable(); }); };
+        until ("four plugins run", all, 15000); std::vector<int> ids; gui ([&] { for (auto& e : four) ids.push_back (dynamic_cast<Guest*> (running (e.id))->processId()); }); for (int p : ids) ended += test::endProgram (p);
+        until ("all four are started again", [&] { return all() && std::none_of (four.begin(), four.end(), [&] (auto& e) { return std::find (ids.begin(), ids.end(), dynamic_cast<Guest*> (running (e.id))->processId()) != ids.end(); }); }, 20000); back += 4;
+        gui ([&] { for (auto& e : four) session->removeEffect (id, e.id); while (! session->notices.empty()) session->dismiss (session->notices.front().id); });
+    }
+    /** The same mix has to come out each time. */
+    void exporting()
+    {
+        const auto to = work.getChildFile ("evening.wav"); ExportSettings s; s.tail = 0; std::atomic<int> said { 0 };
+        gui ([&] { session->runExport ({}, s, { { to, true } }, [&] (std::vector<Exported>) { said = 1; }, [&] (const String&) { said = 2; }); }); until ("the mix is written", [&] { return said != 0; }, 60000);
+        const auto now_ = said == 1 ? contentHash (to, {}) : String(); if (firstMix.isEmpty()) firstMix = now_; need (now_.isNotEmpty() && now_ == firstMix, "every export is the same"); ++exports;
+    }
+    /** Two projects in turn, and four in a row without waiting for any. */
+    void switching()
+    {
+        auto isOpen = [] (const String& id) { return [id] { return session->project().id == id; }; };
+        need (gui ([&] { return session->save (mainFile); }), "saving works"); const auto before = text();
+        gui ([&] { session->open (otherFile); }); until ("the other project opens", isOpen (other.id)); idle(); gui ([&] { session->open (mainFile); }); until ("the first one opens again", isOpen (main.id)); idle();
+        need (text() == before, "a project is the same after it was closed and opened"); gui ([&] { for (auto* f : { &otherFile, &mainFile, &otherFile, &mainFile }) session->open (*f); }); rest (200); idle(); need (gui (isOpen (main.id)), "of four that are opened at once the last one stays"); opened += 6;
+    }
+    void round() { gui ([] { if (! session->playing()) session->togglePlay(); }); seeking(); undoing(); effectsComeAndGo(); exporting(); switching(); }
+};
+/** Everything that is done often, round after round, while the song plays. YOSEGI_ENDURANCE_ROUNDS asks for more rounds. The first few fill what is kept on purpose, and what grows after them grows for ever. */
+void endurance()
+{
+    const Outside apart; startOver(); Evening e; e.plugin = testPlugin(); if (e.plugin) gui ([&] { session->plugins.known.addType (*e.plugin); }); const int rounds = std::max (6, juce::SystemStats::getEnvironmentVariable ("YOSEGI_ENDURANCE_ROUNDS", "12").getIntValue()), first = std::max (3, rounds / 4);
+    e.otherFile = work.getChildFile ("other.yosegi"); e.mainFile = work.getChildFile ("evening.yosegi"); gui ([&] { session->edit ([] (Project& p) { p.id = "other"; std::swap (p.tracks[0], p.tracks[1]); }); session->save (e.otherFile); }); e.other = now();
+    gui ([&] { session->edit ([] (Project& p) { p.id = "evening"; std::swap (p.tracks[0], p.tracks[1]); }); if (e.plugin) session->addEffect (session->project().tracks[1]->id, Plugins::effectFor (*e.plugin)); session->save (e.mainFile); }); e.main = now(); idle();
+
+    inside::blocks.clear(); inside::blocks.reserve (1 << 17); inside::measure = true; test::Held begun, last; const auto from = juce::Time::getMillisecondCounter(); std::cout << "     round   memory   handles  drawing  windows  threads  programs" << std::endl;
+    for (int i = 1; i <= rounds; ++i)
+    {
+        e.round(); rest (200); last = test::held(); if (i == first) begun = last;
+        if (i <= first || i == rounds || i % std::max (1, rounds / 8) == 0) { printf ("     %5d %5d MB %9d %8d %8d %8d %9d\n", i, (int) (last.memory >> 20), last.handles, last.drawing, last.windows, last.threads, last.programs); fflush (stdout); }
+    }
+    inside::measure = false; gui ([] { session->stop(); }); const double secs = (juce::Time::getMillisecondCounter() - from) / 1000.0; const int after = rounds - first; auto all = inside::blocks; std::sort (all.begin(), all.end(), [] (auto& a, auto& b) { return a.ms < b.ms; }); const double block = 1000.0 * FakeCard::size / SR; int late = 0; for (auto& b : all) late += b.ms > block; auto at = [&] (double q) { return all.empty() ? 0.0 : (double) all[(size_t) (q * (double) (all.size() - 1))].ms; };
+    printf ("     %.0f s: %d seeks, %d steps of undo and redo, %d of %d plugins that were ended came back, %d exports, %d projects opened\n     %d blocks of %.0f ms: p50 %.2f, p99 %.2f, p99.9 %.2f, longest %.2f ms, %d late. %.1f s of CPU\n", secs, e.seeks, e.steps, e.back, e.ended, e.exports, e.opened, (int) all.size(), block, at (0.5), at (0.99), at (0.999), at (1), late, last.cpu); fflush (stdout);
+    for (auto& w : e.wrong) std::cout << "     not so: " << w << std::endl; check ("every round did what it should", e.wrong.empty() && e.ended == e.back, String ((int) e.wrong.size()));
+    const double memory = (double) (last.memory - begun.memory) / after / (1 << 20); check ("memory does not grow with the rounds", memory < 1.5, String (memory, 2) + " MB in each round"); check ("nor do handles", last.handles - begun.handles <= after, String (last.handles - begun.handles) + " in " + String (after) + " rounds");
+    check ("nor pens, pictures, windows and threads", last.drawing - begun.drawing <= 4 && last.windows - begun.windows <= 4 && last.threads - begun.threads <= 3, String (last.drawing - begun.drawing) + ", " + String (last.windows - begun.windows) + ", " + String (last.threads - begun.threads)); check ("and no program is left behind", last.programs == begun.programs, String (begun.programs) + " and " + String (last.programs)); check ("hardly a block is late", late * 200 <= (int) all.size(), String (late) + " of " + String ((int) all.size()));
+}
 } // namespace
 
 #if ! defined (__SANITIZE_ADDRESS__)
@@ -744,7 +820,7 @@ int main (int argc, char** argv)
     {
         try
         {
-            makeRecordings(); openShell(); const std::pair<const char*, void (*)()> all[] { { "import", import }, { "playback", playback }, { "look", appearance }, { "editing", editing }, { "selecting", selecting }, { "waveforms", waveforms }, { "volume", volumeLine }, { "brush", brush }, { "clipfx", clipEffects }, { "slices", slices }, { "handling", handling }, { "spectrogram", spectrogram }, { "effects", effects }, { "clips", clips }, { "curves", curves }, { "dynamic", dynamicEq }, { "separation", separation }, { "exporting", exporting }, { "recording", recording }, { "takes", takes }, { "long", longSong }, { "plugins", pluginsTest }, { "faulty", faultyPlugins }, { "contention", contention }, { "apart-sound", [] { withoutWindow ("sound"); } }, { "apart-failing", [] { withoutWindow ("failing"); } }, { "apart-window", [] { withoutWindow ("window"); } }, { "apart-work", [] { withoutWindow ("work"); } }, { "apart-song", [] { withoutWindow ("song"); } }, { "apart-deadlines", [] { withoutWindow ("deadlines"); } }, { "apart-matrix", [] { withoutWindow ("matrix"); } }, { "apart-plugins", pluginsOutside }, { "apart-faulty", faultyOutside }, { "apart-export", exportOutside }, { "apart-instruments", instrumentsOutside }, { "apart-others", othersOutside }, { "apart-speed", speedOutside }, { "devices", devices }, { "unplugged", unplugged }, { "presets", presets }, { "untrusted", untrusted }, { "stale", stale }, { "project", project }, { "notes", notes }, { "instruments", realInstruments }, { "tempo", tempo }, { "sounds", sounds }, { "compare", compare }, { "lost", lost }, { "safety", safety }, { "stored", stored }, { "cards", realCards }, { "batch", batch }, { "converting", converting }, { "queue", queueing }, { "inspecting", inspecting }, { "saving", saving }, { "tape", tape }, { "many", many }, { "tabs", tabs }, { "preview", preview }, { "monitor", monitoring } };
+            makeRecordings(); openShell(); const std::pair<const char*, void (*)()> all[] { { "import", import }, { "playback", playback }, { "look", appearance }, { "editing", editing }, { "selecting", selecting }, { "waveforms", waveforms }, { "volume", volumeLine }, { "brush", brush }, { "clipfx", clipEffects }, { "slices", slices }, { "handling", handling }, { "spectrogram", spectrogram }, { "effects", effects }, { "clips", clips }, { "curves", curves }, { "dynamic", dynamicEq }, { "separation", separation }, { "exporting", exporting }, { "recording", recording }, { "takes", takes }, { "long", longSong }, { "plugins", pluginsTest }, { "faulty", faultyPlugins }, { "contention", contention }, { "apart-sound", [] { withoutWindow ("sound"); } }, { "apart-failing", [] { withoutWindow ("failing"); } }, { "apart-window", [] { withoutWindow ("window"); } }, { "apart-work", [] { withoutWindow ("work"); } }, { "apart-song", [] { withoutWindow ("song"); } }, { "apart-deadlines", [] { withoutWindow ("deadlines"); } }, { "apart-matrix", [] { withoutWindow ("matrix"); } }, { "apart-plugins", pluginsOutside }, { "apart-faulty", faultyOutside }, { "apart-export", exportOutside }, { "apart-instruments", instrumentsOutside }, { "apart-others", othersOutside }, { "apart-speed", speedOutside }, { "devices", devices }, { "unplugged", unplugged }, { "endurance", endurance }, { "presets", presets }, { "untrusted", untrusted }, { "stale", stale }, { "project", project }, { "notes", notes }, { "instruments", realInstruments }, { "tempo", tempo }, { "sounds", sounds }, { "compare", compare }, { "lost", lost }, { "safety", safety }, { "stored", stored }, { "cards", realCards }, { "batch", batch }, { "converting", converting }, { "queue", queueing }, { "inspecting", inspecting }, { "saving", saving }, { "tape", tape }, { "many", many }, { "tabs", tabs }, { "preview", preview }, { "monitor", monitoring } };
             for (auto& [n, f] : all) if ((only.isEmpty() && String (n) != "apart-speed" && String (n) != "apart-matrix" /* measures time for some minutes, so it has to be asked for, with nothing beside it */) || String (n) == "import" || juce::StringArray::fromTokens (only, ",", {}).contains (n)) { step = n; const auto t = juce::Time::getMillisecondCounter(); if (f != import) startOver(); try { f(); } catch (const Stop& e) { ++failed; std::cout << "FAIL " << step << " stopped: " << e.what() << std::endl; shot (String ("failure-") + step); if (f == import) throw; } if (f == import) imported = now(); quietEnd(); std::cout << "     " << n << " took " << (juce::Time::getMillisecondCounter() - t) / 1000.0 << " s" << std::endl; }
         }
         catch (const std::exception& e) { ++failed; std::cout << "FAIL " << step << " stopped: " << e.what() << std::endl; if (shell) shot (String ("failure-") + step); }
