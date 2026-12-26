@@ -1,7 +1,7 @@
 #pragma once
 #include "Jobs.h"
-#include "core/Engine.h"
-#include <juce_audio_processors/juce_audio_processors.h>
+#include "Remote.h"
+#include <deque>
 
 namespace yosegi
 {
@@ -22,7 +22,9 @@ public:
     void trust (const std::vector<Effect>&) const;
     std::unique_ptr<Processor> create (const Effect& e, double sr) override { return make (e, sr, false); }
     std::unique_ptr<Processor> createPatient (const Effect& e, double sr) override { return make (e, sr, true); }
-    /** Whether effects that start from now on each get a process of their own. Off until the rest of docs/PLUGINS.md is done. */
+    void expect (const std::vector<const Effect*>& e, double sr) override { prepare (e, sr, false); }
+    void expectPatient (const std::vector<const Effect*>& e, double sr) override { prepare (e, sr, true); }
+    /** Whether plugins that start from now on each get a process of their own. */
     std::atomic<bool> apart { false };
     static Effect effectFor (const juce::PluginDescription&);
     /** The plugin on this computer that an effect asks for. Without one, lastError says why. */
@@ -33,16 +35,19 @@ public:
     bool showWindow (const Effect&, Processor* live);
     void closeWindow (const String& effectId);
     void closeAll();
+    /** One that has failed too often stays off until it is started again by hand. */
+    static bool isOff (Processor* live); static void startAgain (Processor* live);
     /** The settings of a running plugin. Of one that has failed, those that it had last. */
     static String stateOf (Processor* live);
-    /** Plugins that have failed or hang since this was asked last, in words. */
-    juce::StringArray failures();
+    /** To be called about twenty times a second: sees to it that plugins which have failed are started again, and says what has happened since it was asked last. */
+    PluginNews look();
     /** True while a plugin does not come back. Whoever waits for it waits forever. */
     bool stuck() const;
     String lastError;
 
 private:
-    std::unique_ptr<Processor> make (const Effect&, double sr, bool patient); struct Window; juce::AudioPluginFormatManager formats; std::map<String, std::unique_ptr<Window>> windows;
+    std::unique_ptr<Processor> make (const Effect&, double sr, bool patient); void prepare (const std::vector<const Effect*>&, double sr, bool patient); void beginNext(); juce::AudioPluginFormatManager formats;
+    struct Waiting { String id; juce::PluginDescription plugin; String state; double sr; bool patient; }; std::deque<Waiting> waiting; std::map<String, std::unique_ptr<Guest>> begun; // those that the engine is about to ask for
     std::map<String, String> why; // the effects that could not be made
     mutable juce::CriticalSection lock; // for what follows. Projects are opened and folders searched on other threads
     juce::StringArray stopped; // those that Yosegi did not survive the last time
