@@ -26,6 +26,83 @@ struct Child
 };
 bool alive (int id) { auto* h = OpenProcess (SYNCHRONIZE, FALSE, (DWORD) id); if (! h) return false; const bool on = WaitForSingleObject (h, 0) != WAIT_OBJECT_0; CloseHandle (h); return on; }
 String windows (const char* path) { return File::getSpecialLocation (File::windowsSystemDirectory).getChildFile (path).getFullPathName(); }
+
+/** Says that one side has saved as often as it was asked to, and tells whether both have. Each side goes on until then, so that neither runs out of turns because the computer is slow. */
+struct BothSaved
+{
+    File mine, other; int wanted; juce::uint32 end;
+    BothSaved (const File& f, const char* me, const char* them, int saves, int mostMs) : mine (f.getSiblingFile (String (me) + " is done")), other (f.getSiblingFile (String (them) + " is done")), wanted (saves), end (now() + (juce::uint32) mostMs) {}
+    /** True while there is still something to do. The time only keeps a side that never gets a turn from going on for ever. */
+    bool goOn (int saved)
+    {
+        if (saved >= wanted && ! mine.exists()) mine.create();
+        return now() < end && ! (saved >= wanted && other.exists());
+    }
+};
+
+/** Writes into the file as it lies there, while others may read it. */
+bool writeInto (const File& f, const String& text)
+{
+    auto* h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD n = 0;
+    const bool ok = WriteFile (h, text.toRawUTF8(), (DWORD) text.getNumBytesAsUTF8(), &n, nullptr) && SetEndOfFile (h);
+    CloseHandle (h);
+    return ok;
+}
+
+/** The first word of the file, which says which version it is. */
+String versionIn (const File& f)
+{
+    String was;
+    for (int k = 0; was.isEmpty() && k < 2000; ++k)
+        if (juce::MemoryBlock b; readWhole (f, b, 1 << 24) == 0) was = b.toString().upToFirstOccurrenceOf (" ", false, false);
+    return was;
+}
+
+/** How a stranger saves, and how long it rests after that. Over a network everybody needs longer, so there it leaves longer pauses. */
+enum Stranger { writesInto, putsAnother, writesIntoSlowly, putsAnotherSlowly };
+int restOf (int how, juce::Random& r)
+{
+    switch (how)
+    {
+        case writesInto:  return r.nextInt (40);
+        case putsAnother: return r.nextInt (60);
+        case putsAnotherSlowly: return 200 + r.nextInt (300);
+        default: return 700 + r.nextInt (700);
+    }
+}
+
+/** Somebody who knows nothing of Yosegi and saves the same file. Says what was there right before, and what it wrote. */
+int stranger (const File& f, int how, int saves, int mostMs)
+{
+    juce::Random r (juce::Time::getHighResolutionTicks()); BothSaved both (f, "stranger", "saver", saves, mostMs); String said; int saved = 0;
+    for (int i = 0; both.goOn (saved); ++i)
+    {
+        const auto mine = "S" + String (i) + String::repeatedString (" x", 3000); const auto was = versionIn (f); bool ok = false;
+        if (how == writesInto || how == writesIntoSlowly) ok = writeInto (f, mine);
+        else { const auto t = f.getSiblingFile ("stranger.tmp"); t.replaceWithText (mine, false, false, "\n"); ok = moveOver (t, f, 1) == 0; }
+        if (ok) { ++saved; said << "S" << i << " after " << was << "\n"; }
+        Sleep ((DWORD) restOf (how, r));
+    }
+    f.getSiblingFile ("stranger.txt").replaceWithText (said);
+    return 0;
+}
+
+/** Yosegi, saving only what is still as it was read. Says which version it replaced. */
+int saver (const File& f, const File& bak, int who, int saves, int mostMs)
+{
+    BothSaved both (f, "saver", "stranger", saves, mostMs); String said; int n = 0;
+    while (both.goOn (n))
+    {
+        juce::MemoryBlock b;
+        if (readWhole (f, b, 1 << 24) != 0 || b.isEmpty()) continue;
+        const auto was = b.toString().upToFirstOccurrenceOf (" ", false, false), mine = "Y" + String (who) + "." + String (n) + String::repeatedString (" y", 3000);
+        if (writeSafely (f, mine, bak, 3, { Expected::content, contentHash (b) }).ok) said << "Y" << who << "." << n++ << " after " << was << "\n";
+    }
+    f.getSiblingFile ("saver" + String (who) + ".txt").replaceWithText (said);
+    return n > 0 ? 0 : 3;
+}
 }
 
 int child (const juce::StringArray& a)
@@ -41,10 +118,9 @@ int child (const juce::StringArray& a)
     // Starts a program that starts another, says which they are, and then hangs.
     if (a[0] == "child:tools") { Process p ({ windows ("cmd.exe"), "/c", "ping -n 90 127.0.0.1" }); const auto t = now(); while (p.members() < 2 && now() - t < 5000) juce::Thread::sleep (5); juce::StringArray ids; for (int id : p.ids()) ids.add (String (id)); f.replaceWithText (ids.joinIntoString (" ")); juce::Thread::sleep (60000); return 0; }
     if (a[0] == "child:lock") { const SaveLock l (f, 1000); if (! l.handle) return 5; f.getSiblingFile ("locked").create(); juce::Thread::sleep (turns); return 0; }
-    // Somebody who knows nothing of Yosegi and saves the same file: writes into it (who 0), or puts another one in its place (who 1). Says what was there right before, and what it wrote.
-    if (a[0] == "child:stranger") { juce::Random r (juce::Time::getHighResolutionTicks()); const auto log = f.getSiblingFile ("stranger.txt"); String said; const auto end = now() + (juce::uint32) turns; for (int i = 0; now() < end; ++i) { const auto mine = "S" + String (i) + String::repeatedString (" x", 3000); String was; for (int k = 0; was.isEmpty() && k < 2000; ++k) { juce::MemoryBlock b; if (readWhole (f, b, 1 << 24) == 0) was = b.toString().upToFirstOccurrenceOf (" ", false, false); } bool ok = false; if (who == 0 || who == 2) { auto* h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); if (h != INVALID_HANDLE_VALUE) { DWORD n = 0; ok = WriteFile (h, mine.toRawUTF8(), (DWORD) mine.getNumBytesAsUTF8(), &n, nullptr) && SetEndOfFile (h); CloseHandle (h); } } else { const auto t = f.getSiblingFile ("stranger.tmp"); t.replaceWithText (mine, false, false, "\n"); ok = moveOver (t, f, 1) == 0; } if (ok) said << "S" << i << " after " << was << "\n"; Sleep ((DWORD) (who == 0 ? r.nextInt (40) : who == 1 ? r.nextInt (60) : who == 3 /* over a network everybody needs longer */ ? 200 + r.nextInt (300) : 700 + r.nextInt (700))); } log.replaceWithText (said); return 0; }
-    // Yosegi, saving only what is still as it was read. Says which version it replaced.
-    if (a[0] == "child:saver") { String said; int n = 0; for (const auto end = now() + (juce::uint32) turns; now() < end;) { juce::MemoryBlock whole_; if (readWhole (f, whole_, 1 << 24) != 0) continue; const auto text = whole_.toString(); if (text.isEmpty()) continue; const auto was = text.upToFirstOccurrenceOf (" ", false, false); juce::MemoryBlock b (text.toRawUTF8(), text.getNumBytesAsUTF8()); const auto mine = "Y" + String (who) + "." + String (n) + String::repeatedString (" y", 3000); const auto hash = [&] { const auto t = f.getSiblingFile ("hash" + String (who) + ".txt"); t.replaceWithData (b.getData(), b.getSize()); return contentHash (t, {}); }(); const auto r = writeSafely (f, mine, bak, 3, { Expected::content, hash }); if (r.ok) { said << "Y" << who << "." << n++ << " after " << was << "\n"; } } f.getSiblingFile ("saver" + String (who) + ".txt").replaceWithText (said); return n > 0 ? 0 : 3; }
+    // Another program and Yosegi, saving the same file. The third number is how often each has to save, and the fourth how long it may take at most.
+    if (a[0] == "child:stranger") return stranger (f, who, turns, a[4].getIntValue());
+    if (a[0] == "child:saver") return saver (f, bak, who, turns, a[4].getIntValue());
     // Saves once and ends itself at a certain step of it: who is the step, and turns says how it is replaced: in one step (0), in two (1), or in two because the drive knows no other way (2).
     if (a[0] == "child:stopat") { testStopAt = who; testOldDrive = turns == 2; const Expected e { turns == 1 ? Expected::content : Expected::anything, turns == 1 ? contentHash (f, {}) : String() }; return writeSafely (f, page (1, 1, 50000), bak, 3, e).ok ? 0 : 1; }
     // Imports a recording into the cache that YOSEGI_HOME names, and writes down what went wrong.
@@ -85,17 +161,18 @@ TEST ("processes: what somebody else saved is noticed and kept")
     { auto* h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); const auto r = writeSafely (f, "z", bak, 2); that (! r.ok && r.problem.contains ("Another program"), "being written", r.problem, __LINE__); CloseHandle (h); } { const FileGuard g (f); auto* h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr); CHECK (g.handle && h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION && f.loadFileAsString() == "back"); } CHECK (writeSafely (f, "z", bak, 2).ok);
 }
 /** What somebody saves who does not know Yosegi may be replaced only by whoever has seen it. */
-static void withStranger (const File& d, int how, const String& where, int seconds, int allowed)
+static void withStranger (const File& d, int how, const String& where, int saves)
 {
-    d.deleteRecursively(); d.createDirectory(); const auto f = d.getChildFile ("song.yosegi"); f.replaceWithText ("S-1 x", false, false, "\n"); { Child save ({ "child:saver", f.getFullPathName(), "0", String (seconds * 1000) }), other ({ "child:stranger", f.getFullPathName(), String (how), String (seconds * 1000) }); other.wait(); save.wait(); }
+    d.deleteRecursively(); d.createDirectory(); const auto f = d.getChildFile ("song.yosegi"); f.replaceWithText ("S-1 x", false, false, "\n"); const int most = 180000;
+    { Child save ({ "child:saver", f.getFullPathName(), "0", String (saves), String (most) }), other ({ "child:stranger", f.getFullPathName(), String (how), String (saves), String (most) }); that (other.wait (most + 30000) == 0 && save.wait (most + 30000) == 0, "both came to an end", where, __LINE__); }
     // Each version says which one came before it. What the stranger wrote last before each of our saves has to be what we replaced.
     std::map<String, String> before; for (auto* n : { "saver0.txt", "stranger.txt" }) for (auto& l : juce::StringArray::fromLines (d.getChildFile (n).loadFileAsString())) if (l.contains (" after ")) before[l.upToFirstOccurrenceOf (" after ", false, false)] = l.fromFirstOccurrenceOf (" after ", false, false); int lost = 0, ours = 0, theirs = 0; String last;
     for (auto& [n, was] : before) { n.startsWithChar ('Y') ? ++ours : ++theirs; } for (int i = 1; i < 20000; ++i) { const auto me = "S" + String (i); if (! before.contains (me)) continue; auto at = before[me]; int steps = 0; while (at.startsWithChar ('Y') && before.contains (at) && steps++ < 10000) at = before[at]; const auto prev = [&] { for (int k = i - 1; k >= 0; --k) if (before.contains ("S" + String (k))) return "S" + String (k); return String ("S-1"); }(); if (at != prev) { ++lost; if (lost <= 3) printf ("     %s came after %s, by way of %s, and not after %s\n", me.toRawUTF8(), before[me].toRawUTF8(), at.toRawUTF8(), prev.toRawUTF8()); } }
-    printf ("     %s: %d saves of ours, %d of the stranger, %d of those lost\n", where.toRawUTF8(), ours, theirs, lost); fflush (stdout); that (ours > 2 && theirs > (how >= 2 ? 5 : 20), "both could save", where + ": " + String (ours) + " and " + String (theirs), __LINE__); that (lost <= allowed, "nothing of the stranger is lost", where + ": " + String (lost), __LINE__);
+    printf ("     %s: %d saves of ours, %d of the stranger, %d of those lost\n", where.toRawUTF8(), ours, theirs, lost); fflush (stdout); that (ours >= saves && theirs >= saves, "both could save", where + ": " + String (ours) + " and " + String (theirs), __LINE__); that (lost == 0, "nothing of the stranger is lost", where + ": " + String (lost), __LINE__);
 }
 TEST ("processes: somebody else who saves the same file")
 {
-    const auto d = folder ("stranger"); withStranger (d.getChildFile ("into"), 0, "writes into it", 6, 0); withStranger (d.getChildFile ("over"), 1, "puts another in its place", 8, 0);
+    const auto d = folder ("stranger"); withStranger (d.getChildFile ("into"), writesInto, "writes into it", 40); withStranger (d.getChildFile ("over"), putsAnother, "puts another in its place", 40);
 }
 TEST ("processes: saving that ends at any of its steps")
 {
@@ -121,7 +198,7 @@ TEST ("processes: drives of other kinds")
     for (auto& p : places)
     {
         const auto d = File (p).getChildFile ("yosegi drive test"); d.deleteRecursively(); if (d.createDirectory().failed()) { that (false, "a folder", p, __LINE__); continue; } const auto f = d.getChildFile ("song.yosegi"), bak = d.getChildFile ("song.yosegi.bak"); CHECK (writeSafely (f, "one", bak).ok); const auto hash = contentHash (f, {}); { const auto r = writeSafely (f, "two", bak, 3, { Expected::content, hash }); that (r.ok && r.backup && f.loadFileAsString() == "two" && bak.loadFileAsString() == "one", "saves", p + ": " + r.problem, __LINE__); } { const auto r = writeSafely (f, "three", bak, 3, { Expected::content, hash }); that (! r.ok && r.conflict && f.loadFileAsString() == "two", "sees a change", p + ": " + r.problem, __LINE__); }
-        { juce::FileInputStream open (f); const auto r = writeSafely (f, "four", bak, 2, { Expected::content, contentHash (f, {}) }); that (r.ok ? f.loadFileAsString() == "four" : f.loadFileAsString() == "two", "while somebody reads it", p + (r.ok ? ": saved" : ": " + r.problem), __LINE__); } withStranger (d.getChildFile ("over"), 3, p, 8, 0); withStranger (d.getChildFile ("into"), 2, p, 11, 0); juce::StringArray left; for (auto& x : d.findChildFiles (File::findFiles, false)) left.add (x.getFileName()); that (left.size() == 2, "nothing is left over", p + ": " + left.joinIntoString (", "), __LINE__); d.deleteRecursively();
+        { juce::FileInputStream open (f); const auto r = writeSafely (f, "four", bak, 2, { Expected::content, contentHash (f, {}) }); that (r.ok ? f.loadFileAsString() == "four" : f.loadFileAsString() == "two", "while somebody reads it", p + (r.ok ? ": saved" : ": " + r.problem), __LINE__); } withStranger (d.getChildFile ("over"), putsAnotherSlowly, p, 10); withStranger (d.getChildFile ("into"), writesIntoSlowly, p, 10); juce::StringArray left; for (auto& x : d.findChildFiles (File::findFiles, false)) left.add (x.getFileName()); that (left.size() == 2, "nothing is left over", p + ": " + left.joinIntoString (", "), __LINE__); d.deleteRecursively();
     }
 }
 TEST ("processes: tools end with the program that started them")
