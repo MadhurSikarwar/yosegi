@@ -15,6 +15,6 @@ struct Patience
     static double now() { return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks()); } static Patience& mine() { static thread_local Patience p; return p; }
     /** The sound card asks for its next block. On its thread, before anything else. */
     static void begin() { auto& p = mine(); p.usual += 0.1 * (p.spent - p.usual); p.since = now(); p.spent = 0; }
-    double left (double t, double block) const { const double half = block * 0.5; return t - since > block * 4 ? half /* nobody says when a block begins */ : std::min (half, block * 0.95 - (t - since) - std::max (0.0, std::min (usual, half) - spent)); }
+    double left (double t, double block) const { const double half = block * 0.5; return t - since > block * 4 ? half /* nobody says when a block begins */ : std::min (half, block * 0.85 /* the engine has work of its own */ - (t - since) - std::max (0.0, std::min (usual, half) - spent)); }
 };
 } // namespace yosegi

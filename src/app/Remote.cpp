@@ -18,7 +18,7 @@ bool put (HANDLE to, Word w, juce::uint32 number, const juce::MemoryBlock& m = {
 double seconds() { return Patience::now(); }
 
 /** Going to sleep and being woken takes longer than most plugins need for a block, and how much longer varies. So the thread that plays watches for the answer for a tenth of a millisecond before it sleeps. docs/PLUGINS.md says what else was tried. */
-template <typename F> bool comesSoon (F&& there) { const double until = seconds() + 0.0001; do { for (int i = 0; i < 20; ++i) { if (there()) return true; YieldProcessor(); } } while (seconds() < until); return false; }
+template <typename F> bool comesSoon (F&& there, double within = 0.0001) { const double until = seconds() + within; do { for (int i = 0; i < 20; ++i) { if (there()) return true; YieldProcessor(); } } while (seconds() < until); return false; }
 
 /** One process with one plugin, and everything that leads to it. It is made, asked and ended on one thread, which never has to wait. Only `asking`, the two events and what follows them are for the thread that plays. */
 class Link
@@ -144,7 +144,7 @@ private:
     /** Waits for something to come, but never longer than there is time. False when it is no use to wait on. */
     bool wait (Link& c, bool& armed)
     {
-        const double from = seconds(); auto& mine = Patience::mine(); const double block = deviceBlock, most = patient ? 10 : mine.left (from, block); if (comesSoon ([&] { return c.asking->ready() > 0; })) { if (! patient) mine.spent += seconds() - from; return true; } if (! patient && most <= 0) return false;
+        const double from = seconds(); auto& mine = Patience::mine(); const double block = deviceBlock, most = patient ? 10 : mine.left (from, block); const bool brief = ! patient && ! armed && most < 0.0007; /* a timer is not that exact, so it watches until the end */ if (comesSoon ([&] { return c.asking->ready() > 0; }, brief ? std::max (most, 0.0001) : 0.0001)) { if (! patient) mine.spent += seconds() - from; return true; } if (brief) return false;
         if (! armed) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG) (std::max (most * 0.5, most - 0.0005 /* it rings up to that much too late */) * 1e7); SetWaitableTimer (c.clock.h, &due, 0, nullptr, nullptr, FALSE); armed = true; } const HANDLE all[] { c.other->handle(), c.clock.h, c.done.h }; const auto r = WaitForMultipleObjects (3, all, FALSE, (DWORD) std::ceil (most * 1000) + 100);
         if (c.asking->ready() > 0) { if (! patient) mine.spent += seconds() - from; return true; } if (r == WAIT_OBJECT_0) c.failed = true; return r == WAIT_OBJECT_0 + 2; // the last is a sign for an earlier block
     }

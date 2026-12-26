@@ -25,7 +25,7 @@ struct Host : private juce::Timer, private Guest::Ear
             {
                 DWORD n = 0; if (! ReadFile (in, piece.data(), (DWORD) piece.size(), &n, nullptr) || n == 0) leave (0); inbox.add (piece.data(), n); while (auto m = inbox.next()) { auto one = std::make_shared<Message> (std::move (*m)); juce::MessageManager::callAsync ([this, one] { hear (*one); }); } if (inbox.broken()) leave (2);
             }
-        }).detach(); startTimerHz (20);
+        }).detach(); startTimerHz (4); // often enough, because nobody calls it deaf before five seconds
     }
 
 private:
