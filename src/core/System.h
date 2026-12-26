@@ -113,6 +113,12 @@ template <typename F> juce::uint32 patiently (int tries, F&& works)
     }
     return e ? e : 1;
 }
+/** What to say about a file that is not there. One whose path is too long for Windows only looks as if it were not there. */
+inline juce::String notFound (const juce::File& f)
+{
+    const auto path = f.getFullPathName(); constexpr int most = 259; if (path.length() <= most) return "File not found: " + path;
+    return f.getFileName() + " lies too deep. Its path has " + juce::String (path.length()) + " letters, and Windows opens files with up to " + juce::String (most) + ". Move it nearer to the drive, or give its folders shorter names.";
+}
 /** What an error of Windows about a file means, in words. */
 juce::String fileProblem (juce::uint32 error);
 juce::uint32 lastFileError();

@@ -190,7 +190,7 @@ juce::StringArray strangePlaces (const Project& p, const juce::File& project)
 }
 var readJson (const juce::File& f, int64 most, String* hash)
 {
-    Recovery back; for (int i = 0; i < 3 && ! f.existsAsFile(); ++i) back = putBack (f); /* somebody may be saving it at this moment */ if (! f.existsAsFile() && back.state == Recovery::State::failed) fail (back.problem (f)); if (! f.existsAsFile()) fail ("File not found: " + f.getFullPathName()); juce::MemoryBlock m; if (const auto e = readWhole (f, m, most)) fail (f.getSize() > most ? f.getFileName() + " is too large to be a file of this kind" : f.getFileName() + " cannot be read. " + fileProblem (e)); if (hash) *hash = contentHash (m);
+    Recovery back; for (int i = 0; i < 3 && ! f.existsAsFile(); ++i) back = putBack (f); /* somebody may be saving it at this moment */ if (! f.existsAsFile() && back.state == Recovery::State::failed) fail (back.problem (f)); if (! f.existsAsFile()) fail (notFound (f)); juce::MemoryBlock m; if (const auto e = readWhole (f, m, most)) fail (f.getSize() > most ? f.getFileName() + " is too large to be a file of this kind" : f.getFileName() + " cannot be read. " + fileProblem (e)); if (hash) *hash = contentHash (m);
     var v; if (const auto r = juce::JSON::parse (String::createStringFromData (m.getData(), (int) m.getSize()), v); r.failed()) fail (f.getFileName() + " is damaged (" + r.getErrorMessage() + ")"); return v;
 }
 juce::File recoveryFile (const juce::File& folder, const String& id) { return folder.getChildFile ((safeName (id) ? id : cacheKey (id)) + ".json"); }
@@ -269,7 +269,7 @@ String madeFrom (const String& sha, int rate, int channels) { return fingerprint
 
 Media importMedia (const juce::File& f, int rate, const Job& job)
 {
-    if (! f.existsAsFile()) fail ("File not found: " + f.getFullPathName());
+    if (! f.existsAsFile()) fail (notFound (f));
     const auto p = probe (f, job); job.update (0.02, "Reading"); Media m; m.id = newId(); m.name = f.getFileNameWithoutExtension(); m.originalPath = f.getFullPathName(); m.kind = p.video ? Media::Kind::video : Media::Kind::audio; m.info = p.info; m.hash = contentHash (f, job);
     m.sha = fingerprint (f, job); const auto out = Folders::cache ("pcm").getChildFile (m.hash + "_" + String (rate) + ".f32"); const int ch = std::min (2, p.info.channels); const auto recipe = pcmRecipe (m.sha, rate, ch), made = fingerprint (recipe);
     juce::InterProcessLock lock ("yosegi-cache-" + out.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check(); /* the same sound may be read twice at once */ auto there = lookAtCached (out, ch, job);

@@ -67,7 +67,7 @@ void Session::open (const File& f)
         String was; auto v = readJson (f, mostBytes, &was); if (auto* a = v["media"].getArray()) for (auto& m : *a) if (auto* o = m.getDynamicObject(); o && ! reachable (m["originalPath"].toString(), f).existsAsFile()) if (const auto r = m["relativePath"].toString(); r.isNotEmpty()) if (const auto x = reachable (f.getParentDirectory().getChildFile (r).getFullPathName(), f); x.existsAsFile()) o->setProperty ("originalPath", x.getFullPathName());
         restore (projectFrom (v), f, false, was);
     }
-    catch (const std::exception& e) { say (f.existsAsFile() ? f.getFileName() + ": " + e.what() : "File not found: " + f.getFullPathName(), true); }
+    catch (const std::exception& e) { say (f.existsAsFile() ? f.getFileName() + ": " + e.what() : notFound (f), true); }
 }
 
 /** Rebuilds whatever the cache no longer holds, then shows the project. */

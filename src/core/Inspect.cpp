@@ -41,7 +41,7 @@ static void measure (Inspection& r, const Job& job)
 
 Inspection inspect (const juce::File& f, const Job& job)
 {
-    if (! f.existsAsFile()) throw std::runtime_error (("File not found: " + f.getFullPathName()).toStdString()); job.update (0, "Reading"); Inspection r; r.file = f; r.hash = contentHash (f, job); r.info = probe (f, job).info; r.bytes = f.getSize(); r.files = std::make_shared<Temps>(); const int ch = r.info.channels; const auto raw = (*r.files) (".f32"); const auto show = job.part (0.02, 0.55, "Reading"); needRoom (raw.getParentDirectory(), (int64) (r.info.duration * r.info.sampleRate) * 4 * ch);
+    if (! f.existsAsFile()) throw std::runtime_error (notFound (f).toStdString()); job.update (0, "Reading"); Inspection r; r.file = f; r.hash = contentHash (f, job); r.info = probe (f, job).info; r.bytes = f.getSize(); r.files = std::make_shared<Temps>(); const int ch = r.info.channels; const auto raw = (*r.files) (".f32"); const auto show = job.part (0.02, 0.55, "Reading"); needRoom (raw.getParentDirectory(), (int64) (r.info.duration * r.info.sampleRate) * 4 * ch);
     juce::StringArray a { toolPath ("ffmpeg"), "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-stats_period", "0.2" }; a.addArray (onlyFile (f)); a.addArray ({ "-map", "0:a:0", "-vn", "-f", "f32le", "-c:a", "pcm_f32le", raw.getFullPathName() }); runMedia (a, show, [&] (const String& l) { if (l.startsWith ("out_time_us=") && r.info.duration > 0) show.update (l.substring (12).getDoubleValue() / 1e6 / r.info.duration); });
     r.frames = raw.getSize() / (4 * ch); r.sound = { raw.getFullPathName(), r.frames, ch };
     measure (r, job.part (0.55, 0.9)); if (ch > 2) r.loudness = measureFile (f, job.part (0.9, 1, "Measuring")); return r;

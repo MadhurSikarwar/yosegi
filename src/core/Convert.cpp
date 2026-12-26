@@ -1,5 +1,6 @@
 #include "Convert.h"
 #include "Render.h"
+#include "System.h"
 
 namespace yosegi
 {
@@ -76,7 +77,7 @@ static Encoded encodeInto (double limit, double secs, ExportSettings s, const st
 
 Converted convert (const juce::File& from, const ConvertSettings& c, const juce::File& to, bool replace, const Job& job, const std::atomic<bool>* spare)
 {
-    if (! from.existsAsFile()) fail ("File not found: " + from.getFullPathName()); if (from == to || (to.exists() && from.getFileIdentifier() == to.getFileIdentifier())) fail ("A file cannot be converted into itself");
+    if (! from.existsAsFile()) fail (notFound (from)); if (from == to || (to.exists() && from.getFileIdentifier() == to.getFileIdentifier())) fail ("A file cannot be converted into itself");
     if (to.exists() && ! replace) fail (to.getFileName() + " is already there"); job.update (0, "Reading"); auto p = probe (from, job); if (p.info.bitRate <= 0 && ((p.info.codec == c.sound.format && format (c.sound.format).lossy) || surround (c, p.info))) measureSound (from, p.info, job); auto s = settingsFor (c, p.info); Converted r; Temps temp;
     const auto given = std::exchange (s.tags, {}); if (c.tags != ConvertSettings::drop) s.tags = p.tags; if (c.tags == ConvertSettings::change) for (auto& [k, v] : given) if (v.trim().isNotEmpty()) s.tags[k] = v.trim();
     if (s.normalise) std::erase_if (s.tags, [] (auto& t) { return t.first.startsWithIgnoreCase ("replaygain_") || t.first.startsWithIgnoreCase ("r128_"); }); // they describe the old loudness
