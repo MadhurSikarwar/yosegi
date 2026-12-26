@@ -82,7 +82,7 @@ public:
     void changeRecipe (const String& clipId, const std::function<void (Recipe&)>&, bool keepEnd = false); void applyRegion (double gainDb, bool heal = false); void matchLoudness (const String& clipId, double lufs); void findBeats (const String& clipId, bool follow = false); void align (const String& clipId, const String& referenceId); void separate (const SeparateOptions&);
 
     /* ---------- notes ---------- */
-    void findPlugins(); /** A new track with an instrument. */ void addInstrument (Effect); /** An empty clip of four bars, or as much as fits. */ void addMidiClip (const String& trackId, int64 at); void importMidi (const juce::File&); void exportMidi (const juce::File&);
+    void findPlugins(); /** Whether effects from plugins start in processes of their own. */ void setPluginsApart (bool); /** A new track with an instrument. */ void addInstrument (Effect); /** An empty clip of four bars, or as much as fits. */ void addMidiClip (const String& trackId, int64 at); void importMidi (const juce::File&); void exportMidi (const juce::File&);
     /** Renders an instrument track to a recording on a new track, and mutes the original. */ void bounceTrack (const String& trackId); const Clip* selectedNotes() const { const auto* c = selectedClip(); return c && c->midi ? c : nullptr; }
     /** While on, letter keys play notes instead of running commands. */ bool typing = false;
 

@@ -2,7 +2,7 @@
 
 namespace yosegi
 {
-Render::Render (const Project& p, const String& target, PluginFactory* f, bool original) : engine (p.sampleRate, f) { engine.setTarget (target); engine.original = original; engine.setProject (p); engine.reset(); }
+Render::Render (const Project& p, const String& target, PluginFactory* f, bool original) : patient (f), engine (p.sampleRate, &patient) { engine.setTarget (target); engine.original = original; engine.setProject (p); engine.reset(); }
 
 /** A mono file has one channel, so its loudness is half of what the same sound measures on two. */
 static void measure (LoudnessMeter& m, const float* L, const float* R, int n, bool mono) { static constexpr float none[kBlock] {}; m.process (L, mono ? none : R, n); }

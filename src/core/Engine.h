@@ -14,6 +14,8 @@ struct PluginFactory
     virtual ~PluginFactory() = default;
     /** Null when it cannot be made. The effect then lets the sound through as it is. */
     virtual std::unique_ptr<Processor> create (const Effect&, double sr) = 0;
+    /** The same for work that nobody listens to while it is done. Such a plugin may take its time, and when it ends, its next block throws with its name. */
+    virtual std::unique_ptr<Processor> createPatient (const Effect& e, double sr) { return create (e, sr); }
 };
 
 /** Several numbers that belong together, handed from one thread to others without either waiting. A reader gets all of them from the same call of set, never some from one and some from another. Only one thread may set. */

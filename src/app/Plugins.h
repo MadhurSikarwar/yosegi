@@ -20,13 +20,16 @@ public:
     void tryOut (const Project&, const Job&);
     /** Settings that came out of a running plugin need no trial when they come back. */
     void trust (const std::vector<Effect>&) const;
-    std::unique_ptr<Processor> create (const Effect&, double sr) override;
+    std::unique_ptr<Processor> create (const Effect& e, double sr) override { return make (e, sr, false); }
+    std::unique_ptr<Processor> createPatient (const Effect& e, double sr) override { return make (e, sr, true); }
+    /** Whether effects that start from now on each get a process of their own. Off until the rest of docs/PLUGINS.md is done. */
+    std::atomic<bool> apart { false };
     static Effect effectFor (const juce::PluginDescription&);
     /** The plugin on this computer that an effect asks for. Without one, lastError says why. */
     std::optional<juce::PluginDescription> find (const Effect&);
     /** Names of the plugins in a project that are not running. lastError then says why the last of them is not. */
     juce::StringArray missing (const Project&, const Engine&);
-    /** Opens or brings forward the plugin's own window. False when it could not be loaded. */
+    /** Opens or brings forward the plugin's own window. False when it could not be loaded, or lastError says why not. */
     bool showWindow (const Effect&, Processor* live);
     void closeWindow (const String& effectId);
     void closeAll();
@@ -39,7 +42,7 @@ public:
     String lastError;
 
 private:
-    struct Window; juce::AudioPluginFormatManager formats; std::map<String, std::unique_ptr<Window>> windows;
+    std::unique_ptr<Processor> make (const Effect&, double sr, bool patient); struct Window; juce::AudioPluginFormatManager formats; std::map<String, std::unique_ptr<Window>> windows;
     std::map<String, String> why; // the effects that could not be made
     mutable juce::CriticalSection lock; // for what follows. Projects are opened and folders searched on other threads
     juce::StringArray stopped; // those that Yosegi did not survive the last time

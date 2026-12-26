@@ -1,4 +1,5 @@
 #include "Audio.h"
+#include "Remote.h"
 
 namespace yosegi
 {
@@ -62,7 +63,7 @@ std::vector<Audio::Take> Audio::stopRecording()
     } return takes;
 }
 
-void Audio::audioDeviceAboutToStart (juce::AudioIODevice* d) { deviceRate = d->getCurrentSampleRate(); keys.reset (deviceRate); fed = 0; held = -1; for (auto& r : resample) r.reset(); const int ch = juce::jlimit (1, 32, d->getActiveInputChannels().countNumberOfSetBits()); mic.setSize (ch, 1 << 15); heardMic.setSize (ch, (int) feed[0].size()); }
+void Audio::audioDeviceAboutToStart (juce::AudioIODevice* d) { deviceRate = d->getCurrentSampleRate(); deviceBlock = std::max (32, d->getCurrentBufferSizeSamples()) / std::max (1.0, deviceRate.load()); keys.reset (deviceRate); fed = 0; held = -1; for (auto& r : resample) r.reset(); const int ch = juce::jlimit (1, 32, d->getActiveInputChannels().countNumberOfSetBits()); mic.setSize (ch, 1 << 15); heardMic.setSize (ch, (int) feed[0].size()); }
 
 /** Brings what the microphones hear to the rate of the project: `n` new samples come in, and `want` go to the mix. */
 const float* const* Audio::hearInput (const float* const* in, int channels, int n, int want)

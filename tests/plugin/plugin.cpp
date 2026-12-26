@@ -1,8 +1,8 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <windows.h>
 
-/** Goes wrong where YOSEGI_TEST_PLUGIN_FAULT says: "load", "state", "play" or "hang". */
-static bool fault (const char* where) { char v[16] {}; return GetEnvironmentVariableA ("YOSEGI_TEST_PLUGIN_FAULT", v, sizeof (v)) > 0 && std::strcmp (v, where) == 0; }
+/** Goes wrong where the tests say, at once and in every process that it runs in: "load", "state", "play" or "hang". The word is in memory that they share with it, under the name in YOSEGI_TEST_PLUGIN_ROOM. */
+static bool fault (const char* where) { static const char* const said = [] { char name[80] {}; HANDLE h = GetEnvironmentVariableA ("YOSEGI_TEST_PLUGIN_ROOM", name, sizeof (name)) > 0 ? OpenFileMappingA (FILE_MAP_READ, FALSE, name) : nullptr; return h ? static_cast<const char*> (MapViewOfFile (h, FILE_MAP_READ, 0, 0, 16)) : nullptr; }(); return said != nullptr && std::strncmp (said, where, 16) == 0; }
 static void crash() { volatile int* nowhere = nullptr; *nowhere = 1; }
 
 /** Lowers the level by 12 dB and reports 100 samples of delay. */

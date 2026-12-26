@@ -12,6 +12,9 @@ public:
     struct Hooks { std::function<void (double)> progress; std::function<bool()> cancelled; };
     /** Output frame 0 is timeline frame `start`, with all latency removed. */
     LoudnessReport run (int64 start, int64 end, const Writer&, const Hooks& = {});
+private:
+    struct Patient : PluginFactory { explicit Patient (PluginFactory* f) : from (f) {} std::unique_ptr<Processor> create (const Effect& e, double sr) override { return from ? from->createPatient (e, sr) : nullptr; } PluginFactory* from; } patient;
+public:
     Engine engine;
     /** Folds the mix into one channel, and measures it as the single channel that a mono file has. */
     bool mono = false;

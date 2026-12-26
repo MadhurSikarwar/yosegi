@@ -12,4 +12,4 @@ files="$juce/juce_core/juce_core.cpp $juce/juce_core/juce_core_CompilationTime.c
 for f in Engine Fx Player Pcm Automation Edit Tempo Midi Model Room Repair Pitch Amp Synth Loudness Filters; do files="$files $here/src/core/$f.cpp"; done
 for f in $files "$here/tests/race/race.cpp" "$here/tests/race/rest.cpp"; do echo "$( [ "${f%.c}" = "$f" ] && echo "$cxx $flags" || echo "${CC:-gcc} ${flags/-std=c++20/}") -c '$f' -o '$out/$(basename "${f%.*}").o'"; done | xargs -P "$(nproc)" -d '\n' -n 1 bash -c
 $cxx $checks "$out"/*.o -o "$out/race" -lpthread -ldl -lrt
-TSAN_OPTIONS="halt_on_error=0 second_deadlock_stack=1 history_size=4" "$out/race" "$seconds" && "$out/race" 5 loop
+TSAN_OPTIONS="halt_on_error=0 second_deadlock_stack=1 history_size=4" "$out/race" "$seconds" && "$out/race" 5 loop && "$out/race" 5 apart

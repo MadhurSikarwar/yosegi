@@ -1,8 +1,8 @@
 #include "Plugins.h"
 #include "Look.h"
+#include "Remote.h"
 #include "core/Cache.h"
 #include "core/System.h"
-#include <set>
 #include <thread>
 #if JUCE_WINDOWS
  #include <windows.h>
@@ -23,11 +23,8 @@ template <typename F> bool guarded (F&& f)
    #endif
 }
 
-class Hosted;
-/** All plugins that run, in every engine. */
-struct Running { juce::CriticalSection lock; std::set<Hosted*> all; static Running& get() { static Running r; return r; } };
-
-class Hosted final : public Processor
+/** A plugin that runs in here. */
+class Hosted final : public Guest
 {
 public:
     Hosted (std::unique_ptr<juce::AudioPluginInstance> p, double sr) : plugin (std::move (p))
@@ -35,12 +32,13 @@ public:
         instrument = plugin->getPluginDescription().isInstrument; if (instrument) { auto l = plugin->getBusesLayout(); if (! l.outputBuses.isEmpty()) { l.outputBuses.getReference (0) = juce::AudioChannelSet::stereo(); plugin->setBusesLayout (l); } } else {
         plugin->enableAllBuses(); juce::AudioProcessor::BusesLayout stereo; stereo.inputBuses.add (juce::AudioChannelSet::stereo()); stereo.outputBuses.add (juce::AudioChannelSet::stereo()); plugin->setBusesLayout (stereo); }
         plugin->setRateAndBufferSizeDetails (sr, kBlock); plugin->prepareToPlay (sr, kBlock); delay = plugin->getLatencySamples(); channels = std::max ({ 2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels() }); space.setSize (channels, kBlock); notes.ensureSize (1 << 14);
-        name = plugin->getName(); const juce::ScopedLock sl (Running::get().lock); Running::get().all.insert (this);
+        name = plugin->getName(); Running::get().add (this);
     }
-    ~Hosted() override { { const juce::ScopedLock sl (Running::get().lock); Running::get().all.erase (this); } if (! usable() || ! guarded ([&] { plugin->releaseResources(); plugin.reset(); })) plugin.release(); /* rather lost than touched again */ }
-    /** False once the plugin has failed, or while it hangs. */
-    bool usable() const { return ! failed && ! hangs(); }
-    bool hangs() const { const auto t = since.load(); return t != 0 && juce::Time::getMillisecondCounter() - t > 4000; }
+    ~Hosted() override { Running::get().remove (this); if (! usable() || ! guarded ([&] { plugin->releaseResources(); plugin.reset(); })) plugin.release(); /* rather lost than touched again */ }
+    bool usable() const override { return ! failed && ! hangs(); }
+    String trouble() const override { return failed ? " has crashed and is switched off" : " does not come back, so there is no more sound"; }
+    bool settings (juce::MemoryBlock& m) override { if (! guarded ([&] { plugin->getStateInformation (m); })) failed = true; return ! failed; }
+    bool hangs() const override { const auto t = since.load(); return t != 0 && juce::Time::getMillisecondCounter() - t > 4000; }
     int latency() const override { return delay; }
     void update (const FxParams&) override {}
     void reset() override { if (! failed && ! guarded ([&] { plugin->reset(); })) failed = true; notes.clear(); }
@@ -60,12 +58,18 @@ public:
     String paramName (int i) const override { auto* p = param (i); return p ? p->getName (60) : String(); }
     double paramValue (int i) const override { auto* p = param (i); return p ? p->getValue() : 0; }
     juce::AudioProcessorParameter* param (int i) const { return plugin->getParameters()[i]; }
-    std::unique_ptr<juce::AudioPluginInstance> plugin; String name, lastState; std::atomic<bool> failed { false }; bool told = false;
+    std::unique_ptr<juce::AudioPluginInstance> plugin; std::atomic<bool> failed { false };
 
 private:
     std::atomic<juce::uint32> since { 0 }; /* when it was asked for the block that it is working on */ bool instrument = false; int delay = 0, channels = 2; juce::AudioBuffer<float> space; juce::MidiBuffer notes;
 };
 } // namespace
+
+std::unique_ptr<Guest> startHere (juce::AudioPluginFormatManager& formats, const juce::PluginDescription& d, const juce::MemoryBlock& state, double sr, String& problem)
+{
+    auto p = formats.createPluginInstance (d, sr, kBlock, problem); if (! p) { problem = "could not be started (" + problem + ")"; return nullptr; } std::unique_ptr<Hosted> h;
+    if (! guarded ([&] { if (state.getSize() > 0) p->setStateInformation (state.getData(), (int) state.getSize()); h = std::make_unique<Hosted> (std::move (p), sr); }) || ! h) { problem = "crashed while it was starting"; p.release(); return nullptr; } return h;
+}
 
 struct Plugins::Window : juce::DocumentWindow
 {
@@ -155,9 +159,9 @@ void Plugins::trust (const std::vector<Effect>& fx) const { for (auto& e : fx) i
 
 juce::StringArray Plugins::failures()
 {
-    juce::StringArray r; const juce::ScopedLock sl (Running::get().lock); for (auto* h : Running::get().all) if (! h->told && ! h->usable()) { h->told = true; r.addIfNotAlreadyThere (h->name + (h->failed ? " has crashed and is switched off" : " does not come back, so there is no more sound")); } return r;
+    juce::StringArray r; const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (! g->told && ! g->usable()) { g->told = true; r.addIfNotAlreadyThere (g->name + g->trouble()); g->letGo(); } return r;
 }
-bool Plugins::stuck() const { const juce::ScopedLock sl (Running::get().lock); for (auto* h : Running::get().all) if (h->hangs()) return true; return false; }
+bool Plugins::stuck() const { const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->hangs()) return true; return false; }
 
 Effect Plugins::effectFor (const juce::PluginDescription& d) { auto e = makeEffect (FxType::plugin); e.pluginName = d.name; if (auto x = d.createXml()) e.plugin = x->toString (juce::XmlElement::TextFormat().singleLine().withoutHeader()); return e; }
 
@@ -175,22 +179,30 @@ juce::StringArray Plugins::missing (const Project& p, const Engine& e)
     look (p.master->effects); for (auto& t : p.tracks) { look (t->effects); for (auto& c : t->clips) look (c.effects); } return r;
 }
 
-std::unique_ptr<Processor> Plugins::create (const Effect& e, double sr)
+/** Stands for a plugin that did not start for work that nobody listens to. The first block ends that work, so that nothing is made without the plugin. */
+struct Absent final : Processor { explicit Absent (const String& w) : why (w) {} void update (const FxParams&) override {} void reset() override {} void process (float*, float*, int, const float*, const float*) override { throw std::runtime_error (why.toStdString()); } const String why; };
+
+std::unique_ptr<Processor> Plugins::make (const Effect& e, double sr, bool patient)
 {
     struct Remember { Plugins& p; const String& id; bool ok = false; ~Remember() { if (ok) p.why.erase (id); else p.why[id] = p.lastError; } } known_ { *this, e.id };
     const auto d = find (e); if (! d) return nullptr; juce::MemoryBlock state; if (e.state.isNotEmpty() && ! pluginState (e.state, state)) { lastError = e.pluginName + " has settings that are damaged or too large"; return nullptr; }
     if (! survives (*d, e, sr, lastError, {})) return nullptr;
+    if (apart && ! d->isInstrument)
+    {
+        String problem; if (auto g = startApart (*d, state, sr, patient, problem)) { g->lastState = e.state; known_.ok = true; return g; } lastError = e.pluginName + " " + problem; if (patient) return std::make_unique<Absent> (lastError); return nullptr;
+    }
     loadingFile().replaceWithText (d->createIdentifierString()); struct Survived { ~Survived() { loadingFile().deleteFile(); } } survived;
-    try { auto p = formats.createPluginInstance (*d, sr, kBlock, lastError); if (! p) { lastError = e.pluginName + " could not be started (" + lastError + ")"; return nullptr; } std::unique_ptr<Hosted> h; if (! guarded ([&] { if (state.getSize() > 0) p->setStateInformation (state.getData(), (int) state.getSize()); h = std::make_unique<Hosted> (std::move (p), sr); }) || ! h) { lastError = e.pluginName + " crashed while it was starting"; p.release(); return nullptr; } h->lastState = e.state; known_.ok = true; return h; }
+    try { String problem; auto g = startHere (formats, *d, state, sr, problem); if (! g) { lastError = e.pluginName + " " + problem; return nullptr; } g->lastState = e.state; known_.ok = true; return g; }
     catch (...) { lastError = e.pluginName + " failed while it was starting"; return nullptr; }
 }
 
 bool Plugins::showWindow (const Effect& e, Processor* live)
 {
-    auto* h = dynamic_cast<Hosted*> (live); if (h == nullptr || ! h->usable()) return false;
+    auto* g = dynamic_cast<Guest*> (live); if (g == nullptr) return false; if (! g->usable()) { lastError = g->name + g->trouble(); return false; }
+    auto* h = dynamic_cast<Hosted*> (g); if (h == nullptr) { lastError = g->name + " runs in a process of its own, where its window cannot be opened yet"; return false; }
     if (auto& w = windows[e.id]) w->toFront (true); else w = std::make_unique<Window> (*this, e, *h->plugin); return true;
 }
 void Plugins::closeWindow (const String& id) { windows.erase (id); }
 void Plugins::closeAll() { windows.clear(); }
-String Plugins::stateOf (Processor* live) { auto* h = dynamic_cast<Hosted*> (live); if (h == nullptr) return {}; if (h->usable()) { juce::MemoryBlock m; if (guarded ([&] { h->plugin->getStateInformation (m); })) h->lastState = m.toBase64Encoding(); else h->failed = true; } return h->lastState; }
+String Plugins::stateOf (Processor* live) { auto* g = dynamic_cast<Guest*> (live); if (g == nullptr) return {}; if (juce::MemoryBlock m; g->usable() && g->settings (m)) g->lastState = m.toBase64Encoding(); return g->lastState; }
 } // namespace yosegi
