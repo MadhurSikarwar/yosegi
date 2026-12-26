@@ -33,9 +33,14 @@ public:
     virtual void midi (const MidiBlock&) {}
     /** True for instruments, which make sound rather than change it. */
     virtual bool generates() const { return false; }
+    /** The delay that the engine is to count with. It stays the same until settle says otherwise. */
     virtual int latency() const { return 0; }
     /** False once it has failed, so that the sound passes it unchanged. */
     virtual bool works() const { return true; }
+    /** For plugins, whose delay can change while they run: takes note of it. True when latency gives another value now. With `onlyLonger` one that is shorter is left for later. Never on the audio thread. */
+    virtual bool settle (bool /*onlyLonger*/) { return false; }
+    /** The engine counts with this delay from the coming block on. Audio thread. */
+    virtual void planned (int /*delay*/) {}
     /** Parameters of hosted plugins, all from 0 to 1. Built-in effects are automated through update. */
     virtual void automate (int /*index*/, double /*value*/) {}
     virtual int paramCount() const { return 0; }

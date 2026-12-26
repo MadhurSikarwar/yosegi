@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include "Fx.h"
 #include "Loudness.h"
 #include "Pcm.h"
@@ -14,6 +15,11 @@ struct PluginFactory
     virtual ~PluginFactory() = default;
     /** Null when it cannot be made. The effect then lets the sound through as it is. */
     virtual std::unique_ptr<Processor> create (const Effect&, double sr) = 0;
+    /** The same for work that nobody listens to while it is done. Such a plugin may take its time, and when it ends, its next block throws with its name. */
+    virtual std::unique_ptr<Processor> createPatient (const Effect& e, double sr) { return create (e, sr); }
+    /** These will be asked for next, one after the other. Whoever takes long to make them can begin with all of them now. */
+    virtual void expect (const std::vector<const Effect*>&, double /*sr*/) {}
+    virtual void expectPatient (const std::vector<const Effect*>& e, double sr) { expect (e, sr); }
 };
 
 /** Several numbers that belong together, handed from one thread to others without either waiting. A reader gets all of them from the same call of set, never some from one and some from another. Only one thread may set. */
@@ -89,6 +95,8 @@ public:
     void setProject (const Project&);
     /** Lets the next setProject try again to make the plugins that could not be made. */
     void retryPlugins();
+    /** True when an effect has another delay now than the engine counts with. Everything is in time again after the next setProject. Same thread as setProject. */
+    bool settle (bool onlyLonger = false);
     /** Delay in samples between timeline position and output. */
     int latency() const { return totalLatency; }
 
@@ -111,11 +119,13 @@ public:
     Meter* meter (const String& stripId) const;
     float reduction (const String& effectId) const;
     Processor* processor (const String& effectId) const;
+    /** False for an effect on a strip that the target does not hear. If it is a plugin, it was not started. Same thread as setProject. */
+    bool hears (const String& effectId) const { return ! unheard.contains (effectId); }
     const double sr;
 
 private:
     struct Slot; struct Node; struct Plan; struct Edge; struct ClipPlan; struct SlotPlan; struct NodePlan;
-    PluginFactory* factory; String target = "master";
+    PluginFactory* factory; String target = "master"; std::set<String> unheard;
     std::map<String, std::shared_ptr<Slot>> slots; std::map<String, std::shared_ptr<Node>> nodes; std::map<String, std::shared_ptr<DelayLine>> delays; std::map<String, std::shared_ptr<bool>> running;
     std::atomic<Plan*> pending { nullptr }; Plan* current = nullptr; std::array<std::atomic<Plan*>, 8> retired {}; std::atomic<int> totalLatency { 0 };
     std::shared_ptr<const std::vector<ClipPlan>> clipsForPrefetch; mutable juce::CriticalSection prefetchLock;

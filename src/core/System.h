@@ -21,12 +21,17 @@ public:
 private:
     friend class Process; std::vector<void*> files; void* again = nullptr; JUCE_DECLARE_NON_COPYABLE (Cage)
 };
+/** What a program gets besides its arguments. */
+struct ProcessNeeds { std::vector<void*> handles; /* that it inherits, which they have to allow. It talks through those, so what it prints goes nowhere */ juce::int64 memory = 0; /* the most that it may take, in bytes */ int programs = 0; /* how many there may be at a time, itself included. 0 for no limit */ };
+
 /** A program running without a window, together with every program it starts. Its output can be read as it arrives, and unlike juce::ChildProcess it can be held for a while. No shell is involved. */
 class Process
 {
 public:
     /** The first argument is the full path of the program. It runs in its own folder. */
-    explicit Process (const juce::StringArray& args, const Cage* = nullptr);
+    explicit Process (const juce::StringArray& args, const ProcessNeeds& needs = {}) { start (args, needs, nullptr); }
+    /** The same in a cage, or without one if there is none. */
+    Process (const juce::StringArray& args, const Cage* cage) { ProcessNeeds n; if (cage) { n.memory = Cage::memory; n.programs = 1; } start (args, n, cage); }
     /** Ends the program, and whatever it started, if any of it still runs. */
     ~Process();
     bool started() const { return process != nullptr; }
@@ -45,9 +50,11 @@ public:
     std::vector<int> ids() const;
     /** Waits for the end. A program that does not come to one counts as failed. */
     juce::uint32 exitCode (int ms);
+    /** For waiting until it ends, together with other things. */
+    void* handle() const { return process; }
 
 private:
-    void* process = nullptr; void* pipe = nullptr; void* group = nullptr; std::vector<void*> held; Failure why = Failure::notStarted; juce::String step; juce::uint32 code = 0;
+    void start (const juce::StringArray&, const ProcessNeeds&, const Cage*); void* process = nullptr; void* pipe = nullptr; void* group = nullptr; std::vector<void*> held; Failure why = Failure::notStarted; juce::String step; juce::uint32 code = 0;
     JUCE_DECLARE_NON_COPYABLE (Process)
 };
 

@@ -14,9 +14,9 @@ static std::vector<String> trackIds (const Project& p) { std::vector<String> v; 
 static Recipe recipeOf (const Clip& c) { return { c.speed, c.semitones, c.keepPitch, c.reversed, c.edits }; }
 
 static File prefsFile() { return Folders::home().getChildFile ("prefs.json"); }
-void Session::savePrefs() const { auto v = juce::JSON::parse (prefsFile().loadFileAsString()); if (! v.isObject()) v = var (new juce::DynamicObject()); auto* o = v.getDynamicObject(); /* what another version has written stays */ if (toldOld.isNotEmpty()) o->setProperty ("toldOld", toldOld); o->setProperty ("countBars", countBars); o->setProperty ("cacheGB", cacheGB); if (batch.folder != File()) o->setProperty ("convertTo", batch.folder.getFullPathName()); writeSafely (prefsFile(), juce::JSON::toString (v), {}, 1); }
+void Session::savePrefs() const { auto v = juce::JSON::parse (prefsFile().loadFileAsString()); if (! v.isObject()) v = var (new juce::DynamicObject()); auto* o = v.getDynamicObject(); /* what another version has written stays */ if (toldOld.isNotEmpty()) o->setProperty ("toldOld", toldOld); o->setProperty ("countBars", countBars); o->setProperty ("cacheGB", cacheGB); o->setProperty ("pluginsApart", plugins.apart.load()); o->setProperty ("pluginsLater", oneBlockLater.load()); if (batch.folder != File()) o->setProperty ("convertTo", batch.folder.getFullPathName()); writeSafely (prefsFile(), juce::JSON::toString (v), {}, 1); }
 
-Session::Session() : current (std::make_shared<const Project>()), saved (current) { jobs.onChange = [this] { notify (jobsChange); }; jobs.onError = [this] (const String& e) { say (e, true); }; audio.sync (*current); const auto v = juce::JSON::parse (prefsFile().loadFileAsString()); toldOld = v["toldOld"].toString(); if (v["countBars"].isInt()) countBars = juce::jlimit (0, 4, (int) v["countBars"]); if (v["cacheGB"].isInt() || v["cacheGB"].isDouble()) cacheGB = juce::jlimit (0.0, 100000.0, (double) v["cacheGB"]); startTimerHz (20);
+Session::Session() : current (std::make_shared<const Project>()), saved (current) { jobs.onChange = [this] { notify (jobsChange); }; jobs.onError = [this] (const String& e) { say (e, true); }; audio.sync (*current); const auto v = juce::JSON::parse (prefsFile().loadFileAsString()); toldOld = v["toldOld"].toString(); plugins.apart = (bool) v["pluginsApart"]; oneBlockLater = (bool) v["pluginsLater"]; if (v["countBars"].isInt()) countBars = juce::jlimit (0, 4, (int) v["countBars"]); if (v["cacheGB"].isInt() || v["cacheGB"].isDouble()) cacheGB = juce::jlimit (0.0, 100000.0, (double) v["cacheGB"]); startTimerHz (20);
     if (const File to (v["convertTo"].toString()); to.isDirectory()) batch.folder = to; batch.settings.sound.sampleRate = batch.settings.sound.bitDepth = batch.settings.sound.channels = 0;
     batch.onFinished = [this] { const int bad = batch.failed, all = bad + batch.done; if (! batch.watched && all > 0) say (bad ? String (bad) + " of " + String (all) + (all == 1 ? " file" : " files") + " could not be converted" : String (all) + (all == 1 ? " file" : " files") + " converted", bad > 0, "Show", [this] { if (openDialog) openDialog ("convert", {}); }); };
 }
@@ -71,7 +71,8 @@ void Session::timerCallback()
     if (ticks % 36000 == 0) tidyCache(); // every half hour
     // Somebody should hear of a full disk while there is still time to do something.
     if (ticks % 1200 == 200) checkRoom();
-    if (ticks % 10 == 0) for (auto& f : plugins.failures()) say (f + ". Your work is all there. Save the project, then start Yosegi again.", true, file != File() ? "Save" : "", [this] { save (file); });
+    { const auto news = plugins.look(); for (auto& f : news.said) say (f, true, file != File() ? "Save" : "", [this] { save (file); }); pluginsEdited |= news.edited; if (audio.engine().settle (playing())) audio.sync (*current); }
+    if (ticks % 20 == 0 && std::exchange (pluginsEdited, false)) { current = std::make_shared<const Project> (*current); notify (saveChange); } // what was changed in the window of a plugin is unsaved work as well
     if (audio.recording() && audio.lostFrames() > 0 && ! std::exchange (toldLost, true)) say ("The disk cannot keep up, so parts of this recording are missing", true);
 }
 
@@ -184,7 +185,7 @@ void Session::importFiles (const juce::StringArray& paths, std::optional<int64> 
     // The first file decides the project's rate, so the main recording is never resampled.
     jobs.start ("Read " + files[0].getFileName(), [f = files[0]] (const Job&) { return probe (f).info.sampleRate; }, [this, files, start, id = current->id] (int rate)
     {
-        if (current->id != id) return; const auto& ok = formats().front().rates; if (current->media.empty() && std::find (ok.begin(), ok.end(), rate) != ok.end() && rate != current->sampleRate) edit ([rate] (Project& p) { p.sampleRate = rate; p.exporting.sampleRate = rate; }); bool first = true; for (auto& f : files) { start (f, current->sampleRate, first); first = false; }
+        if (current->id != id) return; const auto& ok = formats().front().rates; if (current->media.empty() && std::find (ok.begin(), ok.end(), rate) != ok.end() && rate != current->sampleRate) edit ([rate, with = withPluginState()] (Project& p) { p = with; /* plugins are made anew for another rate, with the settings that the project has */ p.sampleRate = rate; p.exporting.sampleRate = rate; }); bool first = true; for (auto& f : files) { start (f, current->sampleRate, first); first = false; }
     });
 }
 void Session::place (const String& mediaId, int64 frame, const String& trackId)
@@ -370,6 +371,8 @@ void Session::separate (const SeparateOptions& o)
 
 /* ---------- notes ---------- */
 void Session::findPlugins() { jobs.start ("Find plugins", [&p = plugins] (const Job& j) { juce::StringArray no; const int n = p.scan (j, &no); return std::pair { n, no }; }, [this] (const std::pair<int, juce::StringArray>& r) { audio.engine().retryPlugins(); audio.sync (*current); say (r.first ? "Found " + String (r.first) + " plugins" : "No VST3 plugins were found in the standard folder"); if (auto no = r.second; ! no.isEmpty()) { const int more = no.size() - 5; if (more > 0) no.removeRange (5, more); say ("Left out, because they are faulty: " + no.joinIntoString (", ") + (more > 0 ? " and " + String (more) + " more" : String()), true); } tellMissingPlugins(); notify (projectChange); }); }
+void Session::setPluginsApart (bool on) { plugins.apart = on; savePrefs(); say (on ? "From now on, VST3 plugins start in processes of their own. Those that run already stay where they are until Yosegi starts again." : "From now on, plugins start inside Yosegi. Those that run already stay where they are until Yosegi starts again."); }
+void Session::setPluginsLater (bool on) { oneBlockLater = on; savePrefs(); }
 void Session::addInstrument (Effect e)
 {
     const bool hosted = e.type == FxType::plugin; const auto fx = e.id; auto name = hosted ? e.pluginName : e.type == FxType::synth ? String (spec (e.type).params[0].options[(size_t) juce::roundToInt (e.get ("sound"))]) : String (spec (e.type).label); auto t = makeTrack (name, (int) current->tracks.size(), Track::Kind::instrument); t.effects.push_back (std::move (e)); edit ([&] (Project& p) { p.add (t); }); selectTrack (t.id); selectClips ({});
@@ -509,7 +512,7 @@ void Session::learnNoise (const String& trackId, const String& fxId)
     const auto* t = current->track (trackId); const auto [home, own] = current->clip (trackId); if (! own && (! t || t->clips.empty())) { say ("This track has no audio to learn from"); return; } Track x = own ? *home : *t; if (own) { x.clips = { *own }; x.effects.clear(); auto& c = x.clips[0]; c.gainDb = 0; c.level.clear(); c.fadeIn = c.fadeOut = 0; c.effects.erase (std::find_if (c.effects.begin(), c.effects.end(), [&] (auto& e) { return e.id == fxId; }), c.effects.end()); } else x.effects.erase (std::find_if (x.effects.begin(), x.effects.end(), [&] (auto& e) { return e.id == fxId; }), x.effects.end());
     int64 a = std::numeric_limits<int64>::max(), b = 0; for (auto& c : x.clips) { a = std::min (a, c.start); b = std::max (b, c.end()); } const bool chosen = range && range->start < b && range->end > a, quiet = ! chosen; if (chosen) { a = std::max (a, range->start); b = std::min (b, range->end); } b = std::min (b, a + current->sampleRate * 60);
     Project p; p.sampleRate = current->sampleRate; x.volume.clear(); x.panning.clear(); std::erase_if (x.lanes, [] (auto& l) { return l.target == "mute"; }); x.volumeDb = x.pan = 0; x.mute = x.solo = false; x.output.clear(); x.sends.clear(); p.add (x); auto r = std::make_shared<Render> (p, "master", &plugins);
-    jobs.start ("Learn noise", [r, a, b, quiet] (const Job& j) { std::vector<float> L, R; r->run (a, b, [&] (auto* v, int64 n) { for (int64 i = 0; i < n; i += 2) { L.push_back (v[i]); R.push_back (v[i + 1]); } }, { [&] (double q) { j.update (q); }, j.cancelled }); return yosegi::learnNoise (L.data(), R.data(), (int64) L.size(), quiet); },
+    jobs.start ("Learn noise", [r, a, b, quiet] (const Job& j) { std::vector<float> L, R; r->run (a, b, [&] (auto* v, int64 n) { for (int64 i = 0; i < n; i += 2) { L.push_back (v[i]); R.push_back (v[i + 1]); } }, { [&] (double q) { j.update (q); }, j.cancelled, [&] { L.clear(); R.clear(); } }); return yosegi::learnNoise (L.data(), R.data(), (int64) L.size(), quiet); },
         [this, trackId, fxId, quiet] (std::vector<float> n) { auto v = std::make_shared<const std::vector<float>> (std::move (n)); editEffect (trackId, fxId, [v] (Effect& e) { e.noise = v; }); say (quiet ? "Learned noise from the quietest moments" : "Learned noise from the selection"); });
 }
 

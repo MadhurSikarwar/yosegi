@@ -14,4 +14,4 @@ for f in Engine Fx Player Pcm Automation Edit Tempo Midi Model Room Repair Pitch
 for f in $files "$here/tests/race/race.cpp" "$here/tests/race/rest.cpp" "$here/tests/race/sound.cpp" "$out/app/Audio.cpp"; do echo "$( [ "${f%.c}" = "$f" ] && echo "$cxx $flags" || echo "${CC:-gcc} ${flags/-std=c++20/}") -c '$f' -o '$out/$(basename "${f%.*}").o'"; done | xargs -P "${JOBS:-$(nproc)}" -d '\n' -n 1 bash -c
 parts="$(ls "$out"/*.o | grep -v '/race.o$\|/sound.o$')"; for f in race sound; do $cxx $checks "$out/$f.o" $parts -o "$out/$f" -lpthread -ldl -lrt; done
 export TSAN_OPTIONS="halt_on_error=0 second_deadlock_stack=1 history_size=4"
-"$out/race" "$seconds" && "$out/race" 5 loop && "$out/sound" "$seconds"
+"$out/race" "$seconds" && "$out/race" 5 loop && "$out/race" 5 apart && "$out/sound" "$seconds"

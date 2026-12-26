@@ -2,7 +2,7 @@
 
 A third review, of commit `75886518f3de1a59e3124c0e671794099539f537`, named fifteen subjects. This page says what was true, what was changed, how it is tested, what the tests said, and what remains. The passes before are in [HARDENING.md](HARDENING.md) and [HARDENING-2.md](HARDENING-2.md).
 
-It is not a claim that Yosegi is free of mistakes. **Reproduced** means that the old version was built and did it. **Read** means that the source shows it. **Theoretical** means that it could happen and nobody has seen it. The last commit with changes to the program is `3782e98`. The one after it adds this page.
+It is not a claim that Yosegi is free of mistakes. **Reproduced** means that the old version was built and did it. **Read** means that the source shows it. **Theoretical** means that it could happen and nobody has seen it. What is said here about tests holds for `3782e98`. The plugin processes were joined after that, and "After the join" says how little has been run since.
 
 ## The most important finds
 
@@ -23,7 +23,7 @@ Most of these were in none of the lists. They came up while the code around them
 
 | | Subject | Was it so? | Done |
 |---|---|---|---|
-| 1 | Plugins outside of Yosegi | Yes | Built and tested, on the branch `claude/determined-khayyam-aca10b`. **Not in this commit** |
+| 1 | Plugins outside of Yosegi | Yes | Built and tested on a branch of its own, and joined after `3782e98`. **Switched off** until somebody switches it on. Not all tests have been run since |
 | 2 | Locks in the sound callback | Theoretical. There were four, not the two that the second report names | `c6da0e1` |
 | 3 | The race in the fallback of saving | Yes, and also outside of the fallback. A and B above | `39d251c`, `dcd7746` |
 | 4 | FFmpeg has all rights of the user | Yes | `d972984`, `3fb285c`, `d99912a` |
@@ -42,11 +42,11 @@ Most of these were in none of the lists. They came up while the code around them
 
 ### 1. Plugins
 
-The work for this was done side by side with everything else here, on a branch of its own, and is not joined yet. So in this commit plugins run inside Yosegi, as they did after the second pass.
+The work for this was done side by side with everything else here, on a branch of its own, and was joined at the end. [PLUGINS.md](PLUGINS.md) is its page. Unless somebody switches it on, plugins run inside Yosegi, as they did after the second pass.
 
-What the branch has, as its own page says there: each plugin can run in a process of its own, with shared memory for sound, notes and controls, and two pipes for everything else. A plugin that crashes or hangs is heard dry with the same delay, and is started again with its last settings, three times at most. It keeps faults apart and not rights: it is no sandbox. It is **switched off** until somebody switches it on.
+Each plugin can run in a process of its own, with shared memory for sound, notes and controls, and two pipes for everything else. A plugin that crashes or hangs is heard dry with the same delay, and is started again with its last settings, three times at most. It keeps faults apart and not rights: it is no sandbox. It is **switched off** until somebody switches it on, in the menu for adding an effect, under "VST3 plugins".
 
-What is new in this commit: an export never goes on with a plugin that has failed, and names the ones that are not there. Bypassed ones do not matter.
+New for plugins inside as well: an export never goes on with a plugin that has failed, and names the ones that are not there. Bypassed ones do not matter.
 
 ### 2. The sound callback (`src/core/Realtime.h`, `src/app/Audio.*`, `src/core/Loudness.*`, `src/core/Engine.cpp`)
 
@@ -137,7 +137,9 @@ Every workflow in the list of the review is walked through by the window tests, 
 
 ## What ran
 
-[All runs on GitHub](https://github.com/MadhurSikarwar/yosegi/actions) are public. `main` moves only to a commit whose own run has passed in all nine jobs. [The run of `3782e98`](https://github.com/MadhurSikarwar/yosegi/actions/runs/51968767062) passed in all nine.
+[All runs on GitHub](https://github.com/MadhurSikarwar/yosegi/actions) are public. Up to `7b9e94f`, `main` moved only to commits whose own run had passed in all nine jobs. The join of the plugin processes was put on `main` before its run. [The run of `3782e98`](https://github.com/MadhurSikarwar/yosegi/actions/runs/51968767062) passed in all nine.
+
+This table is about `3782e98`.
 
 | Check | Where | Result |
 |---|---|---|
@@ -186,9 +188,16 @@ The best of three goes the other way in about half of the rows, and none of the 
 
 **The sound is the same.** A recording of 36 seconds went through both versions: as it is, in pieces, with effects, slower, higher, like a tape, edited in the spectrum, and as WAV, FLAC, MP3, AAC and Opus with and without a loudness. All 24 results are the same to the last bit, except for the random number that every Opus file carries.
 
+### After the join
+
+Run here on the joined version, and passed: the window tests of plugins, inside and outside (`plugins`, `faulty`, `untrusted`, and all `apart-` groups but `apart-speed`), and the engine tests of processes, the cage, the messages to plugins, delays and files. Two tests had failed at first. The new one, about plugins on other tracks, had not told Yosegi of its plugin. The one about drives of other kinds, over a network path, asks that both of two programs get to save. The other one got 50 turns and Yosegi 2. It now waits longer between its turns, as it would over a network, and has to get 5 of them there and not 20. That nothing of it may be lost is unchanged.
+
+After these runs one line changed, which reads the two settings for plugins at the start. It was compiled and not tested. **Not run on the joined version:** the other engine and window tests, the sanitizers, the search for races, the hour of sound, the comparison of the sound, installing and upgrading.
+
 ## What remains
 
-- **Plugins run inside Yosegi** until the branch is joined, and switched on by somebody. After that they keep the rights of the user. That is no sandbox either.
+- **The joined version has not been through all tests.** See above.
+- **Plugins run inside Yosegi** until somebody switches the other way on. There, too, they keep the rights of the user. It is no sandbox.
 - **Nothing is signed.** Only the owner can get a certificate.
 - **Stretching loses level**, up to 1.35 LU on real recordings.
 - **FAT32 and exFAT** have no journal and no rights. A loss of power can harm the folder, whatever Yosegi does.
@@ -201,7 +210,7 @@ The best of three goes the other way in about half of the rows, and none of the 
 
 ### What should come next
 
-1. Join the branch with the plugin processes, let it be used for a while, and then make it the usual way.
+1. Run all tests on the joined version. Then let the plugin processes be used for a while, and make them the usual way.
 2. A certificate, a workflow of its own for releases, and attestations by GitHub.
 3. Make up for the level that stretching loses, with a version in each clip, so that existing projects stay as they are.
 4. An afternoon with real accidents: pull the cable of a sound card, close the lid, pull out a memory stick while saving, switch off the power of a spare computer.
@@ -210,7 +219,7 @@ The best of three goes the other way in about half of the rows, and none of the 
 
 | Gate | |
 |---|---|
-| All jobs of CI pass on the very commit | Yes, for `3782e98`, and `main` waits for the run of the commit with this page |
+| All jobs of CI pass on the very commit | Yes, for `3782e98`. **Not known for the join of the plugin processes**, which went to `main` before its run |
 | No known critical or high mistake is open | Yes. A, B and C are mended and have tests |
 | No reproducible loss of data | Yes, within the limits under 3 |
 | No finds of sanitizers | Yes |
@@ -222,4 +231,4 @@ The best of three goes the other way in about half of the rows, and none of the 
 | Installing and upgrading | Yes |
 | Limits are written down | Here, and in the other pages |
 
-**For use and for testing by others: yes.** The version before should be replaced because of A alone. **For handing out widely: not before it is signed**, because Windows warns about it until then, and rightly so. Whoever uses plugins should know that a bad one can still do harm.
+**For use and for testing by others: yes for `3782e98`, and for the joined version once its tests have passed.** The version before should be replaced because of A alone. **For handing out widely: not before it is signed**, because Windows warns about it until then, and rightly so. Whoever uses plugins should know that a bad one can still do harm.

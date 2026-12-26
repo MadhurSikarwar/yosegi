@@ -3,6 +3,7 @@
 // because there is none for Windows. The engine and the player are the same files that the program is made of.
 #include "core/Automation.h"
 #include "core/Player.h"
+#include "../Trips.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,8 @@ static Source sound (const juce::File& f, int64 frames, int channels, double hz)
 int main (int argc, char** argv)
 {
     const int seconds = argc > 1 ? std::atoi (argv[1]) : 15; const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("yosegi-race-" + newId()); dir.createDirectory(); const auto a = sound (dir.getChildFile ("a.f32"), 48000 * 6, 2, 220), b = sound (dir.getChildFile ("b.f32"), 48000 * 4, 1, 330);
+    // The two ends of the way to a plugin in another process. Here they are two threads, so that their use of the shared memory is watched too.
+    if (argc > 2 && std::string (argv[2]) == "apart") { dir.deleteRecursively(); int bad = 0; for (int ahead : { 0, 2 }) { const auto t = test::trips (seconds, ahead); std::printf ("apart, %d blocks ahead: %lld blocks, %lld late, %lld values wrong\n", ahead, (long long) t.blocks, (long long) t.late, (long long) t.wrong); bad += t.wrong || t.blocks == 0; } return bad; }
     Project p; p.bpm = 120; auto clipOf = [] (const Source& s, int64 at) { Clip c; c.id = newId(); c.source = c.dry = s; c.start = at; c.length = s.frames; return c; };
     auto t = makeTrack ("one", 0); t.id = "one"; t.clips = { clipOf (a, 0) }; t.clips[0].effects = { makeEffect (FxType::compressor) }; t.effects = { makeEffect (FxType::eq), makeEffect (FxType::reverb), makeEffect (FxType::delay) }; t.sends = { { "bus", -6, false } }; p.add (t); auto u = makeTrack ("two", 1); u.id = "two"; u.clips = { clipOf (b, 9000) }; u.monitor = true; u.volume = { { 0, 0 }, { 96000, -12 } }; p.add (u); auto k = makeTrack ("bus", 2, Track::Kind::bus); k.id = "bus"; k.effects = { makeEffect (FxType::chorus) }; p.add (k); auto n = makeTrack ("notes", 3, Track::Kind::instrument); n.id = "notes"; n.effects = { makeEffect (FxType::synth) }; Clip c; c.id = "c"; c.midi = true; c.length = 48000 * 4; for (int i = 0; i < 16; ++i) c.notes.push_back ({ i * 9000, 8000, 50 + i, 100 }); n.clips = { c }; p.add (n); p.edit ("master")->effects = { makeEffect (FxType::limiter) };
     Engine e (48000); e.setProject (p); Player play (e); StereoMeter stereo; std::atomic<bool> done { false }; std::atomic<int64> blocks { 0 }, outside { 0 }, odd { 0 }, late { 0 }; std::atomic<double> longest { 0 };

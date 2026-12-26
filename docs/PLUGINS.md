@@ -1,105 +1,169 @@
-# VST3 plugins: what protects Yosegi from them, and how they move out of it
+# VST3 plugins: what a faulty one can do to Yosegi, and what it cannot
 
-A plugin is somebody else's program that runs inside a host. This page says what Yosegi does today when one is faulty, what it does not do yet, and how the rest is to be built.
+A plugin is somebody else's program that runs inside a host. Yosegi can run it in one of two places:
 
-## Today
+- **Inside**, in Yosegi's own process. This is how it was from the beginning, and it is what happens when nothing is changed.
+- **Outside**, in a process that this plugin has for itself. "Run each in a process of its own" switches it on, in the menu for adding an effect, under "VST3 plugins". It holds for plugins that start from then on, effects as well as instruments.
 
-| Moment | What happens | Where the plugin runs |
+Both sound the same to the last bit. "Before it becomes the usual way", at the end, says what is missing.
+
+## What it is, and what it is not
+
+**It keeps faults apart.** A plugin outside that crashes, hangs, writes where it should not or fills the memory does so in its own process. Yosegi goes on playing, says so, and starts it again.
+
+**It does not keep rights apart, and is no sandbox.** Inside or outside, a plugin may do whatever the user may do: read files, write them, use the network. A malicious one is held back by neither way. That is why Yosegi only runs plugins that somebody let it find on this computer, and never a file that a project points at. Taking rights away (a low integrity level, an AppContainer) breaks the licence checks and sample folders of many plugins. It is not built and not promised.
+
+| | Inside | Outside |
 | --- | --- | --- |
-| Searching for plugins | A second, hidden Yosegi looks at each file, up to four at once, with 60 seconds for each. One that crashes or does not answer is left out and named. | Outside |
-| First start with given settings | The hidden Yosegi starts the plugin, gives it the settings, plays a second of noise and a note, resets it and asks for its settings. Only what survives that is started in Yosegi. | Outside |
-| Adding one from the menu | The same trial, unless this version of the plugin has passed it before. The window waits for it, as it does for the start itself. | Outside |
-| Opening a project | All its plugins are tried out like that before the project appears, with the settings from the project. Settings that came out of a running plugin on this computer need no trial. | Outside |
-| Real start | Guarded: a fault ends in a message. | Inside |
-| Playing, recording, exporting | Every call is guarded. A plugin that fails is never called again. The engine takes the path it uses for a switched off effect, which has the same delay, so nothing shifts. | Inside |
-| A plugin that hangs | After four seconds it is said. The window goes on, the project can be saved with the settings the plugin had last, and Yosegi can be closed. There is no sound until then. | Inside |
-| Settings and window | Guarded. Of a plugin that has failed, the last good settings are saved. | Inside |
+| Crashes | Caught where possible. Yosegi goes on with whatever is left behind, and advises to save and start again | Only its own process ends. It is started again within about a tenth of a second and goes on with its last settings |
+| Overflows its stack, or ends the process on purpose | Takes Yosegi with it | The same as a crash |
+| Writes into memory that is not its own | Yosegi can fail later, somewhere else | It can only reach its own process, and the shared memory, where nothing is believed |
+| Hangs while it plays | No more sound until it comes back | Heard dry after half a block, given up and started again after two seconds |
+| Its window hangs | Yosegi hangs | Its sound goes on. After five seconds it is said |
+| Takes too long | The sound card stutters | The same as hanging: nobody waits longer than half a block for it |
+| Gives out values that are no sound | Silenced, and said | The same |
+| Fills the memory | Yosegi has none left | It gets no more than half of what the computer has |
+| Fails in an export | It is left out | The export stops with its name, and no file is made |
+
+## Before a plugin runs at all
+
+| Moment | What happens |
+| --- | --- |
+| Searching for plugins | A second, hidden Yosegi looks at each file, up to four at once, with 60 seconds for each. One that crashes or does not answer is left out and named. |
+| First start with given settings | The hidden Yosegi starts the plugin, gives it the settings, plays a second of noise and a note, resets it and asks for its settings. Only what survives that is used. |
+| Opening a project | All its plugins are tried out like that before the project appears. Settings that came out of a running plugin on this computer need no trial. |
 
 The hidden Yosegi is `Yosegi.exe --look-at-plugin QUESTION.xml`. It runs in a job object, so everything it starts ends with it.
 
-### What that does not cover
-
-- **A plugin can still damage memory that is not its own** and go on without a fault. Yosegi then fails later, somewhere else. The recovery copy, written every five seconds after a change, is what is left.
-- After a fault Yosegi goes on with whatever the plugin left behind. That is good enough to save the project, and the message says to start again.
-- A stack overflow is not caught, and neither is a plugin that ends the process on purpose.
-- A plugin that hangs holds the thread of the sound card.
-- **None of this is a sandbox.** Inside or outside, a plugin has the rights of the user. That is why Yosegi only runs plugins that somebody let it find on this computer, and never a file that a project points at.
-
-The tests are in the group `faulty` of `yosegi_window_tests`. The test plugin crashes while it is loaded, given settings and played, and hangs, when it is told to.
-
-## The aim: every plugin in a process of its own
-
-### Shape
+## Outside: how it is made
 
 ```
-Yosegi.exe                                   Yosegi.exe --plugin-host
-  audio thread ── Remote (a Processor) ─┐      sound thread ── plugin.processBlock
-                                        ├─ shared memory: sound, notes, curves, state of each block
-                                        ├─ two events: "asked" and "done"
-  message thread ── control pipe ───────┘      message thread ── start, settings, window
-  watch thread ── process handle, times
+Yosegi.exe                                        Yosegi.exe --plugin-host
+  thread of the sound card ── Ferry ───┐            sound thread ── plugin.processBlock
+                                       ├─ shared memory: a ring of 16 blocks, the delay, the controls, a pulse
+                                       ├─ two events: "asked" and "done"
+  message thread ── Remote ── Link ────┘─ two pipes ── message thread ── start, settings, window
 ```
 
-- **One process for each plugin** by default. A setting can put all of one maker into one process, for those that share a licence dialog or much memory.
-- `Remote` is another `Processor`, made by `Plugins::create`. The engine does not change. That is what makes the move possible in small steps.
+| File | What is in it |
+| --- | --- |
+| `src/core/Crossing.h` | The shared memory with both its ends, and `Ferry`, which does everything that the thread of the sound card does. It knows nothing of Windows, so ThreadSanitizer can watch it |
+| `src/core/Wire.h` | The messages, and everything that reads them |
+| `src/core/Patience.h` | How long may be waited |
+| `src/app/Remote.cpp` | The process of a plugin seen from Yosegi: starting, settings, failing, starting again |
+| `src/app/PluginHost.cpp` | The other process |
 
-### Sound
+To the engine a plugin outside is an effect like any other. It learned three things for this: that the delay of an effect can change, to tell beforehand which plugins it will ask for, and not to start those that a render does not hear.
 
-- A block of shared memory per plugin, made by Yosegi without a name and handed over as an inherited handle. It holds a version, sizes, two channels in and out for up to `kBlock` frames, 1024 notes, 256 changes of parameters, a counter of what was asked and one of what is done.
-- The audio thread writes the block, raises the counter, sets `asked` and waits for `done`. The host does the reverse. Both threads register with MMCSS as "Pro Audio".
-- Nothing is allocated or locked on the way. Counters and sizes that come from the other side are checked against their limits, because a faulty plugin can write anywhere in its own process.
+### Sound, notes and curves
 
-**Waiting is affordable.** `scripts/bench/plugin-roundtrip.cpp`, measured on 2026-12-26 on the development computer (12 threads, Windows 11), one block of 128 frames every 2.67 ms, 7499 blocks:
+- The memory has no name. The other process gets it as an inherited handle. It begins with a version, its size, the sample rate and the longest block, and the other side ends at once when one of them is not what it expects.
+- Each place in the ring holds up to 128 frames in and out, 1024 notes, and 256 changes of controls. What does not fit goes with the next block. Longer blocks of the sound card are cut into several.
+- Yosegi fills a place and raises `asked`; the other side works and raises `done`. Both threads belong to the class that Windows keeps for sound. Nothing on that way takes memory, locks, or waits without a limit.
+- **Nothing from the other side is believed.** Yosegi finds its way with its own counters. Of the shared memory it reads `done`, which has to lie between what was answered and what was asked, the sound, which is looked at after it has been copied, and a few numbers with limits. The start, the settings and the rate never come from there.
 
-| | median | 99 % | 99.9 % | longest |
-| --- | --- | --- | --- | --- |
-| Quiet computer | 0.042 ms | 0.133 ms | 0.266 ms | 0.436 ms |
-| 12 busy threads | 0.016 ms | 0.043 ms | 0.064 ms | 0.265 ms |
+### Waiting, or one block later
 
-So a plugin costs 2 to 5 % of a block more in most cases. Several plugins in a row on one track are better served in one trip, which is step 5. Where a block has to be handed over anyway, a pipeline with one block of delay (2.67 ms) is the alternative. It is not the default, because it adds delay to monitoring.
+Usually the thread of the sound card waits for each plugin, and nothing is added to its delay. Plugins in a row then cost one trip each, one after the other.
+
+"Do not wait for them (adds delay)", in the same menu, gives each plugin one block of the sound card more. What was handed over in one block is fetched in the next. Nobody waits, and all plugins work at the same time on different cores. Each adds a block of delay, in whole pieces of 128 frames, which the engine makes up for everywhere. In a row these delays add up, and whoever listens to a microphone through Yosegi hears them. With blocks longer than 1024 frames there is time enough anyway, so nothing is added.
 
 ### Time limits
 
 | | Playing | Exporting |
 | --- | --- | --- |
-| A block is late after | half the time of the device's block | 10 s |
-| What is heard then | the delayed dry sound, without a click | nothing: the export stops with the name of the plugin |
-| The plugin is given up after | 50 late blocks in a row, or when its process ends | its process ends |
+| A block is late after | half a block of the sound card, and less when others have used up that time already | 10 seconds |
+| What is heard then | the dry sound with the same delay, without a click | nothing: the work stops with the name of the plugin |
+| It is given up after | 50 late blocks in a row that last two seconds, or when its process ends | its process ends |
 
-An answer that comes late is recognised by its counter and dropped.
+One that is late is not asked again until it has answered, so it costs that time once. All waiting together has 85 % of the block, less what those that are well usually need. Two that hung and one that ended at the same moment, among twenty-four, took 2.3 to 2.7 ms of a block of 2.67.
 
-### When it dies
+### When it fails
 
-1. The watch thread waits on the process handle and learns of it at once, also while nothing plays.
-2. The audio thread sees a flag and plays the dry sound with the same delay. The delay that the engine knows does not change.
-3. The message thread starts the process again with the last good settings, at most three times in ten minutes. After that it stays off until somebody presses "Start again".
-4. The last good settings are fetched whenever the plugin says that something has changed, at most once a second, and before each save.
+1. The thread of the sound card waits on the process as well as on the answer, so it learns of the end at once. While nothing plays, the window looks twenty times a second.
+2. The dry sound takes over with the same delay. The step to it fades out within some milliseconds, so there is no click, and nothing shifts against the other tracks.
+3. Another process starts with the last settings, three times in ten minutes at most. The settings are fetched whenever somebody has changed something, once a second at most, and before each save. When a plugin did not last ten seconds with them, or they are younger than five, it gets those that it had worked with before.
+4. The controls that have curves are put where they were. When the plugin answers, its sound comes back, as soon as nothing from before is left in it.
+5. After the third time it stays off. The button in its effect says "Start again" then.
 
 ### Delay
 
-The host says how many samples of delay the plugin has when it starts, and again when that changes. Yosegi then builds a new plan, as it does today, which fades from one to the other.
+The other side says how much delay the plugin has, with each block. When it grows, the engine makes a new plan within a twentieth of a second. When it becomes shorter, the sound of the plugin is held back by the difference until the song stops, so nothing jumps. An export in which a delay grows starts from the beginning with the longer one. As with every new plan, the delay lines of other tracks begin empty when their length changes, which is heard as a short gap.
 
 ### Windows
 
-The window of a plugin already is a window of its own and not a part of Yosegi's. The host process opens it. Yosegi passes its own window as the owner, so that the plugin stays in front of it. Keys that the plugin does not use go back over the control pipe.
+The window opens in the process of the plugin, always in front, as it does inside. **It is not owned by Yosegi's window**, although the first plan said so: Windows then ties the input of both threads together, and a plugin that hangs would hang Yosegi. A pulse in the shared memory shows whether its thread still moves. Controls that are moved in the window are written to the shared memory, so Yosegi knows them, fetches the settings and counts the project as changed.
 
-### Control pipe
+### Messages
 
-Messages with a length before them, at most 64 MB (the limit for settings today), read on a thread of their own and never on the audio thread: `start`, `started {delay, channels, parameters}`, `settings`, `changed`, `open window`, `close window`, `rate`, `end`. Every question has a time limit. A message that breaks the rules ends the process.
+Through two pipes without names, each with a mark, a kind, a number and a length: `start`, `started`, `problem`, `settings`, `open`, `close`, `end`. Each kind has its own longest length, 65 MB for `start`, 64 MB for `settings` and none at all for `close`. An answer carries the number of its question, so a late one is not taken for a new one. After a message that breaks the rules nothing more is read, and the process is ended.
 
-### Security
+### What the process gets
 
-The process starts in a job object with a limit for memory, without the right to start others, and with only the handles it needs. Taking rights away from it (a low integrity level or an AppContainer) breaks the licence checks and sample folders of many plugins, so it stays an option for later and is not promised.
+Copies of five handles, each with no more rights than it needs, and no others: the shared memory, one event that it can only wait for, one that it can only set, and its two ends of the pipes. What it prints goes nowhere. It runs in a job object with everything that it starts, 64 programs at most, because some plugins draw their window with a browser. All of them end with the plugin, and with Yosegi, however that ends. A process that is no longer needed is asked to put its things away and has two seconds for it.
 
-## Steps
+## What it costs
 
-Each step is of use by itself and can be taken back.
+`yosegi_window_tests apart-speed` measures it, on the development computer (Ryzen 5 4600H, 12 threads, Windows 11, on mains). One block of the sound card with all plugins in it, 2000 blocks each, with the three ways in turns of 25 blocks, so that whatever else the computer does meets all of them alike. Milliseconds:
 
-1. **Done.** Search and trial outside, guards inside, tests with a plugin that fails.
-2. `Remote` and the host, for effects, behind a setting that is off. Done when a mix with it is the same to the last bit as without it, the race test has no reports, and the 99.9 % time of a block with ten plugins stays under a quarter of the block.
-3. Windows, settings, delay and curves over the control pipe. Done when all tests of the group `plugins` pass both ways.
-4. Death and restart, with the tests of the group `faulty` for both ways. Then on by default, with the old way as the setting.
-5. Instruments, several plugins in one trip, and one process for each maker.
-6. The old way goes, and with it the guards.
+| Plugins | Frames, and how long they last | Way | p50 | p95 | p99 | p99.9 | Longest | Late |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 128, 2.67 ms | inside | 0.040 | 0.076 | 0.106 | 0.164 | 0.217 | 0 |
+|  |  | outside | 0.073 | 0.146 | 0.252 | 0.325 | 0.539 | 0 |
+|  |  | one block later | 0.036 | 0.073 | 0.108 | 0.223 | 0.261 | 0 |
+| 10 in a row | 64, 1.33 ms | inside | 0.082 | 0.160 | 0.197 | 0.282 | 0.418 | 0 |
+|  |  | outside | 0.306 | 0.511 | 0.601 | 0.715 | 0.729 | 0 |
+|  |  | one block later | 0.104 | 0.177 | 0.209 | 0.317 | 0.344 | 0 |
+| 10 in a row | 128, 2.67 ms | inside | 0.094 | 0.158 | 0.196 | 0.251 | 0.330 | 0 |
+|  |  | outside | 0.337 | 0.530 | 0.688 | 0.873 | 1.094 | 0 |
+|  |  | one block later | 0.120 | 0.189 | 0.240 | 0.307 | 0.386 | 0 |
+| 10 in a row | 256, 5.33 ms | inside | 0.127 | 0.227 | 0.269 | 0.348 | 0.379 | 0 |
+|  |  | outside | 0.571 | 0.983 | 1.160 | 1.336 | 1.405 | 0 |
+|  |  | one block later | 0.191 | 0.346 | 0.418 | 0.545 | 0.612 | 0 |
+| 10 in a row | 512, 10.67 ms | inside | 0.212 | 0.415 | 0.519 | 0.594 | 0.674 | 0 |
+|  |  | outside | 1.039 | 1.598 | 1.804 | 1.992 | 2.214 | 0 |
+|  |  | one block later | 0.332 | 0.613 | 0.741 | 0.847 | 0.912 | 0 |
+| 16 tracks with 1 | 128, 2.67 ms | inside | 0.152 | 0.254 | 0.294 | 0.374 | 0.482 | 0 |
+|  |  | outside | 0.562 | 0.874 | 1.051 | 1.214 | 1.270 | 0 |
+|  |  | one block later | 0.189 | 0.313 | 0.372 | 0.445 | 0.481 | 0 |
+| 8 tracks with 3 | 64, 1.33 ms | inside | 0.107 | 0.192 | 0.245 | 0.310 | 0.349 | 0 |
+|  |  | outside | 0.445 | 0.720 | 0.917 | 1.245 | 1.284 | 0 |
+|  |  | one block later | 0.160 | 0.264 | 0.322 | 0.410 | 0.452 | 0 |
+| 8 tracks with 3 | 128, 2.67 ms | inside | 0.157 | 0.271 | 0.337 | 0.402 | 0.552 | 0 |
+|  |  | outside | 0.664 | 0.980 | 1.160 | 1.397 | 1.472 | 0 |
+|  |  | one block later | 0.210 | 0.355 | 0.452 | 0.534 | 0.621 | 0 |
 
-What would stop it: a plugin that needs its host's process (some with their own shared engine) runs the old way through a list of exceptions. The benchmark has to be repeated on a slow laptop on battery before step 4, because nothing here shows how that behaves.
+What follows from it:
+
+- **One block later costs the sound card about as much as inside**, also with twenty-four plugins and the shortest blocks: 0.01 to 0.13 ms more for each block in the middle. In four runs with sixteen measurements each, a plugin was late once. The aim of the first plan was ten plugins in less than a quarter of a block for 99.9 % of all blocks. This run meets it at every length. Of all sixteen measurements thirteen did; the other three were made while a program was being built, or had a pause in them.
+- **Waiting is good enough for some plugins and longer blocks, and not for many with short ones.** Ten in a row with 128 frames took 0.55 to 0.87 ms in the four runs, and a quarter of the block is 0.67. Twenty-four with 64 frames took 1.2 to 2.0 ms of the 1.33 that there are, and up to sixteen blocks were late. Whoever uses that many with blocks that short should not let Yosegi wait.
+- **It takes more of the processor.** Ten plugins that do almost nothing, with blocks of 128 frames, take 3 % of one core inside, 26 % outside, and 19 % one block later. Nearly all of that goes into waking: 40 to 55 µs for each plugin and block, against 7 to 19 when the blocks follow without a pause. With shorter blocks it is more. A process that only waits takes 0.7 % of a core, because JUCE looks sixty times a second for controls that have changed.
+- Each process takes 5 MB of its own, besides what the plugin needs. Ten start together in 0.2 to 0.4 seconds, against 0.1 inside.
+- In one of the other runs a single block took 34.7 ms. No plugin was late in it, and nothing here waits that long, so the whole thread stood still.
+
+Against the time that waiting takes, this was tried, also in turns: watching the counter for 0.1 ms before going to sleep, which is what is built; waking the next plugin while the one before works, which Windows then puts on the core that the other one needs; keeping all processes on one core, near the thread that plays or away from it; and keeping them out of the saving of power. None of the others was better. Of about 30 µs for each plugin, 14 pass until its process is awake, and 10 are its work on a core that has just been asleep.
+
+## Tests
+
+| | |
+| --- | --- |
+| `yosegi_tests apart` | The ring and the messages: order, limits, noise and damaged numbers in every place, no click, a changing delay, both ends at the same time |
+| `yosegi_tests latency` | The engine with effects whose delay changes |
+| `tests/race` | Both ends under ThreadSanitizer |
+| `yosegi_fuzz`, inputs that begin with W | The messages |
+| `yosegi_window_tests plugins,faulty` | Inside |
+| `apart-plugins`, `apart-faulty`, `apart-export`, `apart-instruments` | The same outside, through Yosegi's window |
+| `apart-sound` | The same to the last bit: curves, switching, clips, blocks of every size, notes, keyboard, four sample rates, both ways of handing over |
+| `apart-failing` | Ended while it plays, standing still, never answering, crashing each time, too slow, values that are no sound, three of twenty-four failing at once, a clean end |
+| `apart-window` | The window, controls, settings that it does not survive, a window that hangs |
+| `apart-work` | A changing delay while playing and exporting, exports with every kind of failure, programs that break the rules |
+| `apart-others` | Plugins of other makers, those that are installed and those in the folder that YOSEGI_MORE_PLUGINS names |
+
+## Before it becomes the usual way
+
+- **More plugins of other makers.** Tried so far: Vital, and five demonstrations that come with JUCE. Not tried: plugins with a licence dialog, with a dongle, with a sample library, or with a window made by a browser.
+- **A slow computer, and one on battery.** Everything was measured on one.
+- **A sound card with very short blocks.** The tests give the time themselves; no ASIO card was used.
+- **A list of exceptions** for plugins that need the process of their host, or that have to share one with others of the same maker.
+- The position and tempo of the song are given to plugins neither inside nor outside, so effects that follow the beat run by their own clock.
+- Inside stays until all that is known. Then it can go, and the guards with it.

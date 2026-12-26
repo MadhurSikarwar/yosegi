@@ -125,18 +125,22 @@ endif()
 
 # Drives the real interface in a window that stays off the screen.
 juce_add_console_app(yosegi_window_tests PRODUCT_NAME yosegi_window_tests)
-target_sources(yosegi_window_tests PRIVATE tests/window/window.cpp)
+target_sources(yosegi_window_tests PRIVATE tests/window/window.cpp tests/window/apart.cpp)
 target_include_directories(yosegi_window_tests PRIVATE tests)
 target_link_libraries(yosegi_window_tests PRIVATE yosegi_app)
 if(MSVC AND YOSEGI_ASAN)
     target_compile_options(yosegi_window_tests PRIVATE /bigobj)
 endif()
 
-# A small effect that halves the level twice and delays by 100 samples, to test plugin hosting.
+# A small effect that halves the level twice and delays by 100 samples, and a small instrument, to test plugin hosting.
 juce_add_plugin(yosegi_test_plugin FORMATS VST3 PRODUCT_NAME "Test Attenuator" COMPANY_NAME "Yosegi" PLUGIN_MANUFACTURER_CODE Yosg PLUGIN_CODE Tatt)
-target_sources(yosegi_test_plugin PRIVATE tests/plugin/plugin.cpp)
-target_link_libraries(yosegi_test_plugin PRIVATE juce::juce_audio_utils yosegi_options juce::juce_recommended_config_flags)
+juce_add_plugin(yosegi_test_synth FORMATS VST3 PRODUCT_NAME "Test Synth" COMPANY_NAME "Yosegi" PLUGIN_MANUFACTURER_CODE Yosg PLUGIN_CODE Tsyn IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE)
+foreach(plugin yosegi_test_plugin yosegi_test_synth)
+    target_sources(${plugin} PRIVATE tests/plugin/plugin.cpp)
+    target_link_libraries(${plugin} PRIVATE juce::juce_audio_utils yosegi_options juce::juce_recommended_config_flags)
+endforeach()
 get_target_property(TEST_PLUGIN_FILE yosegi_test_plugin_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
-target_compile_definitions(yosegi_window_tests PRIVATE YOSEGI_TEST_PLUGIN="${TEST_PLUGIN_FILE}" YOSEGI_FAKE_PYTHON="$<TARGET_FILE:yosegi_fake_python>")
-add_dependencies(yosegi_window_tests yosegi_test_plugin_VST3 yosegi_fake_python)
+get_target_property(TEST_SYNTH_FILE yosegi_test_synth_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+target_compile_definitions(yosegi_window_tests PRIVATE YOSEGI_TEST_PLUGIN="${TEST_PLUGIN_FILE}" YOSEGI_TEST_SYNTH="${TEST_SYNTH_FILE}" YOSEGI_FAKE_PYTHON="$<TARGET_FILE:yosegi_fake_python>")
+add_dependencies(yosegi_window_tests yosegi_test_plugin_VST3 yosegi_test_synth_VST3 yosegi_fake_python)
 put_helper_beside(yosegi_window_tests)

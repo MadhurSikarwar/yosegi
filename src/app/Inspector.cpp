@@ -29,7 +29,7 @@ public:
     {
         const auto& sp = spec (kind); for (auto* c : std::initializer_list<juce::Component*> { &power, &fold, &more }) addAndMakeVisible (c); power.onClick = [this] { s.editEffect (track, id, [] (Effect& q) { q.bypass = ! q.bypass; }); }; power.setTitle (String (sp.label) + " on"); fold.setTitle ("Show or hide " + String (sp.label)); fold.onClick = [this] { open = ! open; layoutChildren(); owner.layoutPage(); }; more.onClick = [this] { menu(); };
         if (kind == FxType::eq) { eq = std::make_unique<EqGraph> (s, track, id); eq->onHeight = [this] { owner.layoutPage(); }; addAndMakeVisible (*eq); }
-        if (kind == FxType::sampler) { extra = std::make_unique<ui::Button> ("Load a sound..."); extra->onClick = [this] { s.openDialog ("sample", track + ":" + id); }; } if (kind == FxType::room) { extra = std::make_unique<ui::Button> ("Load a room recording..."); extra->onClick = [this] { s.openDialog ("room", track + ":" + id); }; } if (kind == FxType::denoise) { extra = std::make_unique<ui::Button> ("Learn noise"); extra->onClick = [this] { s.learnNoise (track, id); }; } if (kind == FxType::plugin) { extra = std::make_unique<ui::Button> ("Open window"); extra->onClick = [this] { if (auto* q = effect()) if (! s.plugins.showWindow (*q, s.audio.engine().processor (id))) s.say ("This plugin is not loaded. " + s.plugins.lastError, true); }; } if (extra) addAndMakeVisible (*extra);
+        if (kind == FxType::sampler) { extra = std::make_unique<ui::Button> ("Load a sound..."); extra->onClick = [this] { s.openDialog ("sample", track + ":" + id); }; } if (kind == FxType::room) { extra = std::make_unique<ui::Button> ("Load a room recording..."); extra->onClick = [this] { s.openDialog ("room", track + ":" + id); }; } if (kind == FxType::denoise) { extra = std::make_unique<ui::Button> ("Learn noise"); extra->onClick = [this] { s.learnNoise (track, id); }; } if (kind == FxType::plugin) { extra = std::make_unique<ui::Button> ("Open window"); extra->onClick = [this] { auto* live = s.audio.engine().processor (id); if (Plugins::isOff (live)) { Plugins::startAgain (live); return; } if (auto* q = effect()) if (! s.plugins.showWindow (*q, live)) s.say ((live ? String() : String ("This plugin is not loaded. ")) + s.plugins.lastError, true); }; } if (extra) addAndMakeVisible (*extra);
         for (size_t i = 0; i < sp.params.size(); ++i)
         {
             const auto& p = sp.params[i]; if (p.options.size() > 4) { juce::StringArray n; for (auto* q : p.options) n.add (q); auto* g = new Choice (p.label); g->setItems (n); g->onChange = [this, i, g] { s.editEffect (track, id, [&] (Effect& q) { q.params[i] = g->index(); }); }; lists.add (g); addAndMakeVisible (g); controls.push_back (g); continue; }
@@ -68,6 +68,7 @@ public:
     }
     void tick()
     {
+        if (kind == FxType::plugin) { const bool off_ = Plugins::isOff (s.audio.engine().processor (id)); if (off_ != std::exchange (asleep, off_)) { extra->setButtonText (off_ ? "Start again" : "Open window"); layoutChildren(); } }
         // Controls follow their curves.
         if (const auto* t = s.project().track (track); t && ! t->lanes.empty()) { int r = 0; const auto& ps = spec (kind).params; for (size_t i = 0; i < ps.size(); ++i) if (ps[i].options.empty()) { if (const auto& p = lanePoints (*t, lane (i)); ! p.empty() && r < rows.size()) rows[r]->show (curveAt (p, s.audio.heard(), false, ps[i].log)); ++r; } }
         if (kind != FxType::compressor && kind != FxType::limiter && kind != FxType::gate && kind != FxType::multiband && kind != FxType::deesser) return; const float now = s.playing() ? s.audio.engine().reduction (id) : 0.f, next = std::min (now, shownGr * 0.9f); if (std::abs (next - shownGr) > 0.05f) { shownGr = next; repaint (header); } }
@@ -86,7 +87,7 @@ public:
 
 private:
     struct Dot : juce::Button { Dot() : juce::Button ({}) { setTooltip ("Turn on or bypass"); } void paintButton (Graphics&, bool, bool) override {} };
-    Session& s; Inspector& owner; Dot power; ui::Button fold { "Hide", ui::Button::Style::quiet }, more { Icon::more, "Effect menu" }; std::unique_ptr<EqGraph> eq; std::unique_ptr<ui::Button> extra; std::unique_ptr<Choice> side; std::vector<String> sources; juce::OwnedArray<ParamRow> rows; juce::OwnedArray<Segments> choices; juce::OwnedArray<Choice> lists; static bool tall (juce::Component* c) { return dynamic_cast<ParamRow*> (c) == nullptr; } std::vector<juce::Component*> controls; bool open = true, off = false, target = false; String label, status; juce::Rectangle<int> header, statusArea; float shownGr = 0;
+    Session& s; Inspector& owner; Dot power; ui::Button fold { "Hide", ui::Button::Style::quiet }, more { Icon::more, "Effect menu" }; std::unique_ptr<EqGraph> eq; std::unique_ptr<ui::Button> extra; std::unique_ptr<Choice> side; std::vector<String> sources; juce::OwnedArray<ParamRow> rows; juce::OwnedArray<Segments> choices; juce::OwnedArray<Choice> lists; static bool tall (juce::Component* c) { return dynamic_cast<ParamRow*> (c) == nullptr; } std::vector<juce::Component*> controls; bool open = true, off = false, target = false; String label, status; juce::Rectangle<int> header, statusArea; float shownGr = 0; bool asleep = false; // a plugin that stays off
 };
 
 class Inspector::FxPage : public Page
@@ -225,6 +226,6 @@ void Inspector::presetMenu()
 void Inspector::addMenu()
 {
     juce::PopupMenu m; for (auto& f : allSpecs()) if (f.type != FxType::plugin && f.type != FxType::synth && f.type != FxType::sampler) item (m, f.label, [this, t = f.type] { s.addEffect (s.effectOwner(), makeEffect (t)); }); m.addSeparator(); std::map<String, juce::PopupMenu> makers; for (auto& d : s.plugins.known.getTypes()) if (! d.isInstrument) item (makers[d.manufacturerName.isEmpty() ? String ("Other") : d.manufacturerName], d.name, [this, d] { s.addEffect (s.effectOwner(), Plugins::effectFor (d)); }); juce::PopupMenu vst; for (auto& [n, p] : makers) vst.addSubMenu (n, p); if (! makers.empty()) vst.addSeparator();
-    item (vst, makers.empty() ? "Find VST3 plugins" : "Look again", [this] { s.findPlugins(); }); m.addSubMenu ("VST3 plugins", vst); showMenu (m, &add);
+    item (vst, makers.empty() ? "Find VST3 plugins" : "Look again", [this] { s.findPlugins(); }); item (vst, "Run each in a process of its own", [this] { s.setPluginsApart (! s.plugins.apart); }, true, {}, s.plugins.apart); item (vst, "Do not wait for them (adds delay)", [this] { s.setPluginsLater (! oneBlockLater); }, s.plugins.apart, {}, oneBlockLater); m.addSubMenu ("VST3 plugins", vst); showMenu (m, &add);
 }
 } // namespace yosegi

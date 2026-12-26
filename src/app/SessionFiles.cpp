@@ -167,8 +167,8 @@ void Session::collect()
 }
 
 /* ---------- export ---------- */
-/** Names of the plugins that a project uses, without the bypassed ones, for which something is true. */
-template <typename F> static juce::StringArray pluginsWhere (const Project& p, const Engine& e, F test) { juce::StringArray r; auto look = [&] (const std::vector<Effect>& fx) { for (auto& x : fx) if (x.type == FxType::plugin && ! x.bypass && test (e.processor (x.id))) r.addIfNotAlreadyThere (x.pluginName.isEmpty() ? String ("a plugin without a name") : x.pluginName); }; look (p.master->effects); for (auto& t : p.tracks) { look (t->effects); for (auto& c : t->clips) look (c.effects); } return r; }
+/** Names of the plugins for which something is true, among those that the engine hears and that are not bypassed. */
+template <typename F> static juce::StringArray pluginsWhere (const Project& p, const Engine& e, F test) { juce::StringArray r; auto look = [&] (const std::vector<Effect>& fx) { for (auto& x : fx) if (x.type == FxType::plugin && ! x.bypass && e.hears (x.id) && test (e.processor (x.id))) r.addIfNotAlreadyThere (x.pluginName.isEmpty() ? String ("a plugin without a name") : x.pluginName); }; look (p.master->effects); for (auto& t : p.tracks) { look (t->effects); for (auto& c : t->clips) look (c.effects); } return r; }
 juce::StringArray notRunning (const Project& p, const Engine& e) { return pluginsWhere (p, e, [] (const Processor* q) { return q == nullptr; }); }
 /** A plugin that fails halfway changes everything after it. Nobody would hear of that, so there is no file rather than such a one. */
 void mustHaveWorked (const Project& p, const Engine& e)

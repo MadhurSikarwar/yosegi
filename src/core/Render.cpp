@@ -2,7 +2,7 @@
 
 namespace yosegi
 {
-Render::Render (const Project& p, const String& target, PluginFactory* f, bool original) : engine (p.sampleRate, f) { engine.setTarget (target); engine.original = original; engine.setProject (p); engine.reset(); }
+Render::Render (const Project& p, const String& target, PluginFactory* f, bool original) : patient (f), project (p), engine (p.sampleRate, &patient) { engine.setTarget (target); engine.original = original; engine.setProject (p); engine.reset(); }
 
 /** A mono file has one channel, so its loudness is half of what the same sound measures on two. */
 static void measure (LoudnessMeter& m, const float* L, const float* R, int n, bool mono) { static constexpr float none[kBlock] {}; m.process (L, mono ? none : R, n); }
@@ -11,17 +11,20 @@ LoudnessReport Render::run (int64 start, int64 end, const Writer& write, const H
 {
     if (end <= start) throw std::runtime_error ("There is nothing to render in this range");
     // A run-up lets gates, compressors and reverbs settle before a region in the middle of a song.
-    const int64 preroll = std::min<int64> (start, (int64) std::ceil (engine.sr * 2 / kBlock) * kBlock), skip = preroll + engine.latency(), total = end - start; int64 done = 0;
-    std::vector<float> out (kBlock * 2 * 32); size_t fill = 0; float L[kBlock], R[kBlock]; LoudnessMeter meter (engine.sr);
+    const int64 preroll = std::min<int64> (start, (int64) std::ceil (engine.sr * 2 / kBlock) * kBlock), total = end - start; int64 skip = preroll + engine.latency(), done = 0;
+    std::vector<float> out (kBlock * 2 * 32); size_t fill = 0; float L[kBlock], R[kBlock]; auto meter = std::make_unique<LoudnessMeter> (engine.sr); int begun = 1;
     for (int64 i = 0, blocks = 0; done < total; i += kBlock)
     {
-        engine.process (start - preroll + i, kBlock, L, R); if (mono) for (int k = 0; k < kBlock; ++k) L[k] = R[k] = (L[k] + R[k]) * 0.5f; const int from = (int) std::clamp<int64> (skip - i, 0, kBlock); if (from == kBlock) continue;
-        const int n = (int) std::min<int64> (kBlock - from, total - done); measure (meter, L + from, R + from, n, mono);
+        engine.process (start - preroll + i, kBlock, L, R);
+        // Each time the delay is longer than ever before, so this comes to an end. One that goes on growing is not waited for.
+        if (h.again && begun < 6 && engine.settle (true)) { ++begun; h.again(); engine.setProject (project); engine.reset(); skip = preroll + engine.latency(); done = 0; fill = 0; meter = std::make_unique<LoudnessMeter> (engine.sr); i = -kBlock; continue; }
+        if (mono) for (int k = 0; k < kBlock; ++k) L[k] = R[k] = (L[k] + R[k]) * 0.5f; const int from = (int) std::clamp<int64> (skip - i, 0, kBlock); if (from == kBlock) continue;
+        const int n = (int) std::min<int64> (kBlock - from, total - done); measure (*meter, L + from, R + from, n, mono);
         for (int k = from; k < from + n; ++k) { out[fill++] = L[k]; out[fill++] = R[k]; } done += n;
         if (fill > out.size() - kBlock * 2 || done == total) { write (out.data(), (int64) fill); fill = 0; }
         if ((++blocks & 127) == 0) { if (h.cancelled && h.cancelled()) throw Cancelled(); if (h.progress) h.progress ((double) done / (double) total); }
     }
-    return meter.report();
+    return meter->report();
 }
 
 Normaliser::Normaliser (double sr, double gainDb, double ceilingDb, bool one) : meter (sr), limiter (makeFineLimiter (sr)), gain (dbToGain (gainDb)), skip (limiter->latency()), mono (one)
@@ -64,9 +67,9 @@ LoudnessReport levelFile (const juce::File& from, int64 frames, double sr, doubl
 
 LoudnessReport bounceToFile (Render& r, int64 start, int64 end, const juce::File& out, std::optional<std::pair<double, double>> target, const Render::Hooks& h)
 {
-    if (! target) { PcmWriter w (out); const auto rep = r.run (start, end, [&] (auto* x, int64 n) { w.write (x, n); }, h); w.finish(); return rep; }
+    if (! target) { std::optional<PcmWriter> w (out); auto hooks = h; hooks.again = [&] { w.emplace (out); if (h.again) h.again(); }; const auto rep = r.run (start, end, [&] (auto* x, int64 n) { w->write (x, n); }, hooks); w->finish(); return rep; }
     const auto temp = out.getSiblingFile (out.getFileNameWithoutExtension() + ".pre.f32"); struct Remove { juce::File f; ~Remove() { f.deleteFile(); } } remove { temp }; LoudnessReport first;
-    { PcmWriter t (temp); first = r.run (start, end, [&] (auto* x, int64 n) { t.write (x, n); }, { h.progress ? [&] (double p) { h.progress (p * 0.85); } : std::function<void (double)>(), h.cancelled }); t.finish(); }
+    { std::optional<PcmWriter> t (temp); first = r.run (start, end, [&] (auto* x, int64 n) { t->write (x, n); }, { h.progress ? [&] (double p) { h.progress (p * 0.85); } : std::function<void (double)>(), h.cancelled, [&] { t.emplace (temp); } }); t->finish(); }
     if (! std::isfinite (first.integrated)) throw std::runtime_error ("The mix is silent or shorter than 0.4 seconds, so its loudness cannot be set");
     return levelFile (temp, end - start, r.engine.sr, first.integrated, out, *target, r.mono, { h.progress ? [&] (double p) { h.progress (0.85 + 0.15 * p); } : std::function<void (double)>(), h.cancelled });
 }
