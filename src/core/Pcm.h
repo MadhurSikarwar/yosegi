@@ -55,6 +55,7 @@ public:
     struct Level { int factor; std::vector<float> v; }; // [frame block][channel][min, max]
     std::vector<Level> levels;
     int channels = 2;
+    size_t bytes() const { size_t n = 0; for (auto& l : levels) n += l.v.capacity() * sizeof (float); return n; }
     static std::shared_ptr<const Peaks> build (const PcmFile&, const std::function<bool()>& cancelled = {});
     /** Extremes of [a, b) for one channel, from the finest level that is cheap at this width. */
     std::pair<float, float> range (int channel, double a, double b) const;

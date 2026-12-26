@@ -630,6 +630,19 @@ void many()
     const auto id = now().tracks[1]->id; auto timed = [] (auto fn) { const auto t = juce::Time::getMillisecondCounterHiRes(); gui (fn); return juce::Time::getMillisecondCounterHiRes() - t; }; std::vector<String> ids; const double cut = timed ([&] { session->edit ([&] (Project& p) { std::vector<int64> at; for (int i = 1; i < 5000; ++i) at.push_back (i * 115); ids = splitAt (p, p.track (id)->clips[0].id, at); }); }), choose = timed ([&] { session->selectClips (ids); }), change = timed ([&] { session->edit ([] (Project& p) { p.bpm = 100; }); }), nudge = timed ([&] { session->nudge (10); }), louder = timed ([&] { session->seek (0); }); rest (300); auto draw = [&] { return timed ([] { auto& v = shell->timeline.canvas; v.createComponentSnapshot (v.getLocalBounds(), true, 1.25f); }); }; const double all = draw(); shot ("many-clips"); gui ([] { session->selectClips ({}); }); rest (300); const double none = draw();
     std::cout << "     splitting " << cut << " ms, selecting " << choose << " ms, an edit " << change << " ms, moving all " << nudge << " ms, seeking " << louder << " ms, drawing " << none << " ms, with all selected " << all << " ms" << std::endl; check ("drawing them stays quick", all < 300 && none < 300, String (none, 0) + " and " + String (all, 0) + " ms"); check ("5000 clips are split quickly", ids.size() == 5000 && cut < 500, String (cut, 0) + " ms"); check ("an edit stays quick", change < 60, String (change, 0) + " ms"); check ("moving all of them too", nudge < 250, String (nudge, 0) + " ms");
 }
+
+    // Many sounds are something else than many clips of one: each has a waveform that has to be drawn first, and that stays drawn.
+    const auto folder = work.getChildFile ("many sounds"); folder.createDirectory(); constexpr int rows = 4, inRow = 112; std::vector<Clip> each;
+    for (int i = 0; i < rows * inRow; ++i)
+    {
+        const auto f = folder.getChildFile (String (i) + ".f32"); PcmWriter w (f); const std::vector<float> x (2400, 0.3f); w.write (x.data(), (int64) x.size()); w.finish();
+        Clip c; c.id = newId(); c.source = c.dry = { f.getFullPathName(), 1200, 2 }; c.start = i % inRow * 1200; c.length = 1200; each.push_back (c);
+    }
+    gui ([&] { session->edit ([&] (Project& p) { p.tracks.clear(); for (int r = 0; r < rows; ++r) { auto t = makeTrack ("row " + String (r), r); t.height = 60; t.clips.assign (each.begin() + r * inRow, each.begin() + (r + 1) * inRow); p.add (t); } }); session->fit(); }); rest (300);
+    // Jobs are numbered, so a new one says how many there were before it.
+    auto jobsSoFar = [] { return gui ([] { return session->jobs.start ("Count", [] (const Job&) { return 0; }, [] (int) {})->id; }); };
+    for (int i = 0; i < 20; ++i) { rest (100); draw(); } const int before = jobsSoFar(); for (int i = 0; i < 20; ++i) { rest (100); draw(); }
+    const int more = jobsSoFar() - before - 1; shot ("many-sounds"); check ("448 sounds are drawn once and not again and again", more == 0, String (more) + " more in two seconds");
 void tabs()
 {
     const auto id = now().tracks[1]->id; auto open = [] { return gui ([] { auto* b = find<ui::Button> (&shell->inspector, "Clip"); return b && b->isEnabled(); }); }; gui ([&] { session->selectClips ({}); session->selectTrack (id); }); rest (100); check ("the Clip tab is off without a clip", ! open()); gui ([&] { session->selectClips ({ session->project().track (id)->clips[0].id }); }); rest (100); check ("choosing a clip opens the Clip tab", open()); gui ([] { session->selectClips ({}); }); rest (100); check ("and it closes again", ! open());

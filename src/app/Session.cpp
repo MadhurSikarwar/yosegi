@@ -602,6 +602,17 @@ void Session::zoomToRange() { if (! range) { fit(); return; } const double n = (
 std::shared_ptr<const Peaks> Session::peaks (const Source& s)
 {
     if (auto it = peakCache.find (s.path); it != peakCache.end()) return it->second; if (s.path.isEmpty() || ! peakPending.insert (s.path).second) return nullptr;
-    jobs.start ("Draw waveform", [s] (const Job& j) { const auto f = PcmFile::open (s); return f ? Peaks::build (*f, j.cancelled) : nullptr; }, [this, s] (std::shared_ptr<const Peaks> p) { if (peakCache.size() > 400) peakCache.clear(); peakCache[s.path] = p; peakPending.erase (s.path); notify (viewChange); }); return nullptr;
+    jobs.start ("Draw waveform", [s] (const Job& j) { const auto f = PcmFile::open (s); return f ? Peaks::build (*f, j.cancelled) : nullptr; }, [this, s] (std::shared_ptr<const Peaks> p) { keepPeaks (s.path, std::move (p)); peakPending.erase (s.path); notify (viewChange); }); return nullptr;
+}
+/** Waveforms of the open project stay, however many there are, because they would be asked for again at once. The others, such as those of clips that have been edited since, go once they are many or large. */
+void Session::keepPeaks (const String& path, std::shared_ptr<const Peaks> p)
+{
+    constexpr size_t enough = 400, enoughBytes = 256 << 20;
+    if (p) peakBytes += p->bytes();
+    peakCache[path] = std::move (p); if (peakCache.size() <= std::max (enough, peaksKept * 2) && peakBytes <= std::max (enoughBytes, peakBytesKept * 2)) return;
+
+    std::set<String> used { path }; for (auto& t : current->tracks) for (auto& c : t->clips) used.insert (c.source.path);
+    std::erase_if (peakCache, [&] (const auto& e) { return ! used.contains (e.first); });
+    peaksKept = peakCache.size(); peakBytes = 0; for (auto& [k, kept] : peakCache) if (kept) peakBytes += kept->bytes(); peakBytesKept = peakBytes;
 }
 } // namespace yosegi

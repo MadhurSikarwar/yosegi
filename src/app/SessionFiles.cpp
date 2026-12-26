@@ -19,7 +19,7 @@ Project Session::withPluginState() const
 void Session::replace (Project p, const File& f, bool unsaved)
 {
     // Only now is the old project really gone, and its recovery copy with it.
-    if (! unsaved || current->id != p.id) dropCopy(); slicing.reset(); audio.player().stop(); if (audio.recording()) audio.stopRecording(); plugins.closeAll(); wanted.clear(); if (referenceOn) { referenceOn = false; audio.setReference (nullptr, 0, false); } past.clear(); future.clear(); lastKey.clear(); clips.clear(); chosen.clear(); range.reset(); rangeTracks.clear(); region.reset(); lanes.clear(); peakCache.clear(); current = std::make_shared<const Project> (std::move (p)); saved = unsaved ? nullptr : current; autosaved = nullptr; file = f; savedAt = {}; track = current->tracks.empty() ? "master" : current->tracks[0]->id; bars = TempoMap (*current);
+    if (! unsaved || current->id != p.id) dropCopy(); slicing.reset(); audio.player().stop(); if (audio.recording()) audio.stopRecording(); plugins.closeAll(); wanted.clear(); if (referenceOn) { referenceOn = false; audio.setReference (nullptr, 0, false); } past.clear(); future.clear(); lastKey.clear(); clips.clear(); chosen.clear(); range.reset(); rangeTracks.clear(); region.reset(); lanes.clear(); peakCache.clear(); peakBytes = peaksKept = peakBytesKept = 0; current = std::make_shared<const Project> (std::move (p)); saved = unsaved ? nullptr : current; autosaved = nullptr; file = f; savedAt = {}; track = current->tracks.empty() ? "master" : current->tracks[0]->id; bars = TempoMap (*current);
     { const auto* t = current->track (track); audio.setKeyboardTrack (track, t && playsNotes (*t)); } audio.sync (*current); audio.engine().tapHash = Engine::hash (track); audio.player().seek (0); fit(); notify (everything);
 }
 void Session::newProject() { replace (Project(), {}, false); }
@@ -139,7 +139,7 @@ void Session::relink (const std::map<String, File>& found, bool lookAround)
             for (auto& [k, m] : r.media) if (p.media.contains (k)) p.media[k] = m;
             // A clip that was changed, or came, while the files were being read is rendered again instead of getting what it was before.
             std::vector<String> ids; for (auto& t : p.tracks) for (auto& c : t->clips) if (! c.midi && r.media.contains (c.mediaId)) ids.push_back (c.id); for (auto& k : ids) { auto* c = p.editClip (k).second; const auto v = r.clips.find (k); if (v != r.clips.end() && Recipe { c->speed, c->semitones, c->keepPitch, c->reversed, c->edits, c->evenLevel } == v->second.from) { c->source = v->second.source; c->dry = v->second.dry; } else late.push_back (k); }
-        }); for (auto& k : late) refresh (k); peakCache.clear(); notify (everything);
+        }); for (auto& k : late) refresh (k); peakCache.clear(); peakBytes = peaksKept = peakBytesKept = 0; notify (everything);
         const int left = (int) missing().size(); String text = "Found " + String ((int) r.media.size()) + (r.media.size() == 1 ? " recording" : " recordings"); if (left) text << ", " << left << " still missing"; if (! r.changed.isEmpty()) text << ". Different from before: " << r.changed.joinIntoString (", "); say (text, false, left ? "Search a folder..." : "", [this] { if (openDialog) openDialog ("search", {}); });
     });
 }
