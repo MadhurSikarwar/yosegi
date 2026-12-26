@@ -22,7 +22,7 @@ Spectrogram analyse (const PcmFile&, const SpectrogramRequest&, const std::funct
 void applyEdit (float* data, int channels, int64 frames, double sr, const SpectralEdit&, const std::function<bool()>& cancelled = {});
 
 /** Renders a clip's recipe to cached files: reverse, spectral edits, then speed and pitch. Returns wet and dry sources. */
-struct Recipe { double speed = 1, semitones = 0; bool keepPitch = true, reversed = false; std::vector<SpectralEdit> edits; bool operator== (const Recipe&) const = default; };
+struct Recipe { double speed = 1, semitones = 0; bool keepPitch = true, reversed = false; std::vector<SpectralEdit> edits; bool even = false; /* stretching keeps the level, see Leveller.h */ bool operator== (const Recipe&) const = default; };
 std::pair<Source, Source> renderRecipe (const Source&, int rate, const Recipe&, const Job&);
 /** High-quality resampling by any ratio: output frame i reads input at i * step. */
 void resample (const PcmFile&, double step, int64 outFrames, const std::function<void (const float*, int64)>& write, const Job&);

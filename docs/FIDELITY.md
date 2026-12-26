@@ -51,8 +51,29 @@ What the numbers do not say: **whether something sounds good.** Noise below −1
 
 FFmpeg's meter looks at four points per sample and rounds to 0.1 dB. `FinePeak` looks at eight through a filter of 128 taps. On all material they differ by less than 1 dB, and FFmpeg never shows more than 0.15 dB above ours. The strict ceiling uses the higher of our two meters, with a tolerance of 0.05 dB. Another program may therefore show up to about 0.1 dB more than the ceiling, most of it from rounding.
 
-## Known weakness: stretched sound is a little quieter
+## Stretched sound, and the level that it lost
 
-The sustained part of a stretched sound is put together from overlapping pieces. Where their phases do not agree, some level is lost: 0.1 to 1.35 LU on real recordings, 2.3 LU on a tanpura-like drone. The sides lose up to 1 dB more than the middle. This has always been so. The test keeps it from getting worse.
+**What was believed.** Up to the third pass this page said that the loss came from overlapping pieces whose phases do not agree. **That was wrong.** Making up for just that brought back 0.1 LU of 2.
 
-It could be made up for by measuring each octave of the result against the original and raising it slowly. That would change how stretched clips sound in existing projects, so it needs a version number in the clip and should not come along with other work.
+**What it is.** Before a sound is stretched, it is split into a sustained part and one with the attacks. A tone goes to both, for example four fifths to one and one fifth to the other. The sustained part gets new phases on its way, the other one does not, and so the two do not add up to the whole tone any more. Dense partials are split nearly in half and lose the most: a tanpura 2.2 LU, a voice 0.6 to 1.3. Around attacks time runs as in the recording, so nothing is lost there.
+
+**What is done.** With "Keep the level when stretching" (`Leveller.h`) the sum of both parts is compared with the recording at the same moment, in half octaves over 0.4 seconds, and the sustained part is raised until the sum is as strong as it was, by 4.8 dB at most. Both channels get the same gain. The attacks are not touched. No sample gets louder than the loudest one of the recording was.
+
+**Which clips have it.** Each clip says for itself whether it does (`evenLevel` in the project). Clips that are stretched for the first time get it. Those in projects from before sound as they did, to the last bit, until somebody switches it on. What is played is what is exported, because both take the same prepared sound.
+
+Measured with `yosegi_tests "fidelity: stretching"` at 0.5, 0.8, 1.25 and 2 times the speed and shifted by +2 and -3 semitones, against the recording:
+
+| | Loudness before | Loudness now | True peak before | Now |
+|---|---|---|---|---|
+| Tanpura-like drone | -2.28 to -1.73 LU | -0.32 to +0.14 LU | -3.91 to -1.74 dB | -2.58 to -0.60 dB |
+| Dayan, bayan and drone together | -1.06 to -0.55 LU | -0.33 to +0.30 LU | -1.57 to -0.30 dB | -1.27 to -0.30 dB |
+| The same at -50 dB | -0.99 to -0.45 LU | -0.33 to +0.28 LU | -1.57 to -0.30 dB | -1.27 to -0.30 dB |
+| Voice with vibrato | -1.31 to -0.61 LU | -0.75 to -0.31 LU | +1.86 to +3.00 dB | +1.86 to +3.00 dB |
+| Drum kit | -1.02 to +0.42 LU | -0.28 to +1.03 LU | -1.42 to +0.00 dB | -1.42 to +0.32 dB |
+| Dayan alone | -1.14 to +1.21 LU | -0.88 to +1.51 LU | -0.64 to +0.25 dB | -0.58 to +0.25 dB |
+| Bayan alone | -0.96 to +0.30 LU | -0.58 to +0.81 LU | -0.23 to +1.53 dB | -0.23 to +1.53 dB |
+
+- Strokes that follow each other twice as fast are louder all together, and slower ones quieter, because each of them stays as it is. That is no fault, and explains the ends of the rows for dayan and drum kit.
+- The highs of the first milliseconds of a stroke, where its attack is, change by less than 0.4 dB through the correction, and in most cases by less than 0.1. Balance stays within 0.08 dB, where it was 0.14 before, and the length is the same to the sample.
+- **It does not hold for everything.** A bayan whose tone glides comes out up to 0.6 LU louder than without the correction, and a voice at twice the speed keeps 0.75 LU of its loss, because its peaks are at the ceiling already.
+- **These are sounds that were made for the test.** The recordings of the owner have not been measured with it yet.

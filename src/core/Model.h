@@ -102,6 +102,7 @@ struct Clip
     bool reversed = false;
     double speed = 1, semitones = 0;
     bool keepPitch = true;
+    bool evenLevel = false; // stretching makes up for the level that it loses. Clips from versions that could not do that keep the sound that they had
     std::vector<SpectralEdit> edits;
     std::vector<Take> takes; // empty, or every take including the one in use
     int take = 0;

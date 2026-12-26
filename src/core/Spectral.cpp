@@ -149,19 +149,19 @@ void resample (const PcmFile& f, double step, int64 outFrames, const std::functi
 static String soundOf (const Source& s, const Job& job) { return fingerprint (juce::File (s.path), job) + "|" + String (s.frames) + "|" + String (s.channels); }
 static std::shared_ptr<const PcmFile> need (const Source& s) { auto f = PcmFile::open (s); if (! f) throw std::runtime_error ("The audio for this clip is missing"); return f; }
 
-static Source stretch (const Source& s, int rate, double speed, double semitones, bool keep, const Job& job)
+static Source stretch (const Source& s, int rate, double speed, double semitones, bool keep, bool even, const Job& job)
 {
     if (speed == 1 && semitones == 0) return s;
     if (speed < 0.25 || speed > 4 || std::abs (semitones) > 24) throw std::runtime_error ("Speed must be 25 to 400 % and pitch within 24 semitones");
     const auto want = std::max<int64> (1, (int64) std::llround ((double) s.frames / speed));
-    return cachedSound ("clips", "speed2|" + soundOf (s, job) + "|" + String (rate) + "|" + String (speed, 8) + "|" + String (semitones, 5) + "|" + String ((int) keep), s.channels, want, [&] (const juce::File& f)
+    return cachedSound ("clips", "speed2|" + soundOf (s, job) + "|" + String (rate) + "|" + String (speed, 8) + "|" + String (semitones, 5) + "|" + String ((int) keep) + (even ? "|even1" : ""), s.channels, want, [&] (const juce::File& f)
     {
         PcmWriter w (f); if (! keep && semitones == 0) { resample (*need (s), speed, want, [&] (auto* x, int64 n) { w.write (x, n); }, job); w.finish(); return; }
         // Pitch is a change of speed that is then undone by stretching.
         const double pitch = std::pow (2.0, semitones / 12) * (keep ? 1 : speed), tempo = speed / pitch; const auto scratch = f.getSiblingFile (f.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".layer"); const auto input = need (s);
-        if (std::abs (pitch - 1) < 1e-9) { stretchTime (*input, tempo, rate, want, scratch, [&] (auto* x, int64 n) { w.write (x, n); }, job); w.finish(); return; }
+        if (std::abs (pitch - 1) < 1e-9) { stretchTime (*input, tempo, rate, want, scratch, [&] (auto* x, int64 n) { w.write (x, n); }, job, even); w.finish(); return; }
         const auto middle = f.getSiblingFile (f.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".mid"); struct Clean { juce::File f; ~Clean() { f.deleteFile(); } } clean { middle }; const auto frames = (int64) std::ceil ((double) want * pitch) + 64;
-        { PcmWriter t (middle); stretchTime (*input, tempo, rate, frames, scratch, [&] (auto* x, int64 n) { t.write (x, n); }, { [&] (double p, const String& m) { if (job.progress) job.progress (p * 0.85, m); }, job.cancelled }); t.finish(); }
+        { PcmWriter t (middle); stretchTime (*input, tempo, rate, frames, scratch, [&] (auto* x, int64 n) { t.write (x, n); }, { [&] (double p, const String& m) { if (job.progress) job.progress (p * 0.85, m); }, job.cancelled }, even); t.finish(); }
         resample (*need ({ middle.getFullPathName(), frames, s.channels }), pitch, want, [&] (auto* x, int64 n) { w.write (x, n); }, { [&] (double p, const String& m) { if (job.progress) job.progress (0.85 + p * 0.15, m); }, job.cancelled }); w.finish();
     }, job);
 }
@@ -189,6 +189,6 @@ std::pair<Source, Source> renderRecipe (const Source& media, int rate, const Rec
         auto flip = [&] (const Source& s) { return cachedSound ("clips", "rev1|" + soundOf (s, job), ch, s.frames, [&] (const juce::File& f) { const auto src = need (s); PcmWriter w (f); std::vector<float> buf (1 << 16); size_t n = 0; for (int64 i = s.frames; --i >= 0;) { for (int c = 0; c < ch; ++c) buf[n++] = src->data()[i * ch + c]; if (n == buf.size()) { w.write (buf.data(), (int64) n); n = 0; job.check(); } } w.write (buf.data(), (int64) n); w.finish(); }, job); };
         const bool same = wet == base; base = flip (base); wet = same ? base : flip (wet);
     }
-    const bool same = wet == base; const auto dry = stretch (base, rate, r.speed, r.semitones, r.keepPitch, job); return { same ? dry : stretch (wet, rate, r.speed, r.semitones, r.keepPitch, job), dry };
+    const bool same = wet == base; const auto dry = stretch (base, rate, r.speed, r.semitones, r.keepPitch, r.even, job); return { same ? dry : stretch (wet, rate, r.speed, r.semitones, r.keepPitch, r.even, job), dry };
 }
 } // namespace yosegi

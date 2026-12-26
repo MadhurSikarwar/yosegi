@@ -1,5 +1,6 @@
 #include "Stretch.h"
 #include "Dsp.h"
+#include "Leveller.h"
 #include "Spectral.h"
 
 namespace yosegi
@@ -77,7 +78,7 @@ private:
 };
 } // namespace
 
-void stretchTime (const PcmFile& x, double speed, int rate, int64 outFrames, const juce::File& scratch, const std::function<void (const float*, int64)>& write, const Job& job)
+void stretchTime (const PcmFile& x, double speed, int rate, int64 outFrames, const juce::File& scratch, const std::function<void (const float*, int64)>& write, const Job& job, bool even)
 {
     const int ch = x.channels; struct Clean { juce::File f; ~Clean() { f.deleteFile(); } } clean { scratch };
     {
@@ -93,18 +94,24 @@ void stretchTime (const PcmFile& x, double speed, int rate, int64 outFrames, con
 
     const int N = rate > 60000 ? 8192 : 4096, hop = N / 4, H = N / 2 + 1; const FFT fft (N); const auto win = makeWindow (Window::hann, N); const auto size = (size_t) N, half = (size_t) H;
     using Reals = std::vector<float>; using Bins = std::vector<std::complex<double>>; Reals L (size), R (size), re (size), im (size); Bins a (half), b (half), pa (half), pb (half), ya (half), yb (half); std::vector<double> mag (half); std::vector<int> peaks;
-    auto spectrum = [&] (double centre, Bins& l, Bins& r)
+    auto spectrum = [&] (const PcmFile& from, double centre, Bins& l, Bins& r)
     {
-        steady->read ((int64) std::llround (centre) - N / 2, N, L.data(), R.data()); for (size_t i = 0; i < size; ++i) { re[i] = L[i] * win[i]; im[i] = ch > 1 ? R[i] * win[i] : 0; } fft.forward (re.data(), im.data());
+        from.read ((int64) std::llround (centre) - N / 2, N, L.data(), R.data()); for (size_t i = 0; i < size; ++i) { re[i] = L[i] * win[i]; im[i] = ch > 1 ? R[i] * win[i] : 0; } fft.forward (re.data(), im.data());
         for (size_t k = 0; k < half; ++k) { const auto j = (size - k) & (size - 1); l[k] = std::complex<double> (re[k] + re[j], im[k] - im[j]) * 0.5; r[k] = std::complex<double> (im[k] + im[j], re[j] - re[k]) * 0.5; }
     };
 
     // Both layers add into one window of output that starts at `origin`; the percussive one needs far shorter frames.
-    constexpr int pn = 256, ph = 64; const auto pw = makeWindow (Window::hann, pn); std::vector<double> sum[2] { std::vector<double> (size * 2), std::vector<double> (size * 2) }; int64 origin = -N / 2 - pn, nextHit = origin; float pl[pn], pr[pn], sl[pn], sr[pn]; std::vector<float> out;
+    constexpr int pn = 256, ph = 64; const auto pw = makeWindow (Window::hann, pn); std::vector<double> sum[2] { std::vector<double> (size * 2), std::vector<double> (size * 2) }; int64 origin = -N / 2 - pn - (even ? hop : 0), nextHit = origin; float pl[pn], pr[pn], sl[pn], sr[pn]; std::vector<float> out;
     auto add = [&] (int c, int64 at, double v) { if (at >= origin) sum[c][(size_t) (at - origin)] += v; };
-    for (int64 m = 0; origin < outFrames; ++m)
+    // To keep the level, the attacks stay apart from the rest until that has been raised.
+    std::vector<double> hits_[2] { std::vector<double> (even ? size * 2 : 0), std::vector<double> (even ? size * 2 : 0) }; auto addHit = [&] (int c, int64 at, double v) { if (! even) add (c, at, v); else if (at >= origin) hits_[c][(size_t) (at - origin)] += v; };
+    auto give = [&] (int64 at, const double* l, const double* r, size_t n) { out.clear(); for (size_t i = 0; i < n; ++i) if (const int64 k = at + (int64) i; k >= 0 && k < outFrames) { out.push_back ((float) l[i]); if (ch > 1) out.push_back ((float) r[i]); } write (out.data(), (int64) out.size()); };
+    std::optional<Leveller> leveller; if (even) { float top = 0; for (int64 i = 0, all = x.frames * ch; i < all; ++i) top = std::max (top, std::abs (x.data()[i])); job.check(); leveller.emplace (rate, N, hop, std::isfinite (top) ? top : 1.0, give); }
+    // The first piece reaches half into the sound. One before it is there as well when the level counts, or the first moments would be missing a part of it.
+    const int64 begins = even ? -1 : 0;
+    for (int64 m = begins; origin < outFrames; ++m)
     {
-        const double in = map.input ((double) (m * hop)); spectrum (in - hop, pa, pb); spectrum (in, a, b); peaks.clear(); for (size_t k = 0; k < half; ++k) mag[k] = std::norm (a[k]) + std::norm (b[k]);
+        const double in = map.input ((double) (m * hop)); if (leveller) { spectrum (x, in, a, b); leveller->expect (a, b); } spectrum (*steady, in - hop, pa, pb); spectrum (*steady, in, a, b); peaks.clear(); for (size_t k = 0; k < half; ++k) mag[k] = std::norm (a[k]) + std::norm (b[k]);
         for (int k = 0; k < H; ++k) { const double v = mag[(size_t) k]; bool top = v > 0; for (int d = 1; d <= 2 && top; ++d) top = (k < d || v > mag[(size_t) (k - d)]) && (k + d >= H || v >= mag[(size_t) (k + d)]); if (top) peaks.push_back (k); }
         // The phase step between two output frames equals the step the input makes over the same distance.
         // It is taken at each spectral peak and shared by the bins around it, for both channels, which keeps partials and the stereo image whole.
@@ -112,7 +119,7 @@ void stretchTime (const PcmFile& x, double speed, int rate, int64 outFrames, con
         {
             const auto k = (size_t) peaks[p]; std::complex<double> turn = 1;
             // A sound that has just begun keeps the phase it was recorded with.
-            if (m > 0 && mag[k] < 12 * (std::norm (pa[k]) + std::norm (pb[k]))) { const auto z = std::norm (a[k]) >= std::norm (b[k]) ? ya[k] * std::conj (pa[k]) : yb[k] * std::conj (pb[k]); if (std::abs (z) > 1e-30) turn = z / std::abs (z); }
+            if (m > begins && mag[k] < 12 * (std::norm (pa[k]) + std::norm (pb[k]))) { const auto z = std::norm (a[k]) >= std::norm (b[k]) ? ya[k] * std::conj (pa[k]) : yb[k] * std::conj (pb[k]); if (std::abs (z) > 1e-30) turn = z / std::abs (z); }
             const int from = p ? (peaks[p - 1] + peaks[p]) / 2 + 1 : 0, to = p + 1 < peaks.size() ? (peaks[p] + peaks[p + 1]) / 2 : H - 1; for (int j = from; j <= to; ++j) { a[(size_t) j] *= turn; b[(size_t) j] *= turn; }
         }
         for (size_t k : { (size_t) 0, half - 1 }) { a[k] = a[k].real(); b[k] = b[k].real(); } ya = a; yb = b;
@@ -124,11 +131,14 @@ void stretchTime (const PcmFile& x, double speed, int rate, int64 outFrames, con
         for (; nextHit - pn / 2 < ready; nextHit += ph)
         {
             const auto src = (int64) std::llround (map.input ((double) nextHit)) - pn / 2; x.read (src, pn, pl, pr); steady->read (src, pn, sl, sr);
-            for (int i = 0; i < pn; ++i) { const double g = pw[(size_t) i] * 0.5; add (0, nextHit - pn / 2 + i, (pl[i] - sl[i]) * g); add (1, nextHit - pn / 2 + i, (pr[i] - sr[i]) * g); }
+            for (int i = 0; i < pn; ++i) { const double g = pw[(size_t) i] * 0.5; addHit (0, nextHit - pn / 2 + i, (pl[i] - sl[i]) * g); addHit (1, nextHit - pn / 2 + i, (pr[i] - sr[i]) * g); }
         }
-        const auto n = (size_t) (ready - origin); out.clear(); for (size_t i = 0; i < n; ++i) if (const int64 at = origin + (int64) i; at >= 0 && at < outFrames) for (int c = 0; c < ch; ++c) out.push_back ((float) sum[c][i]);
-        write (out.data(), (int64) out.size()); for (auto& v : sum) { std::move (v.begin() + (long long) n, v.end(), v.begin()); std::fill (v.end() - (long long) n, v.end(), 0.0); } origin = ready;
+        const auto n = (size_t) (ready - origin); const double *steady_[] { sum[0].data(), sum[1].data() }, *struck[] { hits_[0].data(), hits_[1].data() };
+        if (leveller) leveller->add (origin, steady_, struck, n); else give (origin, sum[0].data(), sum[1].data(), n);
+        if (even) for (auto& v : hits_) { std::move (v.begin() + (long long) n, v.end(), v.begin()); std::fill (v.end() - (long long) n, v.end(), 0.0); }
+        for (auto& v : sum) { std::move (v.begin() + (long long) n, v.end(), v.begin()); std::fill (v.end() - (long long) n, v.end(), 0.0); } origin = ready;
         if ((m & 31) == 0) job.update (0.4 + 0.6 * juce::jlimit (0.0, 1.0, (double) ready / (double) outFrames), "Changing speed");
     }
+    if (leveller) leveller->finish();
 }
 } // namespace yosegi

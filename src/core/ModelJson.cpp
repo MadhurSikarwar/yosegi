@@ -76,7 +76,7 @@ std::vector<SpectralEdit> editsFrom (const var& v)
 var toVar (const Clip& c)
 {
     Obj o; o ("id", c.id) ("name", c.name) ("mediaId", c.mediaId) ("start", c.start) ("offset", c.offset) ("length", c.length) ("fadeIn", c.fadeIn) ("fadeOut", c.fadeOut) ("gainDb", c.gainDb)
-        ("curve", (int) c.curve) ("reversed", c.reversed) ("speed", c.speed) ("semitones", c.semitones) ("keepPitch", c.keepPitch) ("source", toVar (c.source)) ("dry", toVar (c.dry))
+        ("curve", (int) c.curve) ("reversed", c.reversed) ("speed", c.speed) ("semitones", c.semitones) ("keepPitch", c.keepPitch) ("evenLevel", c.evenLevel) ("source", toVar (c.source)) ("dry", toVar (c.dry))
         ("edits", toVar (c.edits));
     if (! c.effects.empty()) o ("effects", toVar (c.effects));
     if (! c.level.empty()) o ("level", list (c.level, [] (auto& q) -> var { return juce::Array<var> { q.frame, q.value }; }));
@@ -91,7 +91,7 @@ Clip clip (const var& v)
 {
     Clip c; c.id = words (v["id"]); c.name = words (v["name"]); c.mediaId = words (v["mediaId"]); c.start = frames (v, "start"); c.offset = offset (v["offset"]); c.length = frames (v, "length");
     c.fadeIn = std::min (c.length, frames (v, "fadeIn")); c.fadeOut = std::min (c.length - c.fadeIn, frames (v, "fadeOut")); c.gainDb = num (v, "gainDb", -120, 60, 0); c.curve = pick (v["curve"], FadeCurve::smooth, FadeCurve::equalPower); c.reversed = flag (v, "reversed");
-    c.speed = num (v, "speed", 0.25, 4, 1); c.semitones = num (v, "semitones", -24, 24, 0); c.keepPitch = flag (v, "keepPitch", true); c.source = source (v["source"]); c.dry = source (v["dry"]);
+    c.speed = num (v, "speed", 0.25, 4, 1); c.semitones = num (v, "semitones", -24, 24, 0); c.keepPitch = flag (v, "keepPitch", true); c.evenLevel = flag (v, "evenLevel", false); c.source = source (v["source"]); c.dry = source (v["dry"]);
     c.effects = effectsFrom (v["effects"]); each (v["level"], 2000000, "points in a volume line", [&c] (const var& q) { if (q.size() == 2) c.level.push_back ({ offset (q[0]), real (q[1], -60, 24, 0) }); }); std::stable_sort (c.level.begin(), c.level.end(), [] (auto& a, auto& b) { return a.frame < b.frame; });
     if (flag (v, "midi"))
     {

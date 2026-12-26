@@ -11,7 +11,7 @@ double pitchFactor (const Clip& c) { return std::pow (2.0, c.semitones / 12) * (
 double toMedia (const Clip& c, int64 frames, double f) { const double p = (f - (double) c.start + (double) c.offset) * c.speed; return c.reversed ? (double) frames - p : p; }
 double fromMedia (const Clip& c, int64 frames, double m) { return (c.reversed ? (double) frames - m : m) / c.speed - (double) c.offset + (double) c.start; }
 static std::vector<String> trackIds (const Project& p) { std::vector<String> v; for (auto& t : p.tracks) v.push_back (t->id); return v; }
-static Recipe recipeOf (const Clip& c) { return { c.speed, c.semitones, c.keepPitch, c.reversed, c.edits }; }
+static Recipe recipeOf (const Clip& c) { return { c.speed, c.semitones, c.keepPitch, c.reversed, c.edits, c.evenLevel }; }
 
 static File prefsFile() { return Folders::home().getChildFile ("prefs.json"); }
 void Session::savePrefs() const { auto v = juce::JSON::parse (prefsFile().loadFileAsString()); if (! v.isObject()) v = var (new juce::DynamicObject()); auto* o = v.getDynamicObject(); /* what another version has written stays */ if (toldOld.isNotEmpty()) o->setProperty ("toldOld", toldOld); o->setProperty ("countBars", countBars); o->setProperty ("cacheGB", cacheGB); o->setProperty ("pluginsApart", plugins.apart.load()); o->setProperty ("pluginsLater", oneBlockLater.load()); o->setProperty ("mediaIsolation", openMedia() ? "compatible" : "strict"); if (batch.folder != File()) o->setProperty ("convertTo", batch.folder.getFullPathName()); writeSafely (prefsFile(), juce::JSON::toString (v), {}, 1); }
@@ -303,7 +303,7 @@ void Session::changeRecipe (const String& id, const std::function<void (Recipe&)
 {
     const auto [t, c] = current->clip (id); if (! c) return; const auto it = current->media.find (c->mediaId); if (it == current->media.end()) { say ("The recording behind this clip is missing", true); return; }
     // Changes made while an earlier one renders build on it, and only the latest result is used.
-    auto r = wanted.contains (id) ? wanted[id] : recipeOf (*c); fn (r); if (r == recipeOf (*c) && ! wanted.contains (id)) return; wanted[id] = r;
+    auto r = wanted.contains (id) ? wanted[id] : recipeOf (*c); const auto stretched = [] (const Recipe& x) { return x.speed != 1 || x.semitones != 0; }; const bool fresh = ! stretched (r) && ! stretched (recipeOf (*c)); fn (r); if (fresh && stretched (r)) r.even = true; /* one that is stretched for the first time. Those of older projects stay as they sound until somebody changes that */ if (r == recipeOf (*c) && ! wanted.contains (id)) return; wanted[id] = r;
     jobs.start ("Update " + c->name, [m = it->second.source, rate = current->sampleRate, r] (const Job& j) { return renderRecipe (m, rate, r, j); }, [this, id, r, media = c->mediaId, keepEnd, from = it->second.source] (const std::pair<Source, Source>& v)
     {
         if (auto w = wanted.find (id); w == wanted.end() || ! (w->second == r)) return; if (const auto now = current->media.find (media); now != current->media.end() && ! (now->second.source == from) && present (now->second.source)) { changeRecipe (id, [] (Recipe&) {}, keepEnd); return; } /* the recording was found or exchanged in the meantime */ wanted.erase (id);
@@ -311,7 +311,7 @@ void Session::changeRecipe (const String& id, const std::function<void (Recipe&)
         {
             if (x.mediaId != media) return; // another take was chosen while this one rendered
             const auto end = x.end(); const double k = x.speed / r.speed; auto scale = [k] (int64 f) { return (int64) std::llround ((double) f * k); }; if (k != 1) { x.offset = std::min (scale (x.offset), v.first.frames - 1); x.length = std::clamp<int64> (scale (x.length), 1, v.first.frames - x.offset); x.fadeIn = std::min (scale (x.fadeIn), x.length); x.fadeOut = std::min (scale (x.fadeOut), x.length - x.fadeIn); for (auto& q : x.level) q.frame = scale (q.frame); if (keepEnd) x.start = std::max<int64> (0, end - x.length); }
-            if (x.reversed != r.reversed) { x.offset = std::max<int64> (0, v.first.frames - x.offset - x.length); for (auto& q : x.level) q.frame = v.first.frames - q.frame; std::reverse (x.level.begin(), x.level.end()); } x.speed = r.speed; x.semitones = r.semitones; x.keepPitch = r.keepPitch; x.reversed = r.reversed; x.edits = r.edits; x.source = v.first; x.dry = v.second;
+            if (x.reversed != r.reversed) { x.offset = std::max<int64> (0, v.first.frames - x.offset - x.length); for (auto& q : x.level) q.frame = v.first.frames - q.frame; std::reverse (x.level.begin(), x.level.end()); } x.speed = r.speed; x.semitones = r.semitones; x.keepPitch = r.keepPitch; x.evenLevel = r.even; x.reversed = r.reversed; x.edits = r.edits; x.source = v.first; x.dry = v.second;
         });
     }, Jobs::light, [this, id, r] (const String& e) { if (auto w = wanted.find (id); w != wanted.end() && w->second == r) wanted.erase (w); if (e.isNotEmpty()) say (e, true); });
 }

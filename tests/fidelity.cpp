@@ -134,6 +134,45 @@ TEST ("fidelity: slower, faster and higher, with every stroke in its place")
         }
     }
 }
+namespace
+{
+/** What the others do not have: a voice with vibrato and breath, hits of a drum kit, and the same music very quiet. */
+std::vector<Material> forStretching()
+{
+    auto r = everything(); std::erase_if (r, [] (auto& m) { return m.name == "sweep"; }); std::minstd_rand g (11); std::uniform_real_distribution<double> u (-1, 1);
+    Sound voice (SR * seconds * 2); double ph = 0, low = 0; for (int64 i = 0; i < SR * seconds; ++i) { const double t = (double) i / SR, f = 220 * std::pow (2.0, (std::floor (t) - 3) / 12 + 0.03 * std::sin (2 * pi * 5.5 * t)), word = std::pow (std::abs (std::sin (pi * t * 1.5)), 0.5); ph += 2 * pi * f / SR; double v = 0; for (int h = 1; h <= 24; ++h) { const double at = h * f; v += std::sin (h * ph) / h * (std::exp (-std::pow ((at - 600) / 350, 2)) + 0.6 * std::exp (-std::pow ((at - 1700) / 500, 2)) + 0.25 * std::exp (-std::pow ((at - 2900) / 700, 2)) + 0.05); } low += 0.2 * (u (g) - low); v = 0.55 * word * v + 0.01 * low; voice[(size_t) i * 2] = (float) v; voice[(size_t) i * 2 + 1] = (float) (v * 0.98 + 0.004 * u (g)); } r.push_back ({ "voice", std::move (voice) });
+    Sound kit (SR * seconds * 2); for (int k = 0; k < seconds * 4; ++k) { const auto at = (int64) (k * 0.25 * SR) + 2000; const bool kick = k % 4 == 0, snare = k % 4 == 2; double p2 = 0; for (int64 i = 0; i < SR / 5 && at + i < SR * seconds; ++i) { const double t = (double) i / SR; p2 += 2 * pi * (50 + 120 * std::exp (-t * 40)) / SR; const double v = kick ? 0.8 * std::sin (p2) * std::exp (-t * 14) : snare ? (0.5 * u (g) + 0.3 * std::sin (2 * pi * 190 * t)) * std::exp (-t * 22) : 0.15 * u (g) * std::exp (-t * 70); kit[(size_t) (at + i) * 2] += (float) (v * (kick ? 1 : 0.8)); kit[(size_t) (at + i) * 2 + 1] += (float) v; } } r.push_back ({ "drum kit", std::move (kit) });
+    for (auto& m : r) if (m.name == "all three") { auto q = m.x; for (auto& v : q) v *= 0.003f; r.push_back ({ "all three, -50 dB", std::move (q) }); break; } return r;
+}
+double loudnessOf (const Sound& x) { LoudnessMeter m (SR); std::vector<float> L (4096), R (4096); for (size_t i = 0; i < x.size() / 2; i += 4096) { const auto k = std::min<size_t> (4096, x.size() / 2 - i); for (size_t j = 0; j < k; ++j) { L[j] = x[(i + j) * 2]; R[j] = x[(i + j) * 2 + 1]; } m.process (L.data(), R.data(), (int) k); } return m.integrated(); }
+}
+TEST ("fidelity: stretching that keeps the level")
+{
+    // Against the recording, without and with the correction.
+    for (auto& m : forStretching())
+    {
+        const auto src = keep (m.x); const double was = loudnessOf (m.x), top = truePeakOf (src, {}); const auto first = strokesIn (mapSound ({ src, 0, src.frames }, SR, {}), 30, 0.08);
+        for (const auto& [speed, semi] : std::initializer_list<std::pair<double, double>> { { 0.5, 0 }, { 0.8, 0 }, { 1.25, 0 }, { 2, 0 }, { 1, 2 }, { 1, -3 } })
+        {
+            std::array<double, 2> level {}, peak {}, hit {}, side {}; std::array<int64, 2> frames {}; for (bool even : { false, true })
+            {
+                Recipe r; r.speed = speed; r.semitones = semi; r.even = even; const auto out = renderRecipe (src, SR, r, {}).first; const auto y = load (out); const auto e = (size_t) even; level[e] = loudnessOf (y) - was; peak[e] = truePeakOf (out, {}); frames[e] = out.frames;
+                /* the highs of the first milliseconds, taken from the slope: the peak itself depends on where a bass happens to be in its wave */ auto attack = [] (const Sound& x, double at) { double v = 0; for (auto i = (int64) at - SR / 500; i < (int64) at + SR / 150; ++i) if (i >= 1 && (size_t) i * 2 + 1 < x.size()) for (size_t c = 0; c < 2; ++c) { const double d = x[(size_t) i * 2 + c] - x[(size_t) i * 2 + c - 2]; v += d * d; } return std::sqrt (v); }; double change = 0; int n = 0; for (auto s : first) if (const double a = attack (m.x, (double) s), b = attack (y, (double) s / speed); a > 1e-5 && b > 0) { change += gainToDb (b / a); ++n; } hit[e] = n ? change / n : 0;
+                double l = 0, rr = 0, l0 = 0, r0 = 0; for (size_t i = 0; i + 1 < y.size(); i += 2) { l += y[i] * y[i]; rr += y[i + 1] * y[i + 1]; } for (size_t i = 0; i + 1 < m.x.size(); i += 2) { l0 += m.x[i] * m.x[i]; r0 += m.x[i + 1] * m.x[i + 1]; } side[e] = gainToDb (std::sqrt (l / rr)) - gainToDb (std::sqrt (l0 / r0));
+            }
+            printf ("     %-18s %.2f x, %+.0f semitones: loudness %+.2f and %+.2f LU, true peak %+.2f and %+.2f dB, attacks %+.2f and %+.2f dB, balance %+.3f and %+.3f dB\n", m.name.toRawUTF8(), speed, semi, level[0], level[1], peak[0] - top, peak[1] - top, hit[0], hit[1], side[0], side[1]);
+            const auto where = m.name + " " + String (speed) + "x " + String (semi) + ": " + String (level[0], 2) + " and " + String (level[1], 2) + " LU, peak " + String (peak[1] - top, 2) + ", before " + String (peak[0] - top, 2);
+            that (frames[0] == frames[1] && frames[1] == (int64) std::llround ((double) src.frames / speed), "as long as it should be", where, __LINE__);
+            // Strokes that follow each other faster are louder all together, and slower ones quieter, because each of them stays as it is. Only what is sustained has to be as loud as it was.
+            const bool strokes = m.name == "dayan" || m.name == "bayan" || m.name == "drum kit" || m.name.startsWith ("own"); that (strokes ? level[1] > level[0] - 0.1 && level[1] < std::max (level[0], 0.0) + 0.7 : std::abs (level[1]) < 0.9 /* 0.75 for a voice at twice the speed, 0.55 at most for everything else */, "as loud as the recording", where, __LINE__);
+            that (peak[1] < std::max (top, peak[0]) + 0.45 /* between two samples, for hits of noise. No sample is higher */, "no peak is higher for it", where, __LINE__); that (m.name == "tanpura" /* it has none */ || std::abs (hit[1]) < std::abs (hit[0]) + 0.35, "attacks stay as they are", where + ", attacks " + String (hit[0], 2) + " and " + String (hit[1], 2), __LINE__); that (std::abs (side[1]) < std::abs (side[0]) + 0.05, "the balance too", where + ", balance " + String (side[1], 3), __LINE__);
+        }
+    }
+    // Silence stays silence, and what is as short as a click is no trouble.
+    for (int64 n : { (int64) SR * 2, (int64) 3000, (int64) 10 }) { const auto quiet = makeSource (n, 2, [] (int64, int) { return 0.f; }), click = makeSource (n, 1, [] (int64 i, int) { return i == 5 ? 0.9f : 0.f; }); Recipe r; r.speed = 0.7; r.even = true; for (auto& x : { quiet, click }) { const auto y = load (renderRecipe (x, SR, r, {}).first); float top = 0; bool fine = true; for (auto v : y) { fine &= std::isfinite (v); top = std::max (top, std::abs (v)); } that (fine && (x == quiet ? top == 0 : top > 0.3f && top < 1), "short and silent", String (n) + ": " + String (top, 3), __LINE__); } }
+    // Clips from before keep their sound: without the word, nothing is different, and a project that does not know it does not say it.
+    CHECK (! Clip().evenLevel && ! Recipe().even); { Project p; auto t = trackOf (makeSource (100, 1, [] (int64, int) { return 0.1f; })); t.clips[0].speed = 0.5; t.clips[0].evenLevel = true; p.add (t); auto v = toVar (p); CHECK (projectFrom (v).tracks[0]->clips[0].evenLevel); v["tracks"][0]["clips"][0].getDynamicObject()->removeProperty ("evenLevel"); CHECK (! projectFrom (v).tracks[0]->clips[0].evenLevel && projectFrom (v).tracks[0]->clips[0].speed == 0.5); }
+}
 TEST ("fidelity: two meters for the true peak, and why they disagree")
 {
     // The strict ceiling is judged by a filter of 128 taps at eight points between two samples. FFmpeg looks at four with a shorter filter, and never sees more than ours by more than its own ripple.
