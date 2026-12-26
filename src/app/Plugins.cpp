@@ -210,14 +210,14 @@ struct Absent final : Processor { explicit Absent (const String& w) : why (w) {}
 void Plugins::beginNext() { while (! waiting.empty() && begun.size() < 8) { auto& o = waiting.front(); if (auto g = beginApart (o.plugin, o.state, o.sr, o.patient)) begun[o.id] = std::move (g); waiting.pop_front(); } }
 void Plugins::prepare (const std::vector<const Effect*>& all, double sr, bool patient)
 {
-    begun.clear(); waiting.clear(); if (! apart) return; for (auto* e : all) { String no; juce::MemoryBlock m; if (e->state.isNotEmpty() && ! pluginState (e->state, m)) continue; const auto d = find (*e, no); if (! d) continue; const auto key = trialOf (*d, e->state); { const juce::ScopedLock sl (lock); if (! tried.contains (key)) continue; } waiting.push_back ({ e->id, *d, e->state, sr, patient }); } beginNext();
+    begun.clear(); waiting.clear(); { const juce::ScopedLock sl (lock); if (! apart && exceptions.empty()) return; } for (auto* e : all) { String no; juce::MemoryBlock m; if (e->state.isNotEmpty() && ! pluginState (e->state, m)) continue; const auto d = find (*e, no); if (! d || ! runsApart (*d)) continue; const auto key = trialOf (*d, e->state); { const juce::ScopedLock sl (lock); if (! tried.contains (key)) continue; } waiting.push_back ({ e->id, *d, e->state, sr, patient }); } beginNext();
 }
 std::unique_ptr<Processor> Plugins::make (const Effect& e, double sr, bool patient)
 {
     struct Remember { Plugins& p; const String& id; bool ok = false; ~Remember() { if (ok) p.why.erase (id); else p.why[id] = p.lastError; } } known_ { *this, e.id };
     const auto d = find (e); if (! d) return nullptr; juce::MemoryBlock state; if (e.state.isNotEmpty() && ! pluginState (e.state, state)) { lastError = e.pluginName + " has settings that are damaged or too large"; return nullptr; }
     if (! survives (*d, e, sr, lastError, {})) return nullptr; String problem;
-    if (apart)
+    if (runsApart (*d))
     {
         std::unique_ptr<Guest> g; if (const auto b = begun.find (e.id); b != begun.end()) { g = std::move (b->second); begun.erase (b); } else { std::erase_if (waiting, [&] (auto& o) { return o.id == e.id; }); g = beginApart (*d, e.state, sr, patient); } beginNext(); if (awaitApart (*g, problem)) { g->id = e.id; g->owner = this; known_.ok = true; return g; }
         lastError = e.pluginName + " " + problem; if (patient) return std::make_unique<Absent> (lastError); return nullptr;
@@ -227,12 +227,46 @@ std::unique_ptr<Processor> Plugins::make (const Effect& e, double sr, bool patie
     catch (...) { lastError = e.pluginName + " failed while it was starting"; return nullptr; }
 }
 
+bool Plugins::runsApart (const juce::PluginDescription& d) const
+{
+    const juce::ScopedLock sl (lock); const auto it = exceptions.find (d.createIdentifierString()); return it == exceptions.end() ? apart.load() : it->second;
+}
+Plugins::Place Plugins::placeOf (const Effect& e) const
+{
+    String no; const auto d = find (e, no); if (! d) return Place::likeOthers;
+    const juce::ScopedLock sl (lock); const auto it = exceptions.find (d->createIdentifierString()); return it == exceptions.end() ? Place::likeOthers : it->second ? Place::ownProcess : Place::inside;
+}
+void Plugins::setPlace (const Effect& e, Place p)
+{
+    String no; const auto d = find (e, no); if (! d) return; const juce::ScopedLock sl (lock); const auto id = d->createIdentifierString();
+    if (p == Place::likeOthers) exceptions.erase (id); else exceptions[id] = p == Place::ownProcess;
+}
+juce::var Plugins::places() const
+{
+    juce::Array<juce::var> all; const juce::ScopedLock sl (lock);
+    for (auto& [id, own] : exceptions) { auto* o = new juce::DynamicObject(); o->setProperty ("plugin", id); o->setProperty ("ownProcess", own); all.add (o); }
+    return all;
+}
+void Plugins::setPlaces (const juce::var& v)
+{
+    const juce::ScopedLock sl (lock); exceptions.clear(); if (auto* all = v.getArray()) for (auto& o : *all) if (const auto id = o["plugin"].toString(); id.isNotEmpty() && o["ownProcess"].isBool() && exceptions.size() < 1000) exceptions[id] = (bool) o["ownProcess"];
+}
+
 bool Plugins::showWindow (const Effect& e, Processor* live)
 {
-    auto* g = dynamic_cast<Guest*> (live); if (g == nullptr) return false; if (g->showWindow (e.pluginName)) return true; lastError = g->name + (g->usable() ? " does not answer, so its window cannot be opened" : g->stopped() ? " is switched off" : g->processId() == 0 && apart ? " is being started again" : " has crashed and is switched off"); return false;
+    auto* g = dynamic_cast<Guest*> (live); if (g == nullptr) return false; if (g->showWindow (e.pluginName)) return true; lastError = g->name + (g->usable() ? " does not answer, so its window cannot be opened" : g->stopped() ? " is switched off" : g->comesBack() ? " is being started again" : " has crashed and is switched off"); return false;
 }
 void Plugins::closeWindow (const String& id) { const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->owner == this && g->id == id) g->closeWindow(); }
 void Plugins::closeAll() { const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->owner == this) g->closeWindow(); }
+String Plugins::condition (Processor* live)
+{
+    if (live == nullptr) return "Not loaded";
+    const auto* g = dynamic_cast<Guest*> (live); if (g == nullptr) return {};
+    if (g->stopped()) return "Failed too often, so it is off";
+    if (g->hangs()) return "Does not answer";
+    if (! g->usable()) return g->comesBack() ? "Is being started again" : "Has crashed and is off";
+    return {};
+}
 bool Plugins::isOff (Processor* live) { auto* g = dynamic_cast<Guest*> (live); return g != nullptr && g->stopped(); }
 void Plugins::startAgain (Processor* live) { if (auto* g = dynamic_cast<Guest*> (live)) g->startAgain(); }
 String Plugins::stateOf (Processor* live) { auto* g = dynamic_cast<Guest*> (live); return g ? g->settings() : String(); }

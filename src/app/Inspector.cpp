@@ -49,7 +49,7 @@ public:
     void refresh()
     {
         const auto* e = effect(); if (! e) return; off = e->bypass; label = kind == FxType::plugin ? e->pluginName : String (spec (kind).label); size_t r = 0, c = 0, l = 0; for (size_t i = 0; i < e->params.size(); ++i) if (spec (kind).params[i].options.size() > 4) lists[(int) l++]->show (juce::roundToInt (e->params[i])); else if (spec (kind).params[i].options.empty()) { rows[(int) r]->setAutomated (s.automated (track, lane (i))); rows[(int) r++]->show (e->params[i]); } else choices[(int) c++]->show (juce::roundToInt (e->params[i])); if (eq) eq->refresh(); if (kind == FxType::delay) { const bool synced = e->get ("sync") > 0.5; rows[0]->setEnabled (! synced); rows[0]->setAlpha (synced ? 0.45f : 1.f); }
-        if (kind == FxType::sampler) status = e->impulse.frames > 0 ? juce::File (e->impulsePath).getFileNameWithoutExtension() : String ("No sound loaded yet"); if (kind == FxType::room) status = e->impulse.frames > 0 ? juce::File (e->impulsePath).getFileNameWithoutExtension() : e->get ("room") > 7.5 ? String ("None loaded, using the plate") : String(); if (kind == FxType::denoise) { extra->setButtonText (s.range ? "Learn from selection" : "Learn from quiet parts"); extra->setEnabled (track != "master"); status = e->noise ? "Profile learned" : track == "master" ? "Put this on a track to learn noise" : "No profile yet, so this does nothing"; } if (kind == FxType::plugin) status = s.audio.engine().processor (id) ? String() : String ("Not loaded");
+        if (kind == FxType::sampler) status = e->impulse.frames > 0 ? juce::File (e->impulsePath).getFileNameWithoutExtension() : String ("No sound loaded yet"); if (kind == FxType::room) status = e->impulse.frames > 0 ? juce::File (e->impulsePath).getFileNameWithoutExtension() : e->get ("room") > 7.5 ? String ("None loaded, using the plate") : String(); if (kind == FxType::denoise) { extra->setButtonText (s.range ? "Learn from selection" : "Learn from quiet parts"); extra->setEnabled (track != "master"); status = e->noise ? "Profile learned" : track == "master" ? "Put this on a track to learn noise" : "No profile yet, so this does nothing"; } if (kind == FxType::plugin) status = Plugins::condition (s.audio.engine().processor (id));
         if (side) { sources.clear(); juce::StringArray n { "This track" }; int at = 0; for (auto& t : s.project().tracks) if (t->id != track) { sources.push_back (t->id); n.add (t->name); if (t->id == e->sidechain) at = n.size() - 1; } side->setItems (n); side->show (at); } repaint();
     }
     int idealHeight() const { if (! open) return 34; int h = 34 + 8; if (eq) h += eq->idealHeight() + 6; if (extra) h += 30; for (auto* c : controls) h += tall (c) ? rowH + 4 : rowH; if (side) h += rowH + 4; return h + 6; }
@@ -68,7 +68,11 @@ public:
     }
     void tick()
     {
-        if (kind == FxType::plugin) { const bool off_ = Plugins::isOff (s.audio.engine().processor (id)); if (off_ != std::exchange (asleep, off_)) { extra->setButtonText (off_ ? "Start again" : "Open window"); layoutChildren(); } }
+        if (kind == FxType::plugin)
+        {
+            auto* live = s.audio.engine().processor (id); const bool off_ = Plugins::isOff (live); if (off_ != std::exchange (asleep, off_)) { extra->setButtonText (off_ ? "Start again" : "Open window"); layoutChildren(); }
+            if (auto now = Plugins::condition (live); now != status) { status = now; repaint (statusArea); }
+        }
         // Controls follow their curves.
         if (const auto* t = s.project().track (track); t && ! t->lanes.empty()) { int r = 0; const auto& ps = spec (kind).params; for (size_t i = 0; i < ps.size(); ++i) if (ps[i].options.empty()) { if (const auto& p = lanePoints (*t, lane (i)); ! p.empty() && r < rows.size()) rows[r]->show (curveAt (p, s.audio.heard(), false, ps[i].log)); ++r; } }
         if (kind != FxType::compressor && kind != FxType::limiter && kind != FxType::gate && kind != FxType::multiband && kind != FxType::deesser) return; const float now = s.playing() ? s.audio.engine().reduction (id) : 0.f, next = std::min (now, shownGr * 0.9f); if (std::abs (next - shownGr) > 0.05f) { shownGr = next; repaint (header); } }
@@ -81,11 +85,18 @@ public:
     void mouseDoubleClick (const MouseEvent& e) override { if (e.y < 34) fold.triggerClick(); }
     void menu()
     {
-        juce::PopupMenu m; auto& S = s; const auto t = track, i = id; const int at = index(), n = (int) s.project().effectsOf (track)->size(); if (kind == FxType::synth || kind == FxType::sampler || (kind == FxType::plugin && at == 0 && s.project().track (track) && playsNotes (*s.project().track (track)))) m.addSubMenu ("Use another instrument", instrumentMenu (s, [&S, t, i] (Effect e) { S.plugins.closeWindow (i); S.editTrack (t, [&] (Track& q) { for (auto& x : q.effects) if (x.id == i) x = e; std::erase_if (q.lanes, [&] (auto& l) { return effectLane (l.target).first == i; }); }); })); item (m, "Move up", [&S, t, i, at] { S.moveEffect (t, i, at - 1); }, at > 0); item (m, "Move down", [&S, t, i, at] { S.moveEffect (t, i, at + 1); }, at + 1 < n); item (m, "Reset values", [&S, t, i] { S.editEffect (t, i, [] (Effect& e) { const auto d = makeEffect (e.type); e.params = d.params; if (e.type == FxType::eq) e.bands = d.bands; }); }, kind != FxType::plugin); m.addSeparator(); item (m, "Remove", [&S, t, i] { S.removeEffect (t, i); }, true, {}, false, true); showMenu (m, &more);
+        juce::PopupMenu m; auto& S = s; const auto t = track, i = id; const int at = index(), n = (int) s.project().effectsOf (track)->size(); if (kind == FxType::synth || kind == FxType::sampler || (kind == FxType::plugin && at == 0 && s.project().track (track) && playsNotes (*s.project().track (track)))) m.addSubMenu ("Use another instrument", instrumentMenu (s, [&S, t, i] (Effect e) { S.plugins.closeWindow (i); S.editTrack (t, [&] (Track& q) { for (auto& x : q.effects) if (x.id == i) x = e; std::erase_if (q.lanes, [&] (auto& l) { return effectLane (l.target).first == i; }); }); })); item (m, "Move up", [&S, t, i, at] { S.moveEffect (t, i, at - 1); }, at > 0); item (m, "Move down", [&S, t, i, at] { S.moveEffect (t, i, at + 1); }, at + 1 < n); item (m, "Reset values", [&S, t, i] { S.editEffect (t, i, [] (Effect& e) { const auto d = makeEffect (e.type); e.params = d.params; if (e.type == FxType::eq) e.bands = d.bands; }); }, kind != FxType::plugin); if (const auto* e = effect(); e && kind == FxType::plugin) m.addSubMenu ("Where it runs", placeMenu (*e)); m.addSeparator(); item (m, "Remove", [&S, t, i] { S.removeEffect (t, i); }, true, {}, false, true); showMenu (m, &more);
     }
     const String track, id; const FxType kind;
 
 private:
+    juce::PopupMenu placeMenu (const Effect& e)
+    {
+        using Place = Plugins::Place; juce::PopupMenu m; const auto now = s.plugins.placeOf (e);
+        auto choice = [&] (const String& text, Place p) { item (m, text, [&S = s, e, p] { S.setPluginPlace (e, p); }, true, {}, now == p); };
+        choice (s.plugins.apart ? "Like the others, in a process of its own" : "Like the others, inside Yosegi", Place::likeOthers); m.addSeparator();
+        choice ("Always inside Yosegi", Place::inside); choice ("Always in a process of its own", Place::ownProcess); return m;
+    }
     struct Dot : juce::Button { Dot() : juce::Button ({}) { setTooltip ("Turn on or bypass"); } void paintButton (Graphics&, bool, bool) override {} };
     Session& s; Inspector& owner; Dot power; ui::Button fold { "Hide", ui::Button::Style::quiet }, more { Icon::more, "Effect menu" }; std::unique_ptr<EqGraph> eq; std::unique_ptr<ui::Button> extra; std::unique_ptr<Choice> side; std::vector<String> sources; juce::OwnedArray<ParamRow> rows; juce::OwnedArray<Segments> choices; juce::OwnedArray<Choice> lists; static bool tall (juce::Component* c) { return dynamic_cast<ParamRow*> (c) == nullptr; } std::vector<juce::Component*> controls; bool open = true, off = false, target = false; String label, status; juce::Rectangle<int> header, statusArea; float shownGr = 0; bool asleep = false; // a plugin that stays off
 };

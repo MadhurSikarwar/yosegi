@@ -26,6 +26,11 @@ public:
     void expectPatient (const std::vector<const Effect*>& e, double sr) override { prepare (e, sr, true); }
     /** Whether plugins that start from now on each get a process of their own. */
     std::atomic<bool> apart { false };
+    /** Where one plugin runs, whatever holds for the others. Some need the process of their host, or share one with others of the same maker. And one that is not trusted can get a process for itself while the others stay inside. */
+    enum class Place { likeOthers, inside, ownProcess };
+    Place placeOf (const Effect&) const; void setPlace (const Effect&, Place);
+    /** All plugins that are not like the others, for the settings. They hold for this computer and are in no project. */
+    juce::var places() const; void setPlaces (const juce::var&);
     static Effect effectFor (const juce::PluginDescription&);
     /** The plugin on this computer that an effect asks for. Without one, lastError says why. */
     std::optional<juce::PluginDescription> find (const Effect&);
@@ -35,6 +40,8 @@ public:
     bool showWindow (const Effect&, Processor* live);
     void closeWindow (const String& effectId);
     void closeAll();
+    /** How it is doing, in a few words, or nothing while all is well. */
+    static String condition (Processor* live);
     /** One that has failed too often stays off until it is started again by hand. */
     static bool isOff (Processor* live); static void startAgain (Processor* live);
     /** The settings of a running plugin. Of one that has failed, those that it had last. */
@@ -49,7 +56,9 @@ private:
     std::unique_ptr<Processor> make (const Effect&, double sr, bool patient); void prepare (const std::vector<const Effect*>&, double sr, bool patient); void beginNext(); juce::AudioPluginFormatManager formats;
     struct Waiting { String id; juce::PluginDescription plugin; String state; double sr; bool patient; }; std::deque<Waiting> waiting; std::map<String, std::unique_ptr<Guest>> begun; // those that the engine is about to ask for
     std::map<String, String> why; // the effects that could not be made
+    bool runsApart (const juce::PluginDescription&) const;
     mutable juce::CriticalSection lock; // for what follows. Projects are opened and folders searched on other threads
+    std::map<String, bool> exceptions; // plugins that are not like the others, by their identifiers, and whether they get a process of their own
     juce::StringArray stopped; // those that Yosegi did not survive the last time
     mutable juce::StringArray tried; std::map<String, String> bad; // trials that went well, and those that did not, with the reason
     std::optional<juce::PluginDescription> find (const Effect&, String& why) const; bool survives (const juce::PluginDescription&, const Effect&, double sr, String& why, const Job&); void remember (const String& key) const;

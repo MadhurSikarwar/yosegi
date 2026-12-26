@@ -123,7 +123,7 @@ public:
     bool showWindow (const String& title) override { if (! usable() || ! link->listens()) return false; AllowSetForegroundWindow (GetProcessId (link->other->handle())); juce::MemoryOutputStream o; o << title.substring (0, 200); o.flush(); return link->say (Word::open, 0, o.getMemoryBlock()); }
     void closeWindow() override { if (windowOpen()) link->say (Word::close); }
     bool windowOpen() const override { return usable() && link->shared->window.load (std::memory_order_relaxed) == 1; }
-    bool stopped() const override { return off; }
+    bool stopped() const override { return off; } bool comesBack() const override { return ! off; }
     void startAgain() override { if (! off) return; off = false; falls.clear(); coming = make (latest.text); }
     int processId() const override { return usable() ? (int) GetProcessId (link->other->handle()) : 0; } int late() const override { return missed; }
     bool settle (bool onlyLonger) override { const int want = delayNow() + ahead(); if (! link || want == told || (onlyLonger && want < told)) return false; told = want; lines.push_back (std::make_unique<Ferry::Lines> (want)); nextLines.store (lines.back().get(), std::memory_order_release); tidy(); return true; }

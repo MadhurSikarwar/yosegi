@@ -24,6 +24,8 @@ public:
     virtual bool showWindow (const String& title) = 0; virtual void closeWindow() = 0; virtual bool windowOpen() const = 0;
     /** True when it has failed too often and stays off until startAgain. */
     virtual bool stopped() const { return false; } virtual void startAgain() {}
+    /** True for one that is started again by itself after it has failed. */
+    virtual bool comesBack() const { return false; }
     /** The number of the process that it has for itself, or 0. */
     virtual int processId() const { return 0; }
     /** Blocks that it has not answered in time. */
