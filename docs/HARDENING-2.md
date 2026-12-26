@@ -1,6 +1,6 @@
 # The second pass
 
-A second review, of commit `0421d51`, named thirteen subjects. Each was checked against the source and, where it could be, reproduced. This page says what was true, what was changed, how it is tested, what the tests said, and what remains. The first pass is in [HARDENING.md](HARDENING.md).
+A second review, of commit `0421d51`, named thirteen subjects. A third pass followed: [HARDENING-3.md](HARDENING-3.md) says what it found, also in what is written here. The sound callback took four locks and not two, and saving had two more mistakes. Each was checked against the source and, where it could be, reproduced. This page says what was true, what was changed, how it is tested, what the tests said, and what remains. The first pass is in [HARDENING.md](HARDENING.md).
 
 It is not a claim that Yosegi is free of mistakes. Words mean the same as there: **reproduced** means that the old version was built and did it, **read** means that the source shows it. All commits were tested together, as the last one.
 
