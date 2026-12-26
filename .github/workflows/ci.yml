@@ -180,8 +180,8 @@ jobs:
       - name: Play, edit and look at the same time
         shell: bash
         run: |
-          for kind in thread address undefined; do
-            echo "== $kind"; if ! bash tests/race/build.sh "$PWD/juce" "/tmp/race-$kind" $kind 60 > $kind.log 2>&1; then grep -m 9 'error:\|SUMMARY\|runtime error\|ERROR: \|blocks,' $kind.log | cut -c1-400 | sed "s/^/::error title=$kind::/"; tail -4 $kind.log | cut -c1-400 | sed "s/^/::error title=$kind, the end::/"; exit 1; fi; grep 'blocks,' $kind.log
+          for kind in thread address undefined calm; do
+            echo "== $kind"; if ! bash tests/race/build.sh "$PWD/juce" "/tmp/race-$kind" $kind 60 > $kind.log 2>&1; then grep -m 9 'error:\|SUMMARY\|runtime error\|ERROR: \|blocks,' $kind.log | cut -c1-400 | sed "s/^/::error title=$kind::/"; tail -4 $kind.log | cut -c1-400 | sed "s/^/::error title=$kind, the end::/"; exit 1; fi; grep 'blocks,\|blocks:' $kind.log
           done
 
   helper:

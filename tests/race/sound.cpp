@@ -1,13 +1,14 @@
 // The sound card's side of the program (src/app/Audio.cpp) and its background jobs (src/app/Jobs.h), as they are, while everything
 // that somebody can do happens at random moments. What is not real: the card, plugins, and the window that would ask for all this.
 #include "Audio.h"
+#include "calm.h"
 #include <cstdio>
 
 using namespace yosegi;
 
 /** Waits for nothing, a moment or a little longer, so that the threads meet at other places each time. */
 struct Dice { std::minstd_rand r; explicit Dice (unsigned s) : r (s) {} int of (int n) { return (int) (r() % (unsigned) n); } void rest() { switch (of (8)) { case 0: std::this_thread::yield(); break; case 1: std::this_thread::sleep_for (std::chrono::microseconds (of (300))); break; case 2: std::this_thread::sleep_for (std::chrono::milliseconds (of (4))); break; default: break; } } };
-static std::atomic<int64> blocks { 0 }, odd { 0 }; static std::atomic<int> size { 480 }; static std::atomic<unsigned> seed { 1 };
+static std::atomic<int64> blocks { 0 }, odd { 0 }; static int64 all = 0; static std::atomic<int> size { 480 }; static std::atomic<unsigned> seed { 1 };
 
 struct Card : juce::AudioIODevice, juce::Thread
 {
@@ -20,7 +21,7 @@ struct Card : juce::AudioIODevice, juce::Thread
     {
         Dice d (++seed); std::vector<float> L ((size_t) block), R (L), I (L); for (size_t i = 0; i < I.size(); ++i) I[i] = 0.2f * (float) std::sin ((double) i * 0.1); const float* in[] { I.data(), I.data() }; float* out[] { L.data(), R.data() };
         // As fast as it can and no faster than a real card would be allowed to be, which is about ten times too fast.
-        while (! threadShouldExit()) { client->audioDeviceIOCallbackWithContext (in, ins.countNumberOfSetBits(), out, 2, block, {}); for (auto* x : out) for (int i = 0; i < block; ++i) odd += ! (std::abs (x[i]) < 30); ++blocks; std::this_thread::sleep_for (std::chrono::microseconds ((int) (1e5 * block / rate) + d.of (200))); }
+        while (! threadShouldExit()) { { const calm::Inside watched; client->audioDeviceIOCallbackWithContext (in, ins.countNumberOfSetBits(), out, 2, block, {}); } for (auto* x : out) for (int i = 0; i < block; ++i) odd += ! (std::abs (x[i]) < 30); ++blocks; std::this_thread::sleep_for (std::chrono::microseconds ((int) (1e5 * block / rate) + d.of (200))); }
     }
 };
 struct Cards : juce::AudioIODeviceType { Cards() : AudioIODeviceType ("Test") {} void scanForDevices() override {} juce::StringArray getDeviceNames (bool) const override { return { "Card" }; } int getDefaultDeviceIndex (bool) const override { return 0; } int getIndexOfDevice (juce::AudioIODevice* d, bool) const override { return d ? 0 : -1; } bool hasSeparateInputsAndOutputs() const override { return true; } juce::AudioIODevice* createDevice (const String&, const String&) override { return new Card; } };
@@ -61,7 +62,7 @@ static void sound (int seconds, unsigned first, const juce::File& dir)
         }
         if (rounds % 16 == 0) loop.runDispatchLoopUntil (1);
     }
-    done = true; for (auto& h : hands) h.join(); audio.stopRecording(); std::printf ("sound, from %u: %lld blocks, %d rounds of changes, %d takes, %d notes recorded, the card opened %d times, %lld samples that are no numbers (%d)\n", first, (long long) blocks.exchange (0), rounds, takes, notes, cards, (long long) odd.load(), std::isfinite (sum)); need (odd == 0, "only numbers come out");
+    done = true; for (auto& h : hands) h.join(); audio.stopRecording(); std::printf ("sound, from %u: %lld blocks, %d rounds of changes, %d takes, %d notes recorded, the card opened %d times, %lld samples that are no numbers (%d)\n", first, (long long) (all += blocks.load(), blocks.exchange (0)), rounds, takes, notes, cards, (long long) odd.load(), std::isfinite (sum)); need (odd == 0, "only numbers come out");
 }
 
 static void jobs (int seconds, unsigned first)
@@ -84,5 +85,11 @@ static void jobs (int seconds, unsigned first)
 int main (int argc, char** argv)
 {
     const int seconds = argc > 1 ? std::atoi (argv[1]) : 20; juce::ScopedJuceInitialiser_GUI init; const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("yosegi-race-" + newId()); dir.createDirectory(); setenv ("YOSEGI_HOME", dir.getChildFile ("home").getFullPathName().toRawUTF8(), 1);
-    for (unsigned k = 1; k <= 3; ++k) { sound (std::max (1, seconds / 5), k, dir); jobs (std::max (1, seconds / 10), k); } dir.deleteRecursively(); std::printf ("%s\n", broken ? "something went wrong" : "all of it went well"); return broken ? 1 : 0;
+    for (unsigned k = 1; k <= 3; ++k) { sound (std::max (1, seconds / 5), k, dir); jobs (std::max (1, seconds / 10), k); } dir.deleteRecursively();
+   #if YOSEGI_CALM
+    // JUCE's AudioDeviceManager holds a lock of its own around each block, and enlarges a buffer in the first block after a card was opened with longer ones. Of Yosegi's own there has to be nothing at all.
+    for (const bool ours : { true, false }) { std::printf ("%s asked on the thread of the sound card, in %lld blocks:", ours ? "Yosegi" : "JUCE", (long long) all); for (int k = 0; k < calm::kinds; ++k) std::printf (" %s %ld", calm::name ((calm::Kind) k), calm::count ((calm::Kind) k, ours)); std::printf ("\n"); }
+    need (calm::works(), "the watch itself works"); for (int k = 0; k < calm::kinds; ++k) need (calm::count ((calm::Kind) k) == 0, calm::name ((calm::Kind) k)); for (auto k : { calm::waiting, calm::file, calm::thread }) need (calm::count (k, false) == 0, "nor of JUCE"); need (calm::count (calm::memory, false) < 100, "JUCE's memory only when a card is opened");
+   #endif
+    std::printf ("%s\n", broken ? "something went wrong" : "all of it went well"); return broken ? 1 : 0;
 }
