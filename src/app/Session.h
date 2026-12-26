@@ -75,6 +75,8 @@ public:
     void say (const String& text, bool error = false, const String& action = {}, std::function<void()> run = {}); void dismiss (int id);
 
     /* ---------- transport ---------- */
+    /** Brings the settings that plugins have now into the project, before anything is copied that has plugins in it. That is no change of its own. */
+    void askPlugins();
     /** Sounds of the cache that the project, or a step back or forward, may still play. */
     std::set<String> inUse() const; /** Says so when a drive that Yosegi writes to is nearly full. */ void checkRoom();
     /** Says so when the FFmpeg that is used has faults that are known. Nothing is changed without being asked for. */ void checkExtras(); void tellOld (const FFmpegSupport&);

@@ -220,7 +220,8 @@ void Session::removeTrack (const String& id)
     edit ([&] (Project& p) { const int i = p.indexOf (id); if (i < 0) return; p.tracks.erase (p.tracks.begin() + i); std::vector<String> ids { "master" }; for (auto& t : p.tracks) ids.push_back (t->id); for (auto& x : ids) { const auto* t = p.track (x); const bool uses = t->output == id || std::any_of (t->sends.begin(), t->sends.end(), [&] (auto& s) { return s.bus == id; }) || std::any_of (t->effects.begin(), t->effects.end(), [&] (auto& e) { return e.sidechain == id; }); if (! uses) continue; auto* e = p.edit (x); if (e->output == id) e->output.clear(); std::erase_if (e->sends, [&] (auto& s) { return s.bus == id; }); std::erase_if (e->lanes, [&] (auto& l) { return l.target == "send:" + id; }); for (auto& f : e->effects) if (f.sidechain == id) f.sidechain.clear(); } });
 }
 void Session::moveTrack (const String& id, int by) { const int i = current->indexOf (id), j = i + by; if (i < 0 || j < 0 || j >= (int) current->tracks.size()) return; edit ([i, j] (Project& p) { auto t = p.tracks[(size_t) i]; p.tracks.erase (p.tracks.begin() + i); p.tracks.insert (p.tracks.begin() + j, t); }, "move"); }
-void Session::duplicateTrack (const String& id) { const auto* t = current->track (id); if (! t || t->kind == Track::Kind::master) return; auto n = *t; n.id = newId(); n.name += " copy"; n.armed = n.monitor = false; { const auto old = n.effects; n.effects = cloneEffects (n.effects); for (auto& l : n.lanes) for (size_t i = 0; i < old.size(); ++i) l.target = l.target.replace ("fx:" + old[i].id + ":", "fx:" + n.effects[i].id + ":"); } std::vector<Clip*> copies; for (auto& c : n.clips) { c = twinOf (c); copies.push_back (&c); } freeCopies (copies); edit ([&] (Project& p) { p.add (n, p.indexOf (id) + 1); }); selectTrack (n.id); }
+void Session::askPlugins() { bool any = false; auto look = [&any] (const std::vector<Effect>& fx) { for (auto& e : fx) any |= e.type == FxType::plugin; }; if (current->master) look (current->master->effects); for (auto& t : current->tracks) { look (t->effects); for (auto& c : t->clips) look (c.effects); } if (! any) return; const bool clean = current == saved; current = std::make_shared<const Project> (withPluginState()); if (clean) saved = current; }
+void Session::duplicateTrack (const String& id) { askPlugins(); const auto* t = current->track (id); if (! t || t->kind == Track::Kind::master) return; auto n = *t; n.id = newId(); n.name += " copy"; n.armed = n.monitor = false; { const auto old = n.effects; n.effects = cloneEffects (n.effects); for (auto& l : n.lanes) for (size_t i = 0; i < old.size(); ++i) l.target = l.target.replace ("fx:" + old[i].id + ":", "fx:" + n.effects[i].id + ":"); } std::vector<Clip*> copies; for (auto& c : n.clips) { c = twinOf (c); copies.push_back (&c); } freeCopies (copies); edit ([&] (Project& p) { p.add (n, p.indexOf (id) + 1); }); selectTrack (n.id); }
 
 /* ---------- clips ---------- */
 void Session::editClip (const String& id, const std::function<void (Clip&)>& f, const String& key) { edit ([&] (Project& p) { if (auto [t, c] = p.editClip (id); c) f (*c); }, key.isEmpty() ? key : key + ":" + id); }
@@ -229,7 +230,7 @@ static bool crosses (const Track& t, int64 f) { return std::any_of (t.clips.begi
 
 void Session::split (int64 f, const String& only)
 {
-    std::vector<String> sel; if (only.isNotEmpty()) sel = withMates (*current, { only }); else sel = clips; edit ([&] (Project& p) { for (auto& id : trackIds (p)) { if (! crosses (*p.track (id), f)) continue; auto* t = p.edit (id); std::vector<Clip> more; for (auto& c : t->clips) if (sel.empty() || std::find (sel.begin(), sel.end(), c.id) != sel.end()) if (auto r = splitClip (c, f)) more.push_back (*r); t->clips.insert (t->clips.end(), more.begin(), more.end()); } });
+    askPlugins(); std::vector<String> sel; if (only.isNotEmpty()) sel = withMates (*current, { only }); else sel = clips; edit ([&] (Project& p) { for (auto& id : trackIds (p)) { if (! crosses (*p.track (id), f)) continue; auto* t = p.edit (id); std::vector<Clip> more; for (auto& c : t->clips) if (sel.empty() || std::find (sel.begin(), sel.end(), c.id) != sel.end()) if (auto r = splitClip (c, f)) more.push_back (*r); t->clips.insert (t->clips.end(), more.begin(), more.end()); } });
 }
 void Session::deleteSelection() { if (hasSound()) { clearRange(); return; } if (! clips.empty()) edit ([sel = clips] (Project& p) { removeClips (p, sel); }); else if (range) clearRange(); }
 void Session::clearRange() { if (range) edit ([x = selection()] (Project& p) { clearSelection (p, x); }); }
@@ -269,7 +270,7 @@ void Session::trim (Clip& c, int64 a, int64 b)
 }
 void Session::duplicateClips()
 {
-    if (hasSound())
+    askPlugins(); if (hasSound())
     {
         // The copy follows the original, and stays selected so that pressing the key again adds one more.
         const auto r = *range; const auto on = rangeTracks; const auto copied = copySelection (*current, selection()); std::vector<String> made; edit ([&] (Project& p) { made = paste (p, copied, r.end, {}, false); }); selectClips (made); setRange (Range { r.end, r.end + copied.length }, on); return;
@@ -277,7 +278,7 @@ void Session::duplicateClips()
     if (clips.empty()) return; int64 lo = std::numeric_limits<int64>::max(), hi = 0; for (auto& s : clips) if (auto* c = current->clip (s).second) { lo = std::min (lo, c->start); hi = std::max (hi, c->end()); } std::vector<String> made;
     edit ([&] (Project& p) { for (auto& s : clips) if (auto [t, c] = p.editClip (s); c) { Clip n = twinOf (*c); n.start += hi - lo; made.push_back (n.id); t->clips.push_back (n); } std::vector<Clip*> copies; for (auto& id : made) copies.push_back (p.editClip (id).second); freeCopies (copies); }); selectClips (made);
 }
-void Session::copyClips() { if (hasSound()) clipboard = copySelection (*current, selection()); else if (! clips.empty()) clipboard = yosegi::copyClips (*current, clips); }
+void Session::copyClips() { askPlugins(); if (hasSound()) clipboard = copySelection (*current, selection()); else if (! clips.empty()) clipboard = yosegi::copyClips (*current, clips); }
 void Session::pasteClips (bool makeRoom)
 {
     if (clipboard.empty()) return; auto what = clipboard; std::erase_if (what.pieces, [this] (auto& q) { return ! q.clip.midi && ! current->media.contains (q.clip.mediaId); }); const auto at = range ? range->start : audio.heard(); const auto* sel = selectedTrack(); std::vector<String> made;
