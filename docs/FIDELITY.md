@@ -77,3 +77,13 @@ Measured with `yosegi_tests "fidelity: stretching"` at 0.5, 0.8, 1.25 and 2 time
 - The highs of the first milliseconds of a stroke, where its attack is, change by less than 0.4 dB through the correction, and in most cases by less than 0.1. Balance stays within 0.08 dB, where it was 0.14 before, and the length is the same to the sample.
 - **It does not hold for everything.** A bayan whose tone glides comes out up to 0.6 LU louder than without the correction, and a voice at twice the speed keeps 0.75 LU of its loss, because its peaks are at the ceiling already.
 - **These are sounds that were made for the test.** The recordings of the owner have not been measured with it yet.
+
+## Settings that change while something plays
+
+A low tone goes through every effect while each of its settings jumps from one end to the other (`yosegi_tests "signals: settings"`). A click is sound far above the tone that was not there before. More than a fiftieth of a full step counts as one. Before the fourth pass 45 of 216 jumps did that, 19 of them in the EQ. Now none does.
+
+Four settings are left out, because a sudden change is what they are for: the threshold of the gate and the attack of the compressor act at the speed that is set, the time of the delay is wound like a tape, and lists choose another kind of something.
+
+**Settings that stay give the same bits as before.** 382 combinations of effects and settings went through the version before and this one, and 373 are the same to the last bit. The other nine are EQ bands that follow the sound, whose filters change all the time. Their level differs by 0.02 dB at most. What they add to a pure tone of 200 Hz above 1200 Hz went from -86 to -103 dB for a bell, from -90 to -98 for a low shelf, and from -66 to -106 for a high shelf.
+
+The same tests also send silence, impulses, sweeps, noise and far too loud tones through every effect at the ends and in the middle of every setting. Nothing comes out of silence, whatever rings on comes to an end, no value stops being a number, and the size of the blocks makes no difference.

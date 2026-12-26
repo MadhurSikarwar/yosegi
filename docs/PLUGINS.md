@@ -5,6 +5,10 @@ A plugin is somebody else's program that runs inside a host. Yosegi can run it i
 - **Inside**, in Yosegi's own process. This is how it was from the beginning, and it is what happens when nothing is changed.
 - **Outside**, in a process that this plugin has for itself. "Run each in a process of its own" switches it on, in the menu for adding an effect, under "VST3 plugins". It holds for plugins that start from then on, effects as well as instruments.
 
+**One plugin can be told apart from the others.** The menu of its effect has "Where it runs": like the others, always inside, or always in a process of its own. That is kept for this computer, by the file of the plugin, and is in no project. Some plugins need the process of their host, or share one with others of the same maker. And one that is not trusted can get a process for itself while the others stay inside.
+
+The card of a plugin says how it is doing: "Not loaded", "Is being started again", "Does not answer", "Has crashed and is off", or "Failed too often, so it is off", with a button to start it again. A bypassed one is marked "(off)" like every other effect. What happened is said once more in words when it happens.
+
 Both sound the same to the last bit. "Before it becomes the usual way", at the end, says what is missing.
 
 ## What it is, and what it is not
@@ -179,6 +183,8 @@ Against the time that waiting takes, this was tried, also in turns: watching the
 | `apart-matrix`, only when it is named | Six sizes of block at five rates, with and without plugins that hang, and with every core busy |
 | `apart-window` | The window, controls, settings that it does not survive, a window that hangs |
 | `apart-work` | A changing delay while playing and exporting, exports with every kind of failure, programs that break the rules |
+| `apart-places` | One plugin somewhere else than the others, for the next start as well, and what its card says |
+| `endurance` | Four processes ended at the same moment, round after round, and all of them back each time |
 | `apart-others` | Plugins of other makers, those that are installed and those in the folder that YOSEGI_MORE_PLUGINS names |
 
 ## Before it becomes the usual way
@@ -186,5 +192,6 @@ Against the time that waiting takes, this was tried, also in turns: watching the
 - **More plugins of other makers.** Tried so far: Vital, and five demonstrations that come with JUCE. Not tried: plugins with a licence dialog, with a dongle, with a sample library, or with a window made by a browser.
 - **A slow computer, and one on battery.** Everything was measured on one.
 - **A sound card with very short blocks.** The tests give the time themselves; no ASIO card was used.
-- **A list of exceptions** for plugins that need the process of their host, or that have to share one with others of the same maker.
-- Inside stays until all that is known. Then it can go, and the guards with it.
+- Inside stays until all that is known. The choice for one plugin will be needed for longer.
+
+**So it is still off, on purpose.** Everything that can be tried with plugins made for that, with Vital and with JUCE's demonstrations works. What decides is how the plugins behave that people have bought, and nobody has tried a single one of those.

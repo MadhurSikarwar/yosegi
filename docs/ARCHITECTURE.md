@@ -179,9 +179,11 @@ The meters that run along follow ITU-R BS.1770 with four points per sample. Fini
 | `YOSEGI_ANALYSE` | The compiler's own analysis of Yosegi's files |
 | `YOSEGI_STRICT` | Warnings are errors |
 
+**What the thread of the sound card asks for** is counted by a fourth kind of the same build, `calm`: memory, locks, waiting, files and threads, told apart by whether a function of Yosegi is among the callers. It fails when Yosegi asks for a single one, and tries first whether it notices one at all. The window test `contention` counts memory on Windows.
+
 Races are looked for on Linux, because ThreadSanitizer does not exist for Windows: `tests/race/build.sh` builds the engine, the player, all of `Audio.cpp` and the jobs, and lets them play, record and change at random moments. It cannot see what needs Windows: the window, the cache, `System.cpp` and plugins. Those are tried with AddressSanitizer and with several threads and processes at once, which finds less. A run without a report does not prove that there is no race. The workflow in `.github/workflows/ci.yml` runs all of this with every push, installs, upgrades from the version before, breaks off and removes Yosegi, fills a small disk, saves on drives with FAT32 and exFAT, and compares every package and FFmpeg with what is known about them (`scripts/lock.py --check`).
 
-`yosegi_tests stress` handles an hour of sound from import to export and prints time, memory and disk. `yosegi_tests fidelity` measures every way that sound takes ([FIDELITY.md](FIDELITY.md)). `yosegi_tests bench` is for comparing two versions, in sound and in time. `YOSEGI_REAL_CARD=1 yosegi_window_tests cards` tries the real sound cards. [HARDENING.md](HARDENING.md), [HARDENING-2.md](HARDENING-2.md) and [HARDENING-3.md](HARDENING-3.md) tell what was found and what remains.
+`yosegi_window_tests endurance` does what people do over and over: it plays, seeks, undoes, swaps effects, ends four plugins at once, exports, saves and switches projects. It fails when memory, handles, windows, threads or programs grow with the rounds, when an export differs from the first, or when blocks are late. `YOSEGI_ENDURANCE_ROUNDS` asks for more than twelve rounds. `yosegi_tests stress` handles an hour of sound from import to export and prints time, memory and disk. `yosegi_tests fidelity` measures every way that sound takes ([FIDELITY.md](FIDELITY.md)). `yosegi_tests bench` is for comparing two versions, in sound and in time. `YOSEGI_REAL_CARD=1 yosegi_window_tests cards` tries the real sound cards. [HARDENING.md](HARDENING.md), [2](HARDENING-2.md), [3](HARDENING-3.md) and [4](HARDENING-4.md) tell what was found and what remains.
 
 ## Recording
 
@@ -194,10 +196,24 @@ A take starts at the timeline frame that was leaving the engine, minus the sound
 - After two seconds without a question it is said, the song stops, and a recording ends there and becomes a clip. From then on Yosegi opens the card again, every two seconds at first and every ten later. When it answers, that is said, and nothing plays by itself.
 - When Windows says that the card is gone, JUCE opens the usual one at once. Yosegi stops the song, so that it does not go on out of the speakers of a laptop, and switches off listening to the inputs, because a microphone could hear those speakers. When the first card is there again, one click takes it back with the settings that it had.
 - A recording goes on over a change of the block size. It ends when the card is another one or runs at another rate, because the rest of the file would play too fast or too slow. What was recorded until then keeps its place: the delays of the card are remembered from its beginning.
-- The length of a recording is written into the file every two seconds. If the program ends in the middle, the file can still be read up to there.
+- The length of a recording is written into the file every two seconds. If the program ends in the middle, the file can still be read up to there. `recording.json` beside the preferences names the file until it is in a project, so the next start says where it is and offers to add it.
+- If there is no card when Yosegi starts, the first one that is plugged in is taken.
+- A plugin inside Yosegi that hangs stops the thread of the sound card as well. The card has asked then, and is not to blame. Closing it would wait for that plugin for ever, so nothing is done to it.
 - `PowerWatch` hears from Windows when the computer goes to sleep. Before that a recording is ended, the song is stopped, and a recovery copy is written. After waking up the card is opened anew.
 
 All of this is tried with a card that exists only in the tests (`unplugged`). Nobody has pulled a real cable or closed a real lid for it.
+
+## Work that ends later
+
+Long work runs as a job and hands its result to the thread of the window. By then another project may be open, or the clip may be another one. So each result asks two things before it is used: whether its project is still the open one (`Session::stillOpen`), and whether the clip is still as it was. If not, nothing is changed, and where somebody waits for it, that is said. Dialogs hand out pointers that know when the dialog is gone.
+
+Waveforms of the open project are kept however many there are, because they would be asked for again at once. Those of other sounds, such as clips that have been edited since, go when there are more than 400 or they take more than 256 MB. An hour of stereo takes 49 MB.
+
+## Settings of effects that change
+
+- **Filters** keep their last two samples besides their memory. The memory of the form that is used has the coefficients in it, so with new ones it is worked out again from those samples. While they stay the same, that changes nothing.
+- **Settings that go straight into a filter, a feedback or a ceiling** are moved in small steps by `Glide`, in about 12 ms. Volumes and mixes always were (`Smooth`).
+- **A reverb of another size, and another room,** take over where the sound of the one before has faded out.
 
 ## Threads
 
