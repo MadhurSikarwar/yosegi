@@ -130,6 +130,9 @@ Those that nobody had on a list are 3.3, 5.2, 6.2, 6.4, 6.5 and 6.6. They came u
 | 9.2 | Nothing tried what people do for hours: seeking, undoing, swapping effects, saving, exporting and switching projects | FIXED | `0d5e092` | 12 rounds in about 40 seconds, with limits for growth, late blocks and different exports | `endurance`, `stress` |
 | 9.3 | The search for races did not build any more, because a new file was missing in its list | FIXED | `9e4b9d8` | The run of `d3264ef`. This pass had brought it in with `b5c90fe` | The job `races` |
 | 9.4 | Where Demucs is installed, two tests fetched its models from the network with every run | FIXED | `6fdcbb6` | Noticed when the network was gone. The runs of this pass had done it as well | `model:`, `separation` |
+| 9.5 | A failure in the window tests on GitHub did not say what had failed: nine harmless lines about "apart-failing" took its place | FIXED | `1bfbc6d` | The run of `8341321`, tried again here with a program that fails | |
+| 9.6 | **The installer said that Yosegi is open when a virus scanner held the file for a moment.** Right after an upgrade that was broken off, the next one could fail for that | FIXED for this version. The one before stays as it is | `1bfbc6d` | Suspected from the run of `8341321`, in which the earlier installer failed once in thirty tries. Read: it looked once and did not try again | `tests/upgrade.ps1`, on GitHub |
+| 9.7 | The window tests failed once on GitHub, in the run of `8341321`, whose code had passed in the run before | NOT REPRODUCIBLE | | What failed is not known, because of 9.5. All groups passed here and in the run before. One test that this pass had added did expect a quick computer, and does not any more | |
 
 ## What was suspected and is not so
 
@@ -194,7 +197,7 @@ Those that nobody had on a list are 3.3, 5.2, 6.2, 6.4, 6.5 and 6.6. They came u
 
 ## What ran
 
-The code is that of `6fdcbb6`. Commits after it only change pages.
+The program is that of `6fdcbb6`. After it only the installer, two tests, one script for CI and pages were changed (9.5 to 9.7).
 
 | Check | Where | Result |
 |---|---|---|
@@ -205,7 +208,7 @@ The code is that of `6fdcbb6`. Commits after it only change pages.
 | What the thread of the sound card asks for | Here, and on GitHub | Yosegi: nothing |
 | Separation with the real Demucs | Here, before `6fdcbb6` | Passed. Each of those runs fetched its model from the network, which nobody had agreed to. That is why the test does not do it any more |
 | An hour of stereo, and three | Here | Passed. Three hours: 149 MB at most, for the waveform, and 56 for everything else, every step stops within 0.4 s, and 0 of 225,000 blocks late |
-| All nine jobs of CI: tests, installing, upgrading, FAT32 and exFAT, a full disk, AddressSanitizer, UBSan, fuzzing, races, the same bits twice, the compiler's own analysis | GitHub | All nine passed for `6fdcbb6`, in [run 52000351714](https://github.com/MadhurSikarwar/yosegi/actions/runs/52000351714) |
+| All nine jobs of CI: tests, installing, upgrading, FAT32 and exFAT, a full disk, AddressSanitizer, UBSan, fuzzing, races, the same bits twice, the compiler's own analysis | GitHub | All nine passed for `6fdcbb6`, in [run 52000351714](https://github.com/MadhurSikarwar/yosegi/actions/runs/52000351714). The next run, of a commit that only changed pages, failed in two of them: see 9.6 and 9.7 |
 | Building, packing, installing, starting and removing a release | GitHub, on a computer that had never seen it | Passed. Signing, attesting and the draft were left out, as they are in every trial |
 | The real sound cards of this computer (`cards`), a graphics card without free memory, and the recordings of the owner | | **Not run in this pass**, because the owner was asked and has not answered |
 
@@ -285,7 +288,7 @@ The code is that of `6fdcbb6`. Commits after it only change pages.
 
 | Gate | |
 |---|---|
-| All jobs of CI pass on the very commit | Yes, for `6fdcbb6`. The commit with this page differs from it only in pages, and has a run of its own |
+| All jobs of CI pass on the very commit | Yes, for `6fdcbb6`, and not for the commit after it (9.6, 9.7). `main` only moves to a commit whose own run has passed: [all runs](https://github.com/MadhurSikarwar/yosegi/actions) |
 | No known critical or high mistake is open | Yes. All that were found are mended and have tests |
 | No reproducible loss of data | Yes, within the limits under "What remains" |
 | No finds of sanitizers | Yes |
