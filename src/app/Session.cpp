@@ -167,7 +167,7 @@ void Session::importFiles (const juce::StringArray& paths, std::optional<int64> 
     // The first file decides the project's rate, so the main recording is never resampled.
     jobs.start ("Read " + files[0].getFileName(), [f = files[0]] (const Job&) { return probe (f).info.sampleRate; }, [this, files, start, id = current->id] (int rate)
     {
-        if (current->id != id) return; const auto& ok = formats().front().rates; if (current->media.empty() && std::find (ok.begin(), ok.end(), rate) != ok.end() && rate != current->sampleRate) edit ([rate] (Project& p) { p.sampleRate = rate; p.exporting.sampleRate = rate; }); bool first = true; for (auto& f : files) { start (f, current->sampleRate, first); first = false; }
+        if (current->id != id) return; const auto& ok = formats().front().rates; if (current->media.empty() && std::find (ok.begin(), ok.end(), rate) != ok.end() && rate != current->sampleRate) edit ([rate, with = withPluginState()] (Project& p) { p = with; /* plugins are made anew for another rate, with the settings that the project has */ p.sampleRate = rate; p.exporting.sampleRate = rate; }); bool first = true; for (auto& f : files) { start (f, current->sampleRate, first); first = false; }
     });
 }
 void Session::place (const String& mediaId, int64 frame, const String& trackId)
