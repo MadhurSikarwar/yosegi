@@ -44,6 +44,7 @@ TEST ("cage: a program in it can use its files and nothing else")
     const auto secret = folder().getChildFile ("secret.txt"), in = folder().getChildFile ("in.txt"), out = folder().getChildFile ("out.txt"); const auto self = File::getSpecialLocation (File::currentExecutableFile).getFullPathName();
     for (bool caged : { false, true })
     {
+        if (caged && watchedBuild) { printf ("     not tried in the cage: with AddressSanitizer this program needs a library that lies beside the compiler\n"); continue; }
         secret.replaceWithText ("secret"); in.replaceWithText ("given"); File (secret.getFullPathName() + ".new").deleteFile(); Cage c; CHECK (c.read (in) == 3 && c.write (out, false) == 4); const juce::StringArray args { self, "child:prisoner", secret.getFullPathName(), folder().getChildFile ("*").getFullPathName(), String (ntohs (a.sin_port)), String ((int) GetCurrentProcessId()) }; auto with = args; if (caged) with.add ("memory");
         Process p (with, caged ? &c : nullptr); that (p.started(), "started", p.detail(), __LINE__); c.close(); String said; char b[512]; for (int n; (n = p.read (b, 512, 20000)) > 0;) said += String (b, (size_t) n); const auto code = p.exitCode (10000); said = said.replace ("\r", "").trim().replace ("\n", " ");
         // Outside, all of this works. So the test would notice if it asked for something that nobody can do.
@@ -83,4 +84,8 @@ TEST ("cage: artwork that is larger than what FFmpeg looks at")
 {
     const auto d = folder(); const auto pic = d.getChildFile ("huge.bmp"), song = d.getChildFile ("huge cover.mp3"); ff ({ "-f", "lavfi", "-i", "testsrc2=s=1800x1800:d=1", "-frames:v", "1", "-pix_fmt", "bgr24", pic.getFullPathName() }); const auto png = d.getChildFile ("huge.png"); ff ({ "-f", "lavfi", "-i", "nullsrc=s=1500x1500:d=1,geq=random(1)*255:128:128", "-frames:v", "1", png.getFullPathName() }); ff ({ "-f", "lavfi", "-i", "sine=d=2", "-i", png.getFullPathName(), "-map", "0", "-map", "1", "-c:v", "png", "-disposition:v", "attached_pic", song.getFullPathName() }); that (song.getSize() > 5000000, "large", String (song.getSize()), __LINE__);
     const auto p = probe (song, {}); CHECK (p.info.codec == "mp3" && p.cover >= 0); near (p.info.duration, 2, 0.1);
+}
+TEST ("cage: a video with a very large cover fits into the memory that FFmpeg gets")
+{
+    const auto d = folder(); const auto pic = d.getChildFile ("large.png"); ff ({ "-f", "lavfi", "-i", "testsrc2=s=9000x7000", "-frames:v", "1", pic.getFullPathName() }); const auto sound = makeSource (SR * 12, 2, tone (440)); ExportSettings s; s.format = "mp4"; s.sampleRate = SR; s.bitrate = 192; s.channels = 2; s.cover = pic.getFullPathName(); s.videoSize = "3840x2160"; const auto out = d.getChildFile ("large.mp4"); const auto r = encode (sound, SR, s, out, {}); const auto p = probe (out, {}); near (r.info.duration, 12, 0.1); CHECK (p.video && out.getSize() > 100000);
 }
