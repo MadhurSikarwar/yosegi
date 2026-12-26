@@ -1,6 +1,7 @@
 #include "Fx.h"
 #include "Filters.h"
 #include "FxParts.h"
+#include "Glide.h"
 
 namespace yosegi
 {
@@ -40,6 +41,21 @@ public:
     void reset() override { for (auto& s : states) s.id = 0; out.snap(); }
     float bandMove (int i) const override { return i >= 0 && i < maxBands ? moves[(size_t) i].load() : 0.f; }
     void process (float* L, float* R, int n, const float*, const float*) override
+    {
+        // While a band is on its way to another place, its filter is worked out more often than once a block.
+        for (int at = 0; at < n;) { const int m = moving() ? std::min (32, n - at) : n - at; piece (L + at, R + at, m); at += m; }
+    }
+
+private:
+    bool moving() const
+    {
+        return std::any_of (fx.bands.begin(), fx.bands.begin() + fx.numBands, [this] (const auto& b)
+        {
+            const auto s = std::find_if (states.begin(), states.end(), [&] (auto& q) { return q.id == b.id; });
+            return s != states.end() && (s->freq != b.freq || s->q != b.q || s->gain != (b.on ? b.gain : 0));
+        });
+    }
+    void piece (float* L, float* R, int n)
     {
         const double k = std::exp (-n / (0.015 * sr));
         for (int i = 0; i < fx.numBands; ++i)
@@ -84,7 +100,6 @@ public:
         applyGain (out, L, R, n, sr);
     }
 
-private:
     struct State { int id = 0, slope = 0, count = 0, channel = 0; BandType type {}; double freq = 0, gain = 0, q = 0, env = 0, moved = 0; std::array<Biquad, 4> run; std::array<Biquad, 2> ears; };
     static constexpr double unity[] { 1, 0, 0, 0, 0 }; std::array<std::atomic<float>, maxBands> moves {};
     double sr; FxParams fx; std::array<State, maxBands + 1> states; Smooth out { 1 };
@@ -308,7 +323,7 @@ public:
                 io[c][i] = (float) y;
             }
         }
-        drive.finish (dd, g); dc.process (L, R, n); if (filter) tone.process (L, R, n);
+        drive.finish (dd, g); dc.process (L, R, n); if (filter) tone.process (L, R, n); else tone.passed (L, R, n);
         for (int i = 0; i < n; ++i) { m += dm; L[i] = (float) (dl[i] + (L[i] - dl[i]) * m); R[i] = (float) (dr[i] + (R[i] - dr[i]) * m); }
         mix.finish (dm, m); applyGain (out, L, R, n, sr);
     }
@@ -454,15 +469,35 @@ public:
     explicit Hum (double r) : sr (r) {}
     void update (const FxParams& x) override
     {
-        const double f = x.p[0], depth = x.p[2]; count = std::min (juce::roundToInt (x.p[1]), (int) (sr * 0.45 / f));
-        // The bell's bandwidth is defined at half depth; this makes `width` the -3 dB width of the notch.
-        for (int i = 0; i < count; ++i) s[(size_t) i].set (designBand (BandType::bell, f * (i + 1), depth, f * (i + 1) / x.p[3] * std::pow (10.0, -depth / 40), 12, sr).c.data());
+        p = x.p; many.target = std::min (juce::roundToInt (p[1]), (int) (sr * 0.45 / p[0])); if (std::isnan (many.cur)) many.snap();
+        design();
     }
-    void reset() override { for (auto& b : s) b.reset(); }
-    void process (float* L, float* R, int n, const float*, const float*) override { for (int i = 0; i < count; ++i) s[(size_t) i].process (L, R, n); }
+    void reset() override { many.snap(); design(); for (auto& b : s) b.reset(); }
+    void process (float* L, float* R, int n, const float*, const float*) override
+    {
+        for (int at = 0; at < n;)
+        {
+            // When the number of harmonics changes, the filters come and go one after the other, each from nothing to its full depth.
+            const bool moving = many.cur != many.target; const int m = moving ? std::min (32, n - at) : n - at;
+            for (int i = 0; i < count; ++i) s[(size_t) i].process (L + at, R + at, m);
+            if (moving) { const double d = many.step (m, sr, 0.04); many.finish (d, many.cur + d * m); if (std::abs (many.cur - many.target) < 0.001) many.snap(); design(); }
+            at += m;
+        }
+    }
 
 private:
-    double sr; int count = 0; std::array<Biquad, 16> s;
+    void design()
+    {
+        const double f = p[0]; count = std::min ((int) std::ceil (many.cur), (int) s.size());
+        for (int i = 0; i < count; ++i)
+        {
+            // The bell's bandwidth is defined at half depth; this makes `width` the -3 dB width of the notch.
+            const double depth = p[2] * std::min (1.0, many.cur - i);
+            s[(size_t) i].set (designBand (BandType::bell, f * (i + 1), depth, f * (i + 1) / p[3] * std::pow (10.0, -depth / 40), 12, sr).c.data());
+        }
+        for (int i = count; i < (int) s.size(); ++i) s[(size_t) i].reset();
+    }
+    double sr; std::array<double, 12> p {}; int count = 0; Smooth many; std::array<Biquad, 16> s;
 };
 
 class Gain final : public Processor
@@ -493,12 +528,14 @@ public:
     }
     void update (const FxParams& x) override
     {
-        const auto& p = x.p; mix.target = p[0] / 100; pd = juce::roundToInt (p[3] / 1000 * sr); damp = std::exp (-2 * pi * std::min (p[4], sr * 0.45) / sr); hp.set (pass (BandType::highPass, p[5], sr).c.data()); width.target = p[6] / 100;
-        for (size_t i = 0; i < 8; ++i) { len[i] = std::max (1, juce::roundToInt (lines[i] * p[2] * sr)); fb[i] = std::pow (10.0, -3 * len[i] / (sr * p[1])); }
+        const auto& p = x.p; mix.target = p[0] / 100; wantPd = juce::roundToInt (p[3] / 1000 * sr); decay = p[1]; damp = std::exp (-2 * pi * std::min (p[4], sr * 0.45) / sr); hp.set (pass (BandType::highPass, p[5], sr).c.data()); width.target = p[6] / 100;
+        for (size_t i = 0; i < 8; ++i) wantLen[i] = std::max (1, juce::roundToInt (lines[i] * p[2] * sr)); if (len[0] == 0) settle(); else for (size_t i = 0; i < 8; ++i) fb[i] = std::pow (10.0, -3 * len[i] / (sr * decay));
     }
-    void reset() override { for (auto& b : bufs) std::fill (b.begin(), b.end(), 0.f); for (auto& b : pre) std::fill (b.begin(), b.end(), 0.f); for (auto& c : ap) for (auto& a : c) std::fill (a.b.begin(), a.b.end(), 0.f); lp.fill (0); hp.reset(); mix.snap(); width.snap(); }
+    void reset() override { for (auto& b : bufs) std::fill (b.begin(), b.end(), 0.f); for (auto& b : pre) std::fill (b.begin(), b.end(), 0.f); for (auto& c : ap) for (auto& a : c) std::fill (a.b.begin(), a.b.end(), 0.f); lp.fill (0); hp.reset(); mix.snap(); width.snap(); settle(); open.target = 1; open.snap(); }
     void process (float* L, float* R, int n, const float*, const float*) override
     {
+        // Another size is another room. The sound of it dips for a moment, and the lengths change where nothing is heard.
+        const bool moved = pd != wantPd || len != wantLen; if (moved && open.cur < 0.002) settle(); open.target = moved && open.cur >= 0.002 ? 0 : 1; const double dop = open.step (n, sr, open.target > 0 ? 0.012 : 0.004); double op = open.cur;
         const double dm = mix.step (n, sr), dw = width.step (n, sr); double m = mix.cur, wd = width.cur; const int P = (int) pre[0].size();
         for (int i = 0; i < n; ++i)
         {
@@ -508,16 +545,17 @@ public:
             for (size_t k = 0; k < 8; ++k) { auto& bf = bufs[k]; const int cap = (int) bf.size(); int r = pos[k] - len[k]; if (r < 0) r += cap; const double v = bf[(size_t) r]; lp[k] = flush (v + (lp[k] - v) * damp); sum += x[k] = lp[k] * fb[k]; }
             const double wl = (x[0] - x[2] + x[4] - x[6]) * 0.5, wr = (x[1] - x[3] + x[5] - x[7]) * 0.5; sum *= 0.25;
             for (size_t k = 0; k < 8; ++k) { const double v = (k & 1 ? b : a) * 0.5 + x[k] - sum; bufs[k][(size_t) pos[k]] = std::abs (v) < 1e-20 ? 0.f : (float) v; if (++pos[k] == (int) bufs[k].size()) pos[k] = 0; }
-            m += dm; wd += dw; const double mid = (wl + wr) * 0.5, side = (wl - wr) * 0.5 * wd, dry = std::min (1.0, 2 - 2 * m);
+            m += dm; wd += dw; op += dop; const double mid = (wl + wr) * 0.5 * op, side = (wl - wr) * 0.5 * wd * op, dry = std::min (1.0, 2 - 2 * m);
             L[i] = (float) (L[i] * dry + (mid + side) * m * 1.4); R[i] = (float) (R[i] * dry + (mid - side) * m * 1.4);
         }
-        mix.finish (dm, m); width.finish (dw, wd);
+        mix.finish (dm, m); width.finish (dw, wd); open.finish (dop, op);
     }
 
 private:
+    void settle() { len = wantLen; pd = wantPd; for (size_t i = 0; i < 8; ++i) fb[i] = std::pow (10.0, -3 * len[i] / (sr * decay)); }
     struct Allpass { std::vector<float> b; size_t i = 0; double tick (double x) { const double d = b[i], v = x - 0.62 * d; b[i] = std::abs (v) < 1e-20 ? 0.f : (float) v; if (++i == b.size()) i = 0; return d + 0.62 * v; } };
     static constexpr std::array<double, 8> lines { 0.0297, 0.0371, 0.0411, 0.0437, 0.0533, 0.0617, 0.0719, 0.0833 };
-    double sr; std::array<std::vector<float>, 8> bufs; std::array<int, 8> len {}, pos {}; std::array<double, 8> fb {}, lp {}; std::array<std::vector<float>, 2> pre; int pw = 0, pd = 0; double damp = 0; Biquad hp; std::array<std::array<Allpass, 4>, 2> ap; Smooth mix, width { 1 };
+    double sr; std::array<std::vector<float>, 8> bufs; std::array<int, 8> len {}, pos {}; std::array<double, 8> fb {}, lp {}; std::array<std::vector<float>, 2> pre; int pw = 0, pd = 0, wantPd = 0; std::array<int, 8> wantLen {}; double damp = 0, decay = 1; Smooth open { 1 }; Biquad hp; std::array<std::array<Allpass, 4>, 2> ap; Smooth mix, width { 1 };
 };
 
 const std::array<double, denoiseFft>& denoiseWindow()
@@ -572,7 +610,28 @@ private:
 } // namespace
 
 std::unique_ptr<Processor> makeFineLimiter (double sr) { return std::make_unique<Limiter<FinePeak>> (sr); }
+static std::unique_ptr<Processor> makePlain (FxType, double sr);
 std::unique_ptr<Processor> makeProcessor (FxType t, double sr)
+{
+    // These settings go straight into filters and feedback, so they have to be moved in small steps.
+    auto glide = [&] (std::initializer_list<int> which) -> std::unique_ptr<Processor> { return std::make_unique<Glide> (makePlain (t, sr), t, which, sr); };
+    switch (t)
+    {
+        case FxType::multiband:  return glide ({ 0, 1 });       // the two splits
+        case FxType::limiter:    return glide ({ 1 });          // ceiling
+        case FxType::deesser:    return glide ({ 0 });          // frequency
+        case FxType::saturation: return glide ({ 2 });          // tone
+        case FxType::reverb:     return glide ({ 1, 4, 5 });    // decay, damping, low cut
+        case FxType::delay:      return glide ({ 1, 3, 4 });    // feedback, low cut, high cut
+        case FxType::chorus:     return glide ({ 3 });          // feedback
+        case FxType::bass:       return glide ({ 0, 1, 3 });    // centre, boost, sub cut
+        case FxType::clarity:    return glide ({ 0 });          // split
+        case FxType::amp:        return glide ({ 1, 2, 3, 4, 5, 7 }); // gain, the tone controls and where the microphone is
+        case FxType::room:       return glide ({ 4, 5 });       // low cut, high cut
+        default: return makePlain (t, sr);
+    }
+}
+static std::unique_ptr<Processor> makePlain (FxType t, double sr)
 {
     switch (t)
     {

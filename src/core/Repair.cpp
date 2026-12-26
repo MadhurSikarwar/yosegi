@@ -119,10 +119,16 @@ class Declip final : public Repair
 {
 public:
     using Repair::Repair;
-    void update (const FxParams& x) override { p = x.p; }
+    void update (const FxParams& x) override { p = x.p; out.target = dbToGain (p[1]); }
+    void reset() override { Repair::reset(); out.snap(); }
+    void process (float* L, float* R, int n, const float* sl, const float* sr_) override
+    {
+        Repair::process (L, R, n, sl, sr_);
+        const double d = out.step (n, sr); double v = out.cur; for (int i = 0; i < n; ++i) { v += d; L[i] *= (float) v; R[i] *= (float) v; } out.finish (d, v);
+    }
 
 private:
-    float result (float now, float) const override { return now * (float) dbToGain (p[1]); }
+    Smooth out { 1 };
     void repair (Channel& c, double* x) override
     {
         // Clipping leaves flat tops at the loudest level there is. That level is remembered for some seconds.

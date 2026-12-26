@@ -31,23 +31,41 @@ struct Smooth
     void finish (double delta, double reached) { cur = delta == 0 ? target : reached; }
 };
 
-/** Biquad in transposed direct form II, stereo, double precision. Coefficients are b0 b1 b2 a1 a2. */
+/** Biquad in transposed direct form II, stereo, double precision. Coefficients are b0 b1 b2 a1 a2.
+    The memory of this form has the coefficients in it, so new coefficients do not fit an old memory, and that is a click. For this the filter also knows its last two samples, and works out from them what its memory would be if it had always been the new filter. While the coefficients stay the same, that changes nothing, to the last bit. */
 class Biquad
 {
 public:
-    void set (const double* c) { b0 = c[0]; b1 = c[1]; b2 = c[2]; a1 = c[3]; a2 = c[4]; }
-    void reset() { l1 = l2 = r1 = r2 = 0; }
+    void set (const double* c)
+    {
+        if (b0 == c[0] && b1 == c[1] && b2 == c[2] && a1 == c[3] && a2 == c[4]) return;
+        b0 = c[0]; b1 = c[1]; b2 = c[2]; a1 = c[3]; a2 = c[4]; fit();
+    }
+    void reset() { l1 = l2 = r1 = r2 = 0; l = r = {}; }
+    /** For a filter that is switched off: this went past it unchanged. When it is switched on it goes on from there. */
+    template <typename T> void passed (const T* L, const T* R, int n)
+    {
+        for (int i = std::max (0, n - 2); i < n; ++i) { l.add (L[i], L[i]); r.add (R[i], R[i]); }
+        fit();
+    }
 
     template <typename T> void process (T* L, T* R, int n)
     {
         for (int i = 0; i < n; ++i) { L[i] = (T) left (L[i]); R[i] = (T) right (R[i]); }
         l1 = flush (l1); l2 = flush (l2); r1 = flush (r1); r2 = flush (r2);
     }
-    double left (double x) { const double y = b0 * x + l1; l1 = b1 * x - a1 * y + l2; l2 = b2 * x - a2 * y; return y; }
-    double right (double x) { const double y = b0 * x + r1; r1 = b1 * x - a1 * y + r2; r2 = b2 * x - a2 * y; return y; }
+    double left (double x) { const double y = b0 * x + l1; l1 = b1 * x - a1 * y + l2; l2 = b2 * x - a2 * y; l.add (x, y); return y; }
+    double right (double x) { const double y = b0 * x + r1; r1 = b1 * x - a1 * y + r2; r2 = b2 * x - a2 * y; r.add (x, y); return y; }
 
 private:
-    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, l1 = 0, l2 = 0, r1 = 0, r2 = 0;
+    /** The last two samples that went in and came out, the newest first. */
+    struct Past { double x1 = 0, x2 = 0, y1 = 0, y2 = 0; void add (double x, double y) { x2 = x1; x1 = x; y2 = y1; y1 = y; } };
+    void fit()
+    {
+        auto one = [this] (const Past& p, double& s1, double& s2) { s1 = flush (b1 * p.x1 - a1 * p.y1 + b2 * p.x2 - a2 * p.y2); s2 = flush (b2 * p.x1 - a2 * p.y1); };
+        one (l, l1, l2); one (r, r1, r2);
+    }
+    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, l1 = 0, l2 = 0, r1 = 0, r2 = 0; Past l, r;
 };
 
 class DelayLine

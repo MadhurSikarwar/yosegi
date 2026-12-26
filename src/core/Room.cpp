@@ -85,18 +85,21 @@ public:
     int latency() const override { return B; }
     void update (const FxParams& x) override
     {
-        const auto& p = x.p; mix.target = p[1] / 100; pd = juce::jlimit (0, pre.len - 1, juce::roundToInt (p[3] / 1000 * sr)); hp.set (designBand (BandType::highPass, p[4], 0, 0.707, 12, sr).c.data()); lp.set (designBand (BandType::lowPass, std::min (p[5], sr * 0.45), 0, 0.707, 12, sr).c.data()); width.target = p[6] / 100; if (x.impulse != now) next = x.impulse;
+        const auto& p = x.p; mix.target = p[1] / 100; wantPd = juce::jlimit (0, pre.len - 1, juce::roundToInt (p[3] / 1000 * sr)); if (! now && ! next) pd = wantPd; hp.set (designBand (BandType::highPass, p[4], 0, 0.707, 12, sr).c.data()); lp.set (designBand (BandType::lowPass, std::min (p[5], sr * 0.45), 0, 0.707, 12, sr).c.data()); width.target = p[6] / 100; if (x.impulse != now) next = x.impulse;
     }
-    void reset() override { for (size_t c = 0; c < 2; ++c) { std::fill (hr[c].begin(), hr[c].end(), 0.f); std::fill (hi[c].begin(), hi[c].end(), 0.f); in[c].fill (0); last[c].fill (0); out[c].fill (0); sr_[c].fill (0); si[c].fill (0); } dry.reset(); pre.reset(); hp.reset(); lp.reset(); at = 0; head = 0; done = 1; now = next ? next : now; next = nullptr; mix.snap(); width.snap(); }
+    void reset() override { for (size_t c = 0; c < 2; ++c) { std::fill (hr[c].begin(), hr[c].end(), 0.f); std::fill (hi[c].begin(), hi[c].end(), 0.f); in[c].fill (0); last[c].fill (0); out[c].fill (0); sr_[c].fill (0); si[c].fill (0); } dry.reset(); pre.reset(); hp.reset(); lp.reset(); at = 0; head = 0; done = 1; now = next ? next : now; next = nullptr; pd = wantPd; open.target = 1; open.snap(); mix.snap(); width.snap(); }
     void process (float* L, float* R, int n, const float*, const float*) override
     {
-        float dl[kBlock], dr[kBlock]; dry.process (L, R, dl, dr, n); const double dm = mix.step (n, sr), dw = width.step (n, sr); double m = mix.cur, w = width.cur;
+        float dl[kBlock], dr[kBlock]; dry.process (L, R, dl, dr, n);
+        // Another room, or another way to it, takes the place of the one before where nothing is heard of either.
+        const bool moved = (now && next) || pd != wantPd; if (open.cur < 0.002) pd = wantPd; open.target = moved && now ? 0 : 1; const double dop = open.step (n, sr, open.target > 0 ? 0.012 : 0.004); double op = open.cur;
+        const double dm = mix.step (n, sr), dw = width.step (n, sr); double m = mix.cur, w = width.cur;
         for (int i = 0; i < n; ++i)
         {
-            float a, b; pre.tick (L[i], R[i], pd, a, b); in[0][(size_t) at] = (float) lp.left (hp.left (a)); in[1][(size_t) at] = (float) lp.right (hp.right (b)); const double x = out[0][(size_t) at], y = out[1][(size_t) at]; m += dm; w += dw; const double mid = (x + y) * 0.5, side = (x - y) * 0.5 * w, d = std::min (1.0, 2 - 2 * m), g = std::min (1.0, 2 * m);
+            float a, b; pre.tick (L[i], R[i], pd, a, b); in[0][(size_t) at] = (float) lp.left (hp.left (a)); in[1][(size_t) at] = (float) lp.right (hp.right (b)); const double x = out[0][(size_t) at], y = out[1][(size_t) at]; m += dm; w += dw; op += dop; const double mid = (x + y) * 0.5 * op, side = (x - y) * 0.5 * w * op, d = std::min (1.0, 2 - 2 * m), g = std::min (1.0, 2 * m);
             L[i] = (float) (dl[i] * d + (mid + side) * g); R[i] = (float) (dr[i] * d + (mid - side) * g); if (++at == B) { at = 0; turn(); }
         }
-        mix.finish (dm, m); width.finish (dw, w); if (now) ahead (1 + (int) ((int64) (now->pieces - 1) * (at + kBlock) / B));
+        mix.finish (dm, m); width.finish (dw, w); open.finish (dop, op); if (now) ahead (1 + (int) ((int64) (now->pieces - 1) * (at + kBlock) / B));
     }
 
 private:
@@ -114,14 +117,14 @@ private:
         for (int i = 0; i < B; ++i) { re[(size_t) i] = last[0][(size_t) i]; im[(size_t) i] = last[1][(size_t) i]; re[(size_t) (B + i)] = in[0][(size_t) i]; im[(size_t) (B + i)] = in[1][(size_t) i]; } last = in; fft.forward (re.data(), im.data());
         // Left and right share one transform and are told apart by symmetry.
         float *lr = hr[0].data() + (size_t) head * H, *li = hi[0].data() + (size_t) head * H, *rr = hr[1].data() + (size_t) head * H, *ri = hi[1].data() + (size_t) head * H; for (int k = 0; k < H; ++k) { const auto a = (size_t) k, b = (size_t) ((2 * B - k) % (2 * B)); lr[k] = (re[a] + re[b]) * 0.5f; li[k] = (im[a] - im[b]) * 0.5f; rr[k] = (im[a] + im[b]) * 0.5f; ri[k] = (re[b] - re[a]) * 0.5f; }
-        if (next) { now = next; next = nullptr; done = 1; for (size_t c = 0; c < 2; ++c) { sr_[c].fill (0); si[c].fill (0); } }
+        if (next && (! now || open.cur < 0.002)) { now = next; next = nullptr; done = 1; for (size_t c = 0; c < 2; ++c) { sr_[c].fill (0); si[c].fill (0); } }
         if (! now) { for (auto& o : out) o.fill (0); head = (head + 1) % longest; return; }
         ahead (now->pieces); done = 0; ahead (1);
         for (int k = 0; k < H; ++k) { const auto a = (size_t) k, b = (size_t) ((2 * B - k) % (2 * B)); const float x = sr_[0][a], xi = si[0][a], y = sr_[1][a], yi = si[1][a]; re[a] = x - yi; im[a] = xi + y; re[b] = x + yi; im[b] = y - xi; } fft.inverse (re.data(), im.data());
         for (int i = 0; i < B; ++i) { out[0][(size_t) i] = re[(size_t) (B + i)]; out[1][(size_t) i] = im[(size_t) (B + i)]; } for (size_t c = 0; c < 2; ++c) { sr_[c].fill (0); si[c].fill (0); } done = 1; head = (head + 1) % longest;
     }
     struct Pre { std::vector<float> l, r; int w = 0; const int len; explicit Pre (int n) : l ((size_t) n), r ((size_t) n), len (n) {} void reset() { std::fill (l.begin(), l.end(), 0.f); std::fill (r.begin(), r.end(), 0.f); } void tick (float a, float b, int d, float& x, float& y) { l[(size_t) w] = a; r[(size_t) w] = b; const auto k = (size_t) ((w - d + len) % len); x = l[k]; y = r[k]; w = (w + 1) % len; } };
-    double sr; int longest; FFT fft { 2 * B }; std::array<std::vector<float>, 2> hr, hi; std::array<std::array<float, B>, 2> in {}, last {}, out {}; std::array<std::array<float, H>, 2> sr_ {}, si {}; std::array<float, 2 * B> re {}, im {}; std::shared_ptr<const Impulse> now, next; DelayLine dry; Pre pre; Biquad hp, lp; Smooth mix { 0 }, width { 1 }; int at = 0, head = 0, done = 1, pd = 0;
+    double sr; int longest; FFT fft { 2 * B }; std::array<std::vector<float>, 2> hr, hi; std::array<std::array<float, B>, 2> in {}, last {}, out {}; std::array<std::array<float, H>, 2> sr_ {}, si {}; std::array<float, 2 * B> re {}, im {}; std::shared_ptr<const Impulse> now, next; DelayLine dry; Pre pre; Biquad hp, lp; Smooth mix { 0 }, width { 1 }; Smooth open { 1 }; int at = 0, head = 0, done = 1, pd = 0, wantPd = 0;
 };
 } // namespace
 
