@@ -150,11 +150,12 @@ flowchart TB
 ### Signal path
 
 ```mermaid
-flowchart LR
-    Clips["Clips or notes"] --> Gain["Input gain"] --> Fx["Effects"] --> Fader["Fader and pan"] --> Bus["Bus or master"] --> BusFx["Effects"] --> Out["Fader and meters"] --> Card["Sound card or file"]
-    Fx -. "send before the fader" .-> Aux["Other buses"]
-    Fader -. "send after the fader" .-> Aux
+flowchart TB
+    Clips["Clips or notes"] --> Track["Track<br/>input gain, effects, fader and pan"]
+    Track --> Bus["Bus or master<br/>effects, fader, meters"]
+    Track -. "sends, before or after the fader" .-> Aux["Other buses"]
     Aux --> Bus
+    Bus --> Out["Sound card or file"]
 ```
 
 - **Everything stays aligned.** Each effect reports its delay, and every input of a strip, sidechains included, is delayed to match the slowest. Parallel paths line up to the sample.
@@ -186,7 +187,7 @@ flowchart LR
     Y -->|"shared memory, events, pipes"| P["Hidden Yosegi for each plugin<br/>optional, off by default"]
 ```
 
-- **FFmpeg** is needed for every import and export. It gets its files already open. It cannot open others, reach the network or start programs, and has at most 4 GB of memory. An FFmpeg build that cannot work like that runs with the user's rights, and Yosegi says so.
+- **FFmpeg** is needed to import and export audio. It gets its files already open. It cannot open others, reach the network or start programs, and has at most 4 GB of memory. An FFmpeg build that cannot work like that runs with the user's rights, and Yosegi says so.
 - **Demucs** works in pieces, and goes on with the processor from the same place when the graphics card runs full.
 - **VST3 plugins** are tried out in a hidden process before they are used. They then run inside Yosegi, or, if you switch it on, each in a process of its own. A plugin that crashes there is heard dry and started again while the song goes on. To switch it on, open the menu for adding an effect, then **VST3 plugins, Run each in a process of its own**.
 
