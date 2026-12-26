@@ -4,11 +4,26 @@ Nothing of Yosegi is signed today. Windows shows "Unknown publisher" for it, and
 
 ## Every release
 
-1. The version is set in `CMakeLists.txt`, once, and the commit has a green run of all CI jobs. The jobs `tests` and `upgrade` install, upgrade from a real earlier version, break off, sign and remove that very version on a computer that is thrown away.
-2. `scripts\package.ps1` builds `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json`. From the same programs it always makes the same file: the archive has a fixed order and fixed dates.
-3. `scripts\verify.ps1 YosegiSetup.exe` checks all of it, see below. As long as there is no certificate it needs `-Unsigned`, and says for each program that it is not signed.
-4. All three files go to the release on GitHub. The checksum is written into the text of the release as well, because a file beside another one can be replaced together with it.
-5. `docs/sbom.cdx.json` is part of the source of that version and names every package, model and tool with its checksum.
+1. The version is set in `CMakeLists.txt`, once, and in `docs/sbom.cdx.json` (`scripts/lock.py`). `docs/releases/VERSION.md` says what is new. It becomes the text of the release.
+2. The commit is on `main`, and all jobs of CI have passed for that very commit. The jobs `tests` and `upgrade` install, upgrade from a real earlier version, break off, sign and remove it on a computer that is thrown away.
+3. The owner makes a tag, `v` and the version, on that commit and pushes it. That starts the workflow [release.yml](../.github/workflows/release.yml).
+4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away.
+
+What the workflow does, in jobs of their own:
+
+| Job | What | What it may do |
+| --- | --- | --- |
+| `ready` | Stops when the tag is not the version, the commit is not on `main`, CI has not passed for it, or the text of the release is missing | Read |
+| `build` | Builds the programs | Read. It cannot sign or publish |
+| `package` | Packs what was built and builds nothing itself. Signs, if a service is set up. Runs `verify.ps1`. Has GitHub attest which commit and run the file comes from, and what is in it | Ask GitHub for its word on which run this is. Waits for the owner if the environment `release` asks for that |
+| `tried` | Takes the finished files to a computer that has never seen them, checks, installs, starts and removes them (`tests/released.ps1`) | Read |
+| `draft` | Compares the checksum once more and makes the draft, with the checksum in its text | Write releases |
+
+The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part and its checksum, and `THIRD-PARTY.md` with their licences.
+
+**It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those three have never run, because they need a tag, and a service for the first one.
+
+Without GitHub it goes like this: `scripts\package.ps1` builds `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json`. From the same programs it always makes the same file: the archive has a fixed order and fixed dates. `scripts\verify.ps1 YosegiSetup.exe` checks all of it, see below. As long as there is no certificate it needs `-Unsigned`, and says for each program that it is not signed.
 
 **The programs are the same to the last bit as well**, in whatever folder and whenever they are built. The compiler leaves out dates and puts short names in the place of folders (`/experimental:deterministic` and `/pathmap`). CI builds everything twice, in two folders, and compares. What has to be the same is the version of the compiler and of the Windows SDK, and that JUCE is the pinned one. So whoever has those can build the commit from the provenance and compare the SHA-256 of `Yosegi.exe` with the one in there. A signature changes a program, so with a certificate this only works for what is under it.
 
@@ -27,7 +42,11 @@ Nothing of Yosegi is signed today. Windows shows "Unknown publisher" for it, and
 
 CI tries it with a good installer, with one changed byte, with a changed checksum on top, with another installer in its place, and with a certificate made for the test.
 
-GitHub can also sign such a statement itself ("artifact attestations"). That needs a workflow that builds the release and may write attestations, which is a decision for the owner of the repository. It is not set up.
+GitHub signs such a statement as well ("artifact attestation"), with a key that lives for some minutes and an entry in a public list. The release workflow asks for two: where the installer comes from, and what is in it. Anybody can check them:
+
+```powershell
+gh attestation verify YosegiSetup.exe --repo MadhurSikarwar/yosegi
+```
 
 ## Updates of what Yosegi uses
 
@@ -47,7 +66,7 @@ A certificate says who publishes a program, so only that person or company can g
 
 | Kind | Where the key is | Good to know |
 | --- | --- | --- |
-| Azure Artifact Signing (formerly Trusted Signing) | In the service | Billed by the month. For companies, and for single people in some countries only. `signtool` uses it through a library (`/dlib`) and not through a thumbprint, so the one line that calls it in `sign.ps1` changes. |
+| Azure Artifact Signing (formerly Trusted Signing) | In the service | Billed by the month. For companies in the USA, Canada, the EU and the UK, and for single people in the USA and Canada only (as of December 2026, [Microsoft](https://learn.microsoft.com/windows/msix/package/signing-package-overview)). `sign.ps1` and the release workflow know it. |
 | OV certificate | On a token or in a cloud service of the seller. Since June 2023 a file is no longer allowed. | Windows warns until enough people have started the program. |
 | EV certificate | The same | More checks and more money. It no longer gets rid of the warning at once. |
 | SignPath Foundation | In the service | Free for open source projects that it accepts. It signs what its own build makes. |
@@ -80,10 +99,16 @@ Get-AuthenticodeSignature YosegiSetup.exe | Format-List Status, SignerCertificat
 
 `Status` has to be `Valid`, on a computer that is not the one that signed.
 
-## Signing in CI
+## Signing in the release workflow
 
-Not set up. When it is, the certificate must not be reachable from an ordinary run:
+It signs nothing until these are set on GitHub, under Settings, Secrets and variables, Actions, **Variables**. None of them is a secret:
 
-- a job of its own, for tags only, with an environment on GitHub that somebody has to approve,
-- a login without a password (OpenID Connect) for the service that holds the key, and never a certificate as a secret,
-- the job signs what the tested job has built, and builds nothing itself.
+| Variable | What |
+| --- | --- |
+| `YOSEGI_SIGN_ACCOUNT`, `YOSEGI_SIGN_PROFILE`, `YOSEGI_SIGN_ENDPOINT` | The account, the certificate profile and the address of Azure Artifact Signing. The first one switches signing on |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | Who logs in. In Azure, this application gets the role "Artifact Signing Certificate Profile Signer", and a federated credential for this repository and the environment `release`. So there is no password anywhere |
+| `YOSEGI_SIGN_CLIENT_VERSION`, `YOSEGI_SIGN_CLIENT_SHA256` | Version and SHA-256 of the package `Microsoft.ArtifactSigning.Client` on nuget.org. Look at it once and write its checksum down |
+
+And under Settings, Environments, `release`: **required reviewers**, so that every release waits for a click, and only tags `v*` as deployment branches and tags.
+
+**This has not been tried, because there is no such account.** With another kind of certificate the key sits on a token or in a service of its seller. Then sign on the computer that has it, with `YOSEGI_SIGN_THUMBPRINT`, and put the three files into the draft in the place of the unsigned ones. The attestation is about the unsigned file then, so say so.

@@ -1,0 +1,193 @@
+name: Release
+
+# Makes one version ready to be published: checks that the commit may be released, builds, signs if a service is set up, tries the finished installer on a clean computer, and puts everything into a draft. Nobody else sees a draft. The owner reads it and publishes it.
+# A tag such as v0.1.0 starts it. By hand, or when one of its own files changes on a branch, it does the same without signing, attesting and the draft, so that a release is never the first time that all of it runs.
+# docs/RELEASE.md says what the owner has to set up.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    branches: ["hardening-*"]
+    paths: [.github/workflows/release.yml, scripts/package.ps1, scripts/sign.ps1, scripts/verify.ps1, tests/released.ps1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  ready:
+    # A release comes from a commit of main that has passed everything, and from no other.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      real: ${{ steps.look.outputs.real }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: look
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error title=release::$1"; exit 1; }
+          version=$(sed -n 's/^project(Yosegi VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt); [ -n "$version" ] || fail "There is no version in CMakeLists.txt"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [ -s "docs/releases/$version.md" ] || fail "docs/releases/$version.md is missing. It is the text of the release"
+          grep -q "\"version\": \"$version\"" docs/sbom.cdx.json || fail "The list of parts is about another version"
+          if [ "$GITHUB_REF_TYPE" != tag ]; then echo "real=false" >> "$GITHUB_OUTPUT"; echo "::notice title=release::Only tried out, for version $version"; exit 0; fi
+          [ "$GITHUB_REF_NAME" = "v$version" ] || fail "The tag is $GITHUB_REF_NAME, and the version is $version"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "This commit is not on main"
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId'); [ -n "$passed" ] || fail "CI has not passed for this very commit"
+          echo "real=true" >> "$GITHUB_OUTPUT"; echo "::notice title=release::Version $version. CI run $passed has passed for this commit"
+
+  build:
+    # Nothing in here can sign or write anywhere.
+    needs: ready
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          CMAKE_OPTIONS: -DYOSEGI_STRICT=ON
+        run: scripts\ci-run.ps1 -Log build.log scripts\ci-build.cmd Yosegi YosegiSetup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/Yosegi_artefacts/Release/Yosegi.exe
+            build/YosegiSetup_artefacts/Release/YosegiSetup.exe
+            build/CMakeCache.txt
+
+  package:
+    # Signs what was built, and builds nothing itself. For a tag it runs in the environment "release", where the owner can ask to be asked first.
+    needs: [ready, build]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    environment: ${{ needs.ready.outputs.real == 'true' && 'release' || '' }}
+    permissions:
+      contents: read
+      id-token: write # to show GitHub's own word for which run this is, to the signing service and for the attestation. No password is kept anywhere
+      attestations: write
+    outputs:
+      signed: ${{ steps.pack.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs
+          path: build
+      - name: Log in to the signing service
+        if: needs.ready.outputs.real == 'true' && vars.YOSEGI_SIGN_ACCOUNT != ''
+        uses: azure/login@d15488eb7f3005571fa6967c48811bf2fe576819 # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Get the library of the signing service
+        if: needs.ready.outputs.real == 'true' && vars.YOSEGI_SIGN_ACCOUNT != ''
+        env:
+          VERSION: ${{ vars.YOSEGI_SIGN_CLIENT_VERSION }}
+          SHA256: ${{ vars.YOSEGI_SIGN_CLIENT_SHA256 }}
+          ENDPOINT: ${{ vars.YOSEGI_SIGN_ENDPOINT }}
+          ACCOUNT: ${{ vars.YOSEGI_SIGN_ACCOUNT }}
+          PROFILE: ${{ vars.YOSEGI_SIGN_PROFILE }}
+        run: |
+          foreach ($n in 'VERSION', 'SHA256', 'ENDPOINT', 'PROFILE') { if (-not [Environment]::GetEnvironmentVariable($n)) { throw "The variable for $n is not set. docs/RELEASE.md lists them." } }
+          $zip = "$env:RUNNER_TEMP\client.zip"; Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.ArtifactSigning.Client/$env:VERSION" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:SHA256) { throw 'This is not the library that was expected' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\client"; $dll = Get-ChildItem "$env:RUNNER_TEMP\client" -Recurse -Filter Azure.CodeSigning.Dlib.dll | Where-Object FullName -match '\\x64\\' | Select-Object -First 1; if (-not $dll) { throw 'The library is not in the package' }
+          @{ Endpoint = $env:ENDPOINT; CodeSigningAccountName = $env:ACCOUNT; CertificateProfileName = $env:PROFILE } | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP\account.json" -Encoding ascii
+          "YOSEGI_SIGN_DLIB=$($dll.FullName)", "YOSEGI_SIGN_METADATA=$env:RUNNER_TEMP\account.json" | Out-File $env:GITHUB_ENV -Append
+      - name: Pack, sign and check
+        id: pack
+        run: |
+          New-Item -ItemType Directory out | Out-Null; & scripts\package.ps1 -Built "$PWD\build" -Out "$PWD\out"
+          $signed = [bool]$env:YOSEGI_SIGN_DLIB; "signed=$("$signed".ToLower())" | Out-File $env:GITHUB_OUTPUT -Append
+          Copy-Item docs\sbom.cdx.json out\; Copy-Item docs\THIRD-PARTY.md out\
+          if ($signed) { & scripts\verify.ps1 out\YosegiSetup.exe } else { "::warning title=release::Nothing is signed, because no signing service is set up"; & scripts\verify.ps1 out\YosegiSetup.exe -Unsigned }; if ($LASTEXITCODE) { exit 1 }
+      - name: Attest where it comes from
+        if: needs.ready.outputs.real == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/YosegiSetup.exe
+      - name: Attest what is in it
+        if: needs.ready.outputs.real == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/YosegiSetup.exe
+          sbom-path: out/sbom.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: out/
+
+  tried:
+    # On a computer that has never seen it, from the finished file alone.
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+      - name: Install, start and remove what will be published
+        run: scripts\ci-run.ps1 -Log released.log pwsh -NoProfile -File tests\released.ps1 "$PWD\out" ${{ needs.package.outputs.signed == 'true' && '-Signed' || '' }}
+
+  draft:
+    needs: [ready, package, tried]
+    if: needs.ready.outputs.real == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+      - name: Put it into a draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.ready.outputs.version }}
+          SIGNED: ${{ needs.package.outputs.signed }}
+        run: |
+          sum=$(sha256sum out/YosegiSetup.exe | cut -d' ' -f1); [ "$sum  YosegiSetup.exe" = "$(tr -d '\r' < out/YosegiSetup.exe.sha256)" ] || { echo "::error title=release::The checksum does not fit"; exit 1; }
+          {
+            tail -n +2 "docs/releases/$VERSION.md"; echo; echo "---"; echo
+            [ "$SIGNED" = true ] || { echo "**The installer is not signed**, so Windows warns of an unknown publisher."; echo; }
+            echo "SHA-256 of \`YosegiSetup.exe\`:"; echo; echo "    $sum"; echo
+            echo "Built from \`$GITHUB_SHA\` in [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). GitHub attests that. To check it: \`gh attestation verify YosegiSetup.exe --repo $GITHUB_REPOSITORY\`"
+          } > notes.md
+          title="Yosegi $VERSION"; [ "$SIGNED" = true ] || title="$title (not signed)"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$title" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/sbom.cdx.json out/THIRD-PARTY.md
+          echo "::notice title=release::The draft is there. Nobody sees it until it is published"
