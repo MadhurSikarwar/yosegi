@@ -1,41 +1,209 @@
 # Is v0.1.0 Beta ready?
 
-This page is the record of the last check before the first public version. It says what was looked at, what was found, what was measured, what nobody has tried, and how the release is made. The check began at commit `45f36a2`, the `main` after the [fourth pass](HARDENING-4.md). Nothing was added but what the check asked for, and the structure is the one from before.
+The record of the preparation of the first public release: what is done, what was checked, what is missing, and how to publish. It takes over from the last technical check, whose measurements are in the second half of this page.
 
-**Tested here** means the development computer: Ryzen 5 4600H with 12 threads, 16 GB, Windows 11, on mains. **Tested on GitHub** means Windows Server 2022 with 4 threads, and Ubuntu for the search for races. **Imitated** means that a test plays the part of the hardware. **Not tried** means just that.
+**SHIP WITH KNOWN LIMITATIONS**, as soon as the owner has chosen a licence and the six tests by hand have passed. [Why](#the-recommendation).
 
-## 1. The release
+## Where everything stands
 
-| | |
-|---|---|
-| Version | 0.1.0, in `CMakeLists.txt`, `docs/sbom.cdx.json`, the programs and the installer. The workflow stops if they differ |
-| Name | Yosegi v0.1.0 Beta, marked as a prerelease |
-| Tag | `v0.1.0`. **It has not been made.** That is up to the owner |
-| Files | `YosegiSetup.exe`, its SHA-256, its provenance, the list of parts, the page about licences |
-| Text | [releases/0.1.0.md](releases/0.1.0.md) |
+| Requirement | State | |
+|---|---|---|
+| Version, name, tag, prerelease | COMPLETE | 0.1.0, "Yosegi v0.1.0 Beta", `v0.1.0`, marked as a prerelease by the workflow |
+| Assessment of all licences | COMPLETE | [THIRD-PARTY.md](THIRD-PARTY.md). AGPL-3.0 fits. It is no legal advice |
+| **A licence for Yosegi** | **REQUIRES OWNER DECISION** | Nothing may be handed out before that, and the workflow refuses it |
+| Licence texts, notices, list of parts | VERIFIED | In the installer and in the release. CI compares them with the source of JUCE |
+| Installer | VERIFIED | On clean computers on GitHub. [Below](#the-installer) |
+| First start with nothing there | VERIFIED | The same |
+| Unsigned release, said clearly | COMPLETE | [Below](#signing) |
+| Signing | DEFERRED TO POST-BETA | Needs a certificate, which only the owner can get |
+| The whole way from a phone video to finished files | VERIFIED | [All 24 steps](#the-whole-way) |
+| README, changelog, contributing, security, forms for issues | COMPLETE | |
+| Release notes | COMPLETE | [releases/0.1.0.md](releases/0.1.0.md). One paragraph changes with the licence |
+| Release workflow | VERIFIED but for three steps | Attesting, and making the draft, need the tag. Signing needs a certificate |
+| CI for the final commit | VERIFIED for the commit on `main` | [Below](#ci). The licence is another commit, and that has to pass again |
+| **Six tests by hand** | **REQUIRES MANUAL TESTING** | [MANUAL-TESTS.md](MANUAL-TESTS.md). None has been done |
+| **The tag and the publishing** | **REQUIRES OWNER DECISION** | [The steps](#how-to-publish) |
+| Everything in [BACKLOG.md](BACKLOG.md) | DEFERRED TO POST-BETA | |
 
-## 2. The exact revision
+Nothing is BLOCKED by a fault of the program.
 
-The program was changed for the last time in `a8b7379`, and its tests in `8ff3769`. What was measured below was measured with these.
+## What the owner has to decide
 
-This page came after them, because a page cannot name the commit that it is part of. **The commit to tag is the newest one on `main`.** This shows that nothing but pages has changed in between:
+1. **The licence.** AGPL-3.0-only fits everything that is inside. The only other way is to buy JUCE's commercial licence and to sign Steinberg's agreement for ASIO.
+2. **The name behind the copyright.** Git says "MadhurSikarwar". The notice should have the name that you want to stand there.
+3. **When to publish.** The tag starts it.
 
-```powershell
-git diff --stat 8ff3769 origin/main -- . ":(exclude)docs" ":(exclude)README.md"
-```
+Less urgent:
 
-## 3. What has changed since `45f36a2`
+- **The models for separating songs.** Their author says that their licence is not clear. Yosegi does not hand them out and says so in the dialog and in the release notes. Leaving separation out of the beta would be the more careful way.
+- **Steinberg's logo.** Its guidelines want the "VST Compatible" logo wherever the name is used. The text that they ask for is there, the logo is not.
+- **Private reports of security problems.** [SECURITY.md](../SECURITY.md) sends people to GitHub's form for that. It has to be switched on once: **Settings, Security, Private vulnerability reporting**.
+
+## What changed during the preparation
 
 | | What | Commits |
 |---|---|---|
-| New, off by default | **Preserve source timing when importing**: sound that begins later than its picture, gaps, files whose clock does not begin at zero. Nothing is stretched, and projects from before stay as they are | `50535b6` |
-| Safer | **A finished file is compared with what was asked for** before it takes the place of another: type, codec, rate, channels, length, picture, cover, and whether all of it can be read | `b51139e` |
-| Fixed | Four faults in opening projects and in plugins that were taken away, see 4 | `729af79`, `baa4b01`, `cac66e6`, `fe6ac42` |
-| Fixed | The bar of an export with a cover jumped back. An edit took half a second when a recording was missing that thousands of clips play from | `7e733db`, `a8b7379` |
-| Tests | Failures under AddressSanitizer have names, the logs are kept, and the whole way from a phone video to a film is one test | `1d27192`, `7e733db`, `3fb4efb` |
-| Release | Marked as a beta, all licence texts in the installer, `README`, release notes, a list for [tests by hand](MANUAL-TESTS.md), and what comes [later](BACKLOG.md) | `23afa6b` |
+| In the program | **File, About Yosegi**: version, warranty, source, licences, and whose names VST and ASIO are. The licences and Steinberg ask for that, and nobody could see which version runs. One sentence in the dialog for separating, about the licence of the models | `9d17413` |
+| In the program | "Audio missing" is only written on clips that have room for it. With thousands of clips of a missing recording each redraw took 0.2 to 0.5 s, and the test of that failed now and then, which would have stopped a release | `5ab0db0` |
+| Corrected | The page about licences said that the models of Demucs are under the MIT licence. Their author says that it is not clear | `ceabb9c` |
+| List of parts | All 42 parts with version and licence. Before, it named only JUCE and the typeface of what is inside | `ceabb9c` |
+| Release workflow | Refuses a tag without a `LICENSE`. That it is not signed stands at the top of the text. The licence texts are files of the release | `2cbe0f7` |
+| Check of the finished installer | A first start without FFmpeg, settings and sound card. No file may name a folder of the computer that built it | `2cbe0f7` |
+| Pages | README with pictures of the real program, changelog, contributing, security, forms, the six tests, release notes | `5eafdaa`, `5e48e0b`, `25742ae` |
 
-## 4. What was found, and what became of it
+No effect, no way of saving, no import and no export was touched. The source of the last technical check was `b6fbe95`. `git diff --stat b6fbe95 -- src` shows what has changed in the program since.
+
+## Licensing
+
+[THIRD-PARTY.md](THIRD-PARTY.md) has all of it. In short:
+
+- **JUCE 9.0.7 is under the AGPLv3**, and so has to be the program that contains it. The GPLv3 of the ASIO SDK may be joined with it, by section 13 of both. All other parts fit.
+- **FFmpeg, Demucs and PyTorch are not handed out.** Yosegi downloads them from their makers when somebody asks for it, and starts them as programs of their own.
+- **The source** of exactly the published version is the tag. JUCE is named by its commit.
+- All commits are by one author, so nobody else has to agree.
+
+This rests on reading the licences, and no lawyer has looked at it.
+
+## The installer
+
+The finished file was tried in [rehearsal 5](https://github.com/MadhurSikarwar/yosegi/actions/runs/52124702752) for commit `25742ae`, and again for the commit with this page.
+
+| | How it was checked | |
+|---|---|---|
+| Installs without administrator rights, into a folder with a space in its name | On a clean Windows Server 2022 of GitHub | Passed |
+| Name, version, icon, shortcuts, entry under **Apps** | The same, and read in the source | Passed |
+| Needs nothing from the computer that built it | No file names a folder of a user or of a build. The runtime of Visual C++ is inside. It started on a computer without FFmpeg, sound card and settings | Passed |
+| Contains only what belongs there | Nine files: the program, the remover, five files of the helper, the licences and the README. Compared one by one | Passed |
+| No secrets | Searched here in all nine files and in the whole history of the repository, for keys, tokens and personal folders | None found |
+| Offers FFmpeg on the first start, installs it, and does not ask again | Read from the real window | Passed |
+| Over an earlier version, broken off at 30 random moments, and back | A real earlier version | Passed |
+| Projects, recordings and settings after an upgrade and after removing | The same | Untouched |
+| Damaged on its way | One changed byte, and a file that is too short | Refused |
+| **On a computer of real life** | Tests 14, 15 and 16 | **Not done** |
+
+It was never started on the computer of the owner.
+
+### The installer to test
+
+It is made by every rehearsal and kept for 90 days. Open [the workflow Release](https://github.com/MadhurSikarwar/yosegi/actions/workflows/release.yml), choose the newest green run, and download `release` under **Artifacts** at its end. GitHub wants you to be signed in for that. In the ZIP:
+
+| File | |
+|---|---|
+| `YosegiSetup.exe` | The installer |
+| `YosegiSetup.exe.sha256` | Its checksum |
+| `YosegiSetup.provenance.json` | The commit, the compiler, the run, and every file in it with its checksum. Look here whether it is the commit that you want |
+| `sbom.cdx.json`, `THIRD-PARTY.md`, `LICENCES.txt` | Parts and licences |
+
+All of them come from one build of one commit. **Test the one that is made after the licence was added**, because that is what people will get. The same commit always gives the same installer, to the last bit, so the one in the draft has the same checksum.
+
+## Signing
+
+**Nothing is signed**, because there is no certificate. What makes sure that nobody takes it for signed:
+
+- The text of the release begins with it. The workflow decides that by what it has done, and not by a setting that somebody could forget.
+- `verify.ps1` fails for a file without a signature unless it is told `-Unsigned`. The provenance says `"signed": false`, and the check on the clean computer compares that.
+- README and release notes say what Windows will show, how to compare the checksum, and that a checksum does not show who made the file. Nobody is told to switch off Windows Defender.
+
+What signing takes is ready in the workflow and described in [RELEASE.md](RELEASE.md).
+
+## The whole way
+
+The test `journey` drives the real window with a sound card that is imitated, a video as phones make them (changing rate of pictures, sound that begins 0.38 s late), a backing track and a VST3 plugin. All 64 checks pass here and on GitHub.
+
+| Your steps | What the test does |
+|---|---|
+| 1 to 4 | A new project, the video, its sound, with its timing kept |
+| 5, 6 | The backing track, aligned by itself: 0.6 ms from the truth |
+| 7 to 9 | Trimmed, moved, levels, panning, fades |
+| 10 to 13 | Spectrogram, a whistle taken out with a box, EQ, compressor, a VST3 plugin, separated stems (with a stand-in for Demucs) |
+| 14 | Played, and heard |
+| 15 to 17 | Saved, Yosegi closed, opened, everything as it was |
+| 18, 19 | Cover, title, artist with letters that are not English, album |
+| 20 to 23 | WAV with 24 bits, MP3, AAC, MP4 |
+| 24 | Codec, length, bits, tags and cover of each file. 14 strokes in the master, none more than 0.1 ms off |
+
+The video and the music are made by the test. No recording of the owner was used.
+
+## CI
+
+| Run | Commit | Result |
+|---|---|---|
+| [CI 44](https://github.com/MadhurSikarwar/yosegi/actions/runs/52086949384) and [CI 45](https://github.com/MadhurSikarwar/yosegi/actions/runs/52097216632) | `b6fbe95`, the `main` from before this preparation | All nine jobs green |
+| The window tests in CI 44 | | 860 passed, 0 failed, 67 of 67 groups complete |
+| The same with AddressSanitizer | | 851 passed, 0 failed, 67 of 67 groups complete, no fault of memory. 9 limits of time are named as `SLOW`, because everything takes about ten times as long there |
+| [Rehearsal 4](https://github.com/MadhurSikarwar/yosegi/actions/runs/52086949466) | `b6fbe95` | Green |
+| [Rehearsal 5](https://github.com/MadhurSikarwar/yosegi/actions/runs/52124702752) | `25742ae`, all pages and the notice in the program | Green, with the new check of the first start |
+
+**A page cannot hold the result of the commit that it is part of.** `main` only moves on to a commit for which all nine jobs and the rehearsal are green. So what counts for the commit to tag is the newest run [in this list](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml?query=branch%3Amain). If it is not green, do not make the tag. The workflow would refuse it.
+
+## How to publish
+
+Only the owner does this. Nothing here has been done.
+
+1. **Licence.** Choose it. Then `LICENSE` and the notices are added, and `main` gets one more commit.
+2. **Look which commit it is.**
+   ```powershell
+   git fetch origin
+   ```
+   ```powershell
+   git log -1 --format="%H %s" origin/main
+   ```
+3. **CI.** All nine jobs have to be green for this very commit: [the runs of `main`](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml?query=branch%3Amain). The workflow checks it again.
+4. **The six tests by hand**, with the [installer from the rehearsal](#the-installer-to-test) of the same commit.
+5. **Make the tag.**
+   ```powershell
+   git tag -a v0.1.0 origin/main -m "Yosegi v0.1.0 Beta"
+   ```
+6. **Push it.** This starts the workflow. It publishes nothing.
+   ```powershell
+   git push origin v0.1.0
+   ```
+7. **Watch** [the workflow Release](https://github.com/MadhurSikarwar/yosegi/actions/workflows/release.yml). Five jobs, about 20 minutes: `ready`, `build`, `package`, `tried`, `draft`.
+8. **Look at the draft** under [Releases](https://github.com/MadhurSikarwar/yosegi/releases). Nobody else sees it. The title is "Yosegi v0.1.0 Beta", and the text begins with "This installer is not signed".
+9. **Download** `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json` into one folder, and check them from a checkout of the tag:
+   ```powershell
+   git switch --detach v0.1.0
+   ```
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\verify.ps1 "$HOME\Downloads\YosegiSetup.exe" -Unsigned
+   ```
+   The last line has to be "all of it is right". If the checksum is that of the installer you have tested by hand, it is the same file. If not, install this one once as in test 14.
+10. **Set as a pre-release** has to be ticked. Then **Publish release**.
+
+After that: put the badge of the version into the README, and the date into the changelog.
+
+**If something is wrong before step 10:** delete the draft, then the tag with `git push origin :refs/tags/v0.1.0`, repair it, and begin again. After step 10 make 0.1.1 instead, because people may have the file.
+
+## Known limitations
+
+They stand in the [release notes](releases/0.1.0.md#known-limitations), where people read them before they download. How bad they are:
+
+| How bad | What |
+|---|---|
+| HIGH | Nothing has been tried by hand with real hardware. That is what the six tests are for |
+| MEDIUM | Not signed. A plugin inside Yosegi can take it down. No plugin that is sold was tried. Attesting and making the draft have never run |
+| LOW | Late sound of videos begins at once unless the setting is on. Stretched sound up to 0.9 LU quieter. Paths over 259 letters. 49 MB for the waveform of an hour. Short blocks with many plugins outside |
+
+No fault is known that loses work, spoils a recording or writes a wrong export. That is no proof that there is none.
+
+## The recommendation
+
+**SHIP WITH KNOWN LIMITATIONS**, as a beta, when these two are done:
+
+1. a `LICENSE`, and
+2. the six tests by hand.
+
+- **For it:** every test that a computer can do by itself passes. The finished installer works on computers that never saw it. The sound is right to the sample. Saving survives everything that was tried. What does not work is written where people see it.
+- **Why not simply SHIP:** no hand has pulled a cable, no plugin that is sold was tried, and nothing is signed.
+- **It becomes DO NOT SHIP** if one of the six tests fails, or without a licence.
+
+---
+
+# The measurements behind it
+
+From the last technical check, on 27 December 2026. **Here** means the development computer: Ryzen 5 4600H with 12 threads, 16 GB, Windows 11, on mains. **On GitHub** means Windows Server 2022 with 4 threads, and Ubuntu for the search for races.
+
+## Faults that it found
 
 | | How bad | What | State |
 |---|---|---|---|
@@ -56,7 +224,7 @@ A, C and D came to light because the long test failed three times. Each time it 
 
 After that the test ran four times with 45 rounds each, and nothing failed.
 
-## 5. The hidden failures under AddressSanitizer
+## The hidden failures under AddressSanitizer
 
 The two runs for `45f36a2` were green, although their window tests had said "780 passed, 7 failed" and "778 passed, 6 failed". The job only looked for faults of memory and let the rest pass. It had said so nowhere, and the logs were not kept, so **which checks failed in those two runs cannot be found out any more**. The same program was run here, on four threads, to find out what they must have been:
 
@@ -84,34 +252,7 @@ The result with the finished code:
 
 All groups run on GitHub, for each commit, and the result stands on the page of the run. The eight are the drawing of 5000 clips and three edits of them, the timeline and the scrolling of a ten-minute song, stretching it (69 s, 34 without AddressSanitizer), and the late blocks while four plugins at once were ended by force.
 
-## 6. CI
-
-**A page cannot hold the result of the commit that it is part of.** `main` only moves on to a commit for which all nine jobs are green, and the release workflow asks GitHub for that again before it builds anything. So the result for the commit to tag is the newest one [in this list](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml?query=branch%3Amain). If it is not green, do not make the tag.
-
-The runs before it:
-
-| Run | Commit | Result |
-|---|---|---|
-| [52025385890](https://github.com/MadhurSikarwar/yosegi/actions/runs/52025385890) | `45f36a2`, the `main` from before | All nine green, with the hidden failures from section 5 |
-| [52082254811](https://github.com/MadhurSikarwar/yosegi/actions/runs/52082254811) | `c7686a9` | Seven green. In `tests`, one of 859 checks of the window failed, see below. The one with AddressSanitizer was replaced by the next run before it had ended |
-| [52082256878](https://github.com/MadhurSikarwar/yosegi/actions/runs/52082256878), the rehearsal of the release | `c7686a9` | Green: `ready`, `build`, `package`, `tried` |
-
-The check that failed is about a plugin that crashes after a control was turned. Yosegi did what it should: the plugin was started again, had its good settings, and sounded right. But the test also wanted Yosegi to have fetched the bad settings before the crash, and left it 0.8 s for that, while Yosegi asks once a second at most. While that was looked into, clicks turned out to get lost when another window lay on top. Both are certain now, not only likely: 18 runs of the test, six at once, and three with AddressSanitizer, all without a failure.
-
-What ran where:
-
-| | Here | On GitHub |
-|---|---|---|
-| Engine | All 231 passed, the four that measure time, and `stress` by itself | All but `stress` |
-| Window, 69 groups | All passed, in four lists side by side, and `long`, `many`, `contention`, `apart-speed` and `apart-matrix` alone | All but the last two |
-| AddressSanitizer | 25 groups of the window | Engine and window, all of it |
-| UBSan, fuzzer, compiler's analysis | | Yes |
-| Races, on Linux | Passed in all four kinds: ThreadSanitizer, UBSan, AddressSanitizer, and the watch over the thread of the sound card | Yes |
-| Two builds with the same bits | | Yes |
-| Installing, upgrading, removing, breaking off | **No, on purpose** | Yes |
-| Demucs with real models | With those that are there | Its installation, and a stand-in |
-
-## 7. What happens to sound
+## What happens to sound
 
 The same material, measured on GitHub in each run. The numbers are the same as in the fourth pass, to the last digit.
 
@@ -128,7 +269,7 @@ Nothing was changed in any effect. All limits are in [FIDELITY.md](FIDELITY.md).
 
 In the test of the whole way, a video of 14 strokes over a song was imported, aligned by itself, mixed, mastered and exported. It was placed 0.6 ms from the truth, no stroke in the finished master was more than 0.1 ms off, and codec, length, tags and cover of the WAV, MP3, AAC and MP4 were right.
 
-## 8. Sound without gaps
+## Sound without gaps
 
 Eight tracks with an EQ, a compressor and a reverb each, a bus, and a multiband compressor and a limiter on the master: 28 effects. Milliseconds for one block, three seconds for each row, with nothing else running.
 
@@ -173,7 +314,7 @@ Plugins, at 48 kHz, 2000 blocks for each row, in milliseconds. "Outside" is a pr
 - **An hour of stereo**, step by step: imported in 4.6 s, inspected in 19, its spectrum edited in 60, stretched in 106, converted to a loudness in 206. No step takes more than 49 MB of memory, and each of them stops within 0.21 s. Converting needs up to 5.4 GB on the drive for a while. Playing ten minutes of eight tracks: 0 of 225,000 blocks of 2.7 ms late.
 - **A real sound card was not used for any of this.** A thread asks for the blocks at the pace of one.
 
-## 9. Saving and getting back
+## Saving and getting back
 
 Nothing in the way of saving was changed, apart from who may be asked and when (A, C and D).
 
@@ -190,7 +331,7 @@ Nothing in the way of saving was changed, apart from who may be asked and when (
 | Older projects | Those of earlier versions open as they were | Passed |
 | **A power cut, a stick that is pulled** | | **Not tried with real hardware** |
 
-## 10. Plugins
+## Plugins
 
 | Plugin | Where | What was tried | |
 |---|---|---|---|
@@ -200,83 +341,4 @@ Nothing in the way of saving was changed, apart from who may be asked and when (
 | Test plugins that crash inside | Inside | | Caught where possible, **not always** |
 | **Anything with a login, a dongle or a large library** | | | **Not tried** |
 
-A process for each plugin stays **off by default**. It costs time (see 8), and too few plugins have been tried with it. It protects against faults, and not against a plugin that means harm. More is in [PLUGINS.md](PLUGINS.md).
-
-## 11. The installer
-
-| | |
-|---|---|
-| Installing, starting, removing, on a computer that never saw it | Passed on GitHub, with the finished file |
-| Upgrading from an earlier version, going back, breaking off at 30 random moments | Passed on GitHub |
-| Projects, recordings and settings after upgrading and removing | Untouched |
-| What is in it | Compared file by file with the provenance, and the scripts and lists with the source |
-| Licence texts | In it, as `Licences.txt` |
-| **On this computer** | **Never started, on purpose** |
-
-## 12. The release workflow
-
-It was run on GitHub as a rehearsal, with everything but what needs a tag: [52082256878](https://github.com/MadhurSikarwar/yosegi/actions/runs/52082256878) for `c7686a9`, and once more for the commit with this page. The version, the text, the list of parts and the licences fit together, the programs were built from the commit, the installer was packed and checked with `verify.ps1`, and another computer that had never seen it installed, started and removed it.
-
-**Three steps have never run, because they need the tag:** signing, GitHub's attestation, and making the draft. If one of them fails, nothing is public. A draft is seen by nobody but the owner.
-
-## 13. Signing
-
-**Nothing is signed.** There is no certificate, and nobody but the owner can get one. Windows will say "Windows protected your PC" and "Unknown publisher". The name of the release and its text say so, and give the checksum. [RELEASE.md](RELEASE.md) says what signing takes.
-
-## 14. What remains
-
-| | How bad | What | Stands in the way? |
-|---|---|---|---|
-| 1 | HIGH | **The repository has no licence.** Yosegi contains JUCE under the AGPLv3, and whoever hands out such a program has to offer its source under terms that fit. Choosing a licence is up to the owner. AGPL-3.0 is the simplest one that fits. This is no legal advice | **Yes**, for publishing |
-| 2 | HIGH | **Nothing has been tried by hand with real hardware**: pulling a sound card while recording, closing the lid, a stick that is pulled while saving, ASIO, Bluetooth | No, but see 15 |
-| 3 | MEDIUM | Nothing is signed | No. It is said clearly |
-| 4 | MEDIUM | A plugin inside Yosegi can take it down. The recovery copy is some seconds old at most | No. It is said, and there is a switch |
-| 5 | MEDIUM | No plugin that is sold was tried | No. It is said |
-| 6 | MEDIUM | The steps for signing, attesting and the draft have never run | No. They cannot publish anything |
-| 7 | LOW | Sound that begins late in a video begins at once unless the setting is on. Yosegi says so | No |
-| 8 | LOW | Stretched sound can come out up to 0.9 LU quieter | No |
-| 9 | LOW | Paths with more than 259 letters | No |
-| 10 | LOW | 49 MB for the waveform of an hour of stereo | No |
-| 11 | LOW | A block now and then at 96 kHz, and short blocks with many plugins outside | No |
-
-No fault is known that loses work, spoils a recording or writes a wrong export. That is no proof that there is none.
-
-## 15. What only the owner can do
-
-[MANUAL-TESTS.md](MANUAL-TESTS.md) has 17 tests with steps, what should happen, and what a failure looks like. **None of them has been done.** Before publishing, at least these:
-
-| | Which | Why |
-|---|---|---|
-| 2 and 6 | Pull the sound card while recording, and close the lid | A lost recording cannot be made again |
-| 9 | Pull a stick while saving | The same for a project |
-| 14 | The draft's installer on another computer | That is what everybody else will do first |
-| 17 | Your own video | No number says whether it sounds good |
-
-## 16. How the release is made
-
-1. Decide on the licence. For AGPL-3.0, put its text into `LICENSE` and push that to `main`.
-2. Wait until all nine jobs of CI are green for that commit. The workflow checks it again.
-3. Make the tag on that commit and push it:
-   ```powershell
-   git fetch origin
-   git tag -a v0.1.0 origin/main -m "Yosegi v0.1.0 Beta"
-   git push origin v0.1.0
-   ```
-4. Under **Actions, Release**, wait for the five jobs. They end with a draft under **Releases**.
-5. Download `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json` from the draft into one folder. Check them against the source of the tag, from a checkout of it:
-   ```powershell
-   git switch --detach v0.1.0
-   powershell -ExecutionPolicy Bypass -File scripts\verify.ps1 "$HOME\Downloads\YosegiSetup.exe" -Unsigned
-   ```
-6. Install it on another computer (test 14), and do the tests from 15.
-7. In the draft, look that **Set as a pre-release** is on, and publish it.
-
-If something is wrong, delete the draft and the tag (`git push origin :refs/tags/v0.1.0`), repair it, and begin at 2. Once it is public, make 0.1.1 instead, because people may have the file already.
-
-## 17. The recommendation
-
-**SHIP WITH KNOWN LIMITATIONS**, as a beta, as soon as there is a licence.
-
-- For it: every test passes that a computer can do by itself, the sound is right to the sample, saving survives everything that was tried, the finished installer was installed and removed on a clean computer, and what does not work is written down where people see it before they download.
-- Against anything more than a beta: no hand has pulled a cable yet, no plugin that is sold was tried, and nothing is signed.
-- It would become **DO NOT SHIP** if one of the tests 2, 6, 9, 14, 15 or 16 fails.
+A process for each plugin stays **off by default**. It costs time, see above, and too few plugins have been tried with it. It protects against faults, and not against a plugin that means harm. More is in [PLUGINS.md](PLUGINS.md).
