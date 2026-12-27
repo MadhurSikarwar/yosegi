@@ -1,13 +1,17 @@
-# What Yosegi is made of, and under which terms
+# Third-party software and licences
 
-This page says what is inside the programs, what is downloaded later, and what follows from the licences. It is a list and no legal advice. Versions and checksums of everything that is downloaded are in [sbom.cdx.json](sbom.cdx.json). The licences of what comes with JUCE are those that JUCE names itself, in `JUCE.spdx.json` of version 9.0.7.
+What is inside Yosegi, what is downloaded later, and what follows from the licences. Versions and checksums are in [sbom.cdx.json](sbom.cdx.json), and the full licence texts are in [LICENCES.txt](LICENCES.txt).
+
+This is an assessment by reading the licences. It is not legal advice, and no lawyer has looked at it.
 
 ## Inside Yosegi.exe and YosegiSetup.exe
 
-| Part | Version | Licence | What for |
+These are compiled in, so everybody who gets the programs gets them.
+
+| Part | Version | Licence that Yosegi uses | What for |
 |---|---|---|---|
-| JUCE | 9.0.7, at the commit named in `CMakeLists.txt` | AGPL-3.0-only, or a commercial one that Yosegi does not have | Windows, sound cards, plugins, files |
-| ASIO SDK | 2.3 | GPL-3.0-only, or Steinberg's own, which Yosegi does not have | ASIO drivers |
+| JUCE | 9.0.7, at the commit named in `CMakeLists.txt` | AGPL-3.0-only. The other choice is a commercial licence, which Yosegi does not have | Windows, sound cards, plugins, files |
+| ASIO SDK | 2.3 | GPL-3.0-only. The other choice is a signed agreement with Steinberg, which Yosegi does not have | ASIO drivers |
 | VST3 SDK | 3.8.0 | MIT | VST3 plugins |
 | pslextensions | | Public domain | VST3 plugins |
 | FLAC, libogg, libvorbis | 1.5.0, 1.3.6, 1.3.7 | BSD-3-Clause | Come with JUCE's formats. Yosegi itself reads and writes files with FFmpeg |
@@ -16,26 +20,53 @@ This page says what is inside the programs, what is downloaded later, and what f
 | libpng, jpeglib, libwebp | 1.6.58, 10.0, 1.6.0 | libpng-2.0, IJG, BSD-3-Clause | Pictures |
 | LunaSVG, PlutoVG | 3.5.0, 1.3.2 | MIT | Drawings |
 | HarfBuzz, SheenBidi | 15.0.0, 2.9.0 | MIT-Modern-Variant, Apache-2.0 | Text |
-| Chromium cubic_bezier | | BSD-3-Clause | Comes with JUCE |
+| Chromium cubic_bezier | `3e1a26c` | BSD-3-Clause | Comes with JUCE |
 | IBM Plex Sans Condensed | | OFL-1.1, in [assets/fonts/LICENSE.txt](../assets/fonts/LICENSE.txt) | The typeface |
+
+JUCE contains more than that, among it LV2, AAX, Oboe, QuickJS and Box2D. They are switched off or never linked, and a search through the finished program found none of them.
 
 This software is based in part on the work of the Independent JPEG Group.
 
-## Not inside, and only installed when somebody asks for it
+## Not inside: optional downloads
 
-"Set up extras" downloads these. They run as programs of their own.
+Yosegi does not contain or pass on any of these. **Set up extras** downloads them from their makers, on the computer of whoever asks for it, and each runs as a program of its own.
 
-| Part | Licence | What for |
-|---|---|---|
-| FFmpeg 9.1, the full build of gyan.dev | GPL-3.0, because of the parts that this build has. Its source is at ffmpeg.org | Reading and writing files |
-| Demucs 4.1.0 and its models | MIT | Separation |
-| PyTorch 2.14.1 | BSD-3-Clause, with parts of NVIDIA under NVIDIA's terms in the version for its cards | Separation |
-| einops, julius, soxr, jinja2, markupsafe, mpmath, networkx, numpy, sympy, fsspec, setuptools, filelock, typing-extensions | MIT, BSD, LGPL-2.1 (soxr), PSF or public domain. Each package brings its own licence | Used by the two above |
+| Part | From | Licence | What for |
+|---|---|---|---|
+| FFmpeg 9.1, the full build of gyan.dev | github.com/GyanD/codexffmpeg | GPL-3.0-or-later. Its source is at ffmpeg.org | Reading and writing files |
+| Demucs 4.1.0, the code | pypi.org | MIT | Separation |
+| **The models of Demucs** | huggingface.co/adefossez | **Not settled**, see below | Separation |
+| PyTorch (torch) 2.14.1 | download.pytorch.org | BSD-3-Clause, with parts under Apache-2.0, BSD-2-Clause, BSL-1.0 and MIT. The version for NVIDIA cards also has libraries of NVIDIA under NVIDIA's terms | Separation |
+| soxr | pypi.org | LGPL-2.1-or-later | Changing the sample rate for Demucs |
+| numpy, fsspec, jinja2, markupsafe, mpmath, networkx, sympy | pypi.org | BSD-3-Clause, numpy with parts under others | Used by the two above |
+| einops, julius, filelock, setuptools | pypi.org | MIT | The same |
+| typing-extensions | pypi.org | PSF-2.0 | The same |
 
-## What follows from that
+### The models of Demucs
 
-- **JUCE under the AGPLv3 decides.** Whoever hands out Yosegi has to offer the source of that very version, under terms that fit the AGPLv3. The GPLv3 of the ASIO SDK allows to be joined with it.
-- **The repository has no licence of its own yet.** Without one, nobody else may use the source, although it can be read, and that does not go together with handing out programs under the AGPLv3. **Choosing one is up to the owner.** AGPL-3.0 is the one that needs nothing else. Another way is JUCE's commercial licence together with Steinberg's for ASIO.
-- A release has to name the commit that it was built from. `YosegiSetup.provenance.json` does.
-- The texts of these licences have to come with the programs. They are in [LICENCES.txt](LICENCES.txt), which the installer puts beside Yosegi. `scripts/licences.py` collects them from the source of JUCE, and CI compares them.
-- "VST" and "ASIO" are trademarks of Steinberg Media Technologies GmbH.
+The code of Demucs is under the MIT licence. **For the models its author does not say so.** The [README of Demucs](https://github.com/adefossez/demucs#license) says that the licence of the weights "is not clear", because they were trained with recordings that were only meant for research, and that the model with six stems probably falls under CC BY-NC, which rules out commercial use. The page of the models on Hugging Face has carried an MIT label for a time, and [a question about that](https://huggingface.co/adefossez/HTDemucs/discussions/1) has had no answer (looked at on 27 December 2026).
+
+So Yosegi does not hand the models out, and says in the dialog for separating that this is not settled. **Whoever wants to use separated stems commercially has to find out for themselves.** Everything else in Yosegi works without them.
+
+## What follows for the licence of Yosegi
+
+1. **JUCE decides.** Yosegi is built on it and cannot be handed out without a licence for it. Without the commercial one, that is the AGPL, version 3. Its section 5 wants the whole program to be under the AGPLv3 as well when it is passed on.
+2. **The ASIO SDK fits.** It is under the GPL, version 3. Section 13 of both licences allows joining the two. The ASIO part stays under the GPL, and the rest is under the AGPL.
+3. **All others fit too.** MIT, BSD, Zlib, libpng, IJG and OFL ask for their notices, which are in LICENCES.txt. Apache-2.0 is compatible with version 3 of these licences.
+4. **So AGPL-3.0 is the licence that fits Yosegi**, and one that is less strict, such as MIT, would not be enough for the finished program. The other way would be to buy JUCE's commercial licence and sign Steinberg's agreement.
+5. **All commits are by one author.** Nobody else has to agree.
+
+**The licence itself has not been chosen yet.** That is up to the owner. Until there is a `LICENSE` file, nothing may be handed out, and the release workflow refuses to make a release.
+
+What the licences ask for, and where it is:
+
+| | Where |
+|---|---|
+| The text of each licence comes with the programs | `Licences.txt`, which the installer puts beside Yosegi. `scripts/licences.py` collects the texts from the pinned source of JUCE, and CI compares them |
+| The source of exactly this version is offered in the same place (AGPL, section 6d) | The tag on GitHub. `YosegiSetup.provenance.json` names the commit, and **File, About Yosegi** opens it. JUCE is pinned by its commit in `CMakeLists.txt`, and the scripts for building and packing are in the repository |
+| The program shows a legal notice (AGPL, section 5d) | **File, About Yosegi** |
+| "VST is a registered trademark of Steinberg Media Technologies GmbH." and the same for ASIO | About Yosegi, the README and this page |
+
+Steinberg's guidelines also want the "VST Compatible" logo wherever the name is used. The official picture is only in the SDK that Steinberg hands out, and Yosegi does not show it. Whether to add it is up to the owner.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.

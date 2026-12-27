@@ -1,3 +1,7 @@
 window-output/
 __pycache__/
 *.log
+build/
+.vs/
+.playwright-mcp/
+CMakeUserPresets.json

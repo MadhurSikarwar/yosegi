@@ -24,6 +24,19 @@ PACKAGES = {
     "filelock": "4.7.0", "fsspec": "2026.9.0", "jinja2": "3.1.6", "markupsafe": "3.0.4", "mpmath": "1.3.0", "networkx": "3.6.1", "setuptools": "84.2.1",
     "sympy": "1.14.0", "typing-extensions": "4.16.0",
 }
+# As PyPI states them for these versions. Whoever moves a version looks at its licence again.
+LICENCES = {
+    "demucs": "MIT", "einops": "MIT", "julius": "MIT", "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0", "soxr": "LGPL-2.1-or-later", "filelock": "MIT", "fsspec": "BSD-3-Clause", "jinja2": "BSD-3-Clause",
+    "markupsafe": "BSD-3-Clause", "mpmath": "BSD-3-Clause", "networkx": "BSD-3-Clause", "setuptools": "MIT", "sympy": "BSD-3-Clause", "typing-extensions": "PSF-2.0",
+    "torch": "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT",
+}
+# What JUCE brings along and what ends up in Yosegi.exe, with the names, versions and licences of JUCE's own list (JUCE.spdx.json). Of two licences, the one that Yosegi uses.
+WITH_JUCE = [
+    ("ASIO SDK", "2.3", "GPL-3.0-only"), ("VST3 SDK", "3.8.0", "MIT"), ("pslextensions", "", "Public domain"), ("FLAC", "1.5.0", "BSD-3-Clause"), ("libogg", "1.3.6", "BSD-3-Clause"), ("libvorbis", "1.3.7", "BSD-3-Clause"),
+    ("Opus", "1.6.1", "BSD-3-Clause"), ("opusfile", "0.12-59-g6dfd29e", "BSD-3-Clause"), ("libopusenc", "0.3", "BSD-3-Clause"), ("zlib", "1.3.2", "Zlib"), ("libpng", "1.6.58", "libpng-2.0"), ("jpeglib", "10.0", "IJG"),
+    ("libwebp", "1.6.0", "BSD-3-Clause"), ("LunaSVG", "3.5.0", "MIT"), ("PlutoVG", "1.3.2", "MIT"), ("HarfBuzz", "15.0.0", "MIT-Modern-Variant"), ("SheenBidi", "2.9.0", "Apache-2.0"),
+    ("Chromium cubic_bezier", "3e1a26c44c024d97dc9a4c09bbc6a2365398ca2c", "BSD-3-Clause"),
+]
 EXPLAINED: set[str] = set()  # advisories that do not matter here. Each has its reason in docs/HARDENING.md
 # FFmpeg's filters are only reached through the chains that Yosegi writes itself, never through a file. A problem in any other filter does not matter here.
 FFMPEG, FFMPEG_SHA = "9.1", "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48"
@@ -85,6 +98,11 @@ def entry(name: str, version: str, digests: list[str]) -> str:
     return f"{name}=={version}" + "".join(f" \\\n    --hash=sha256:{d}" for d in digests) + "\n"
 
 
+def under(licence: str) -> list[dict]:
+    """How CycloneDX wants it: a name of the SPDX list, several of them, or words."""
+    return [{"expression": licence}] if " AND " in licence or " WITH " in licence else [{"license": {"name" if " " in licence else "id": licence}}]
+
+
 def sbom(digests: dict[str, list[str]]) -> dict:
     """The parts of the program, and what it installs or starts."""
     root = HELPER.parent
@@ -93,14 +111,15 @@ def sbom(digests: dict[str, list[str]]) -> dict:
     version = re.search(r"project\(Yosegi VERSION ([\d.]+)", cmake)[1]
     weights = dict(re.findall(r'"([0-9a-f]{8})": "([0-9a-f]{64})"', (HELPER / "separate.py").read_text(encoding="utf-8")))
     parts = [
-        {"type": "library", "name": "JUCE", "version": juce, "purl": f"pkg:github/juce-framework/JUCE@{commit}", "scope": "required", "licenses": [{"license": {"id": "AGPL-3.0-only"}}], "description": "Compiled in, together with the VST3 SDK that comes with it"},
-        {"type": "file", "name": "IBM Plex Sans Condensed", "scope": "required", "licenses": [{"license": {"id": "OFL-1.1"}}], "description": "Compiled in"},
-        {"type": "application", "name": "FFmpeg", "version": FFMPEG, "scope": "optional", "description": "A program of its own, in the build of gyan.dev. The setup installs exactly this one. Another one that is there already is used if it can do the same", "hashes": [{"alg": "SHA-256", "content": FFMPEG_SHA}]},
+        {"type": "library", "name": "JUCE", "version": juce, "purl": f"pkg:github/juce-framework/JUCE@{commit}", "scope": "required", "licenses": under("AGPL-3.0-only"), "description": "Compiled in"},
+        *({"type": "library", "name": n, **({"version": v} if v else {}), "scope": "required", "licenses": under(k), "description": "Compiled in, comes with JUCE"} for n, v, k in WITH_JUCE),
+        {"type": "file", "name": "IBM Plex Sans Condensed", "scope": "required", "licenses": under("OFL-1.1"), "description": "Compiled in"},
+        {"type": "application", "name": "FFmpeg", "version": FFMPEG, "scope": "optional", "licenses": under("GPL-3.0-or-later"), "description": "A program of its own, in the build of gyan.dev. The setup installs exactly this one. Another one that is there already is used if it can do the same", "hashes": [{"alg": "SHA-256", "content": FFMPEG_SHA}]},
     ]
     for n, v in {**PACKAGES, **TORCH}.items():
-        parts.append({"type": "library", "name": n, "version": v, "purl": f"pkg:pypi/{n}@{v}", "scope": "optional", "properties": [{"name": "yosegi:sha256", "value": d} for d in digests[n]]})
+        parts.append({"type": "library", "name": n, "version": v, "purl": f"pkg:pypi/{n}@{v}", "scope": "optional", "licenses": under(LICENCES[n]), "properties": [{"name": "yosegi:sha256", "value": d} for d in digests[n]]})
     for n, d in sorted(weights.items()):
-        parts.append({"type": "machine-learning-model", "name": f"demucs {n}", "scope": "optional", "hashes": [{"alg": "SHA-256", "content": d}]})
+        parts.append({"type": "machine-learning-model", "name": f"demucs {n}", "scope": "optional", "licenses": under("Not settled by its makers, see docs/THIRD-PARTY.md"), "hashes": [{"alg": "SHA-256", "content": d}]})
     return {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "metadata": {"component": {"type": "application", "name": "Yosegi", "version": version}}, "components": parts}
 
 
