@@ -7,19 +7,19 @@ Nothing of Yosegi is signed today. Windows shows "Unknown publisher" for it, and
 1. The version is set in `CMakeLists.txt`, once, and in `docs/sbom.cdx.json` (`scripts/lock.py`). `docs/releases/VERSION.md` says what is new. It becomes the text of the release.
 2. The commit is on `main`, and all jobs of CI have passed for that very commit. The jobs `tests` and `upgrade` install, upgrade from a real earlier version, break off, sign and remove it on a computer that is thrown away.
 3. The owner makes a tag, `v` and the version, on that commit and pushes it. That starts the workflow [release.yml](../.github/workflows/release.yml).
-4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away. A version before 1.0 has "Beta" in its name and is marked as a prerelease, and one without a signature says so in its name and in its text.
+4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away. A version before 1.0 has "Beta" in its name and is marked as a prerelease. Whether the installer is signed stands at the top of the text, and only what the workflow has really done decides about that.
 
 What the workflow does, in jobs of their own:
 
 | Job | What | What it may do |
 | --- | --- | --- |
-| `ready` | Stops when the tag is not the version, the commit is not on `main`, CI has not passed for it, the text of the release is missing or names no limitations, or a part or its licence is not listed. Says so when there is no `LICENSE` | Read |
+| `ready` | Stops when the tag is not the version, the commit is not on `main`, CI has not passed for it, the text of the release is missing or names no limitations, a part or its licence is not listed, or there is no `LICENSE` | Read |
 | `build` | Builds the programs | Read. It cannot sign or publish |
 | `package` | Packs what was built and builds nothing itself. Signs, if a service is set up. Runs `verify.ps1`. Has GitHub attest which commit and run the file comes from, and what is in it | Ask GitHub for its word on which run this is. Waits for the owner if the environment `release` asks for that |
-| `tried` | Takes the finished files to a computer that has never seen them, checks, installs, starts and removes them (`tests/released.ps1`) | Read |
+| `tried` | Takes the finished files to a computer that has never seen them, checks and installs them, starts Yosegi without FFmpeg, has it installed, starts Yosegi again, and removes it (`tests/released.ps1`) | Read |
 | `draft` | Compares the checksum once more and makes the draft, with the checksum in its text | Write releases |
 
-The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part and its checksum, and `THIRD-PARTY.md`, which says what each part is and under which terms. The texts of all licences are in `docs/LICENCES.txt`, which `scripts/licences.py` writes from the sources, and the installer puts them beside the program as `Licences.txt`.
+The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part, `THIRD-PARTY.md`, which says what each part is and under which terms, `LICENCES.txt` with the texts, and `LICENSE`. `scripts/licences.py` writes `LICENCES.txt` from the sources, and the installer puts it beside the program.
 
 **It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*` or `release-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those three have never run, because they need a tag, and a service for the first one.
 
@@ -59,6 +59,16 @@ gh attestation verify YosegiSetup.exe --repo MadhurSikarwar/yosegi
 ## Upgrading Yosegi
 
 The installer keeps the version before until all of the new one is in its place, and goes back to it if anything fails. If it is ended by force, Yosegi can still be started, and the next run of either installer puts everything right. CI does that thirty times at random moments. Projects, recordings and everything in `%USERPROFILE%\.yosegi` are not touched, by upgrading or by removing. An older version can be installed over a newer one. Preferences that it does not know stay as they are.
+
+## A checksum is not a signature
+
+| | It shows | It does not show |
+| --- | --- | --- |
+| SHA-256 in the text of the release | The file is the one that was put there, whole and unchanged | Who put it there. Whoever can change the page can change both |
+| GitHub's attestation | Which commit and which run of this repository made the file | That a person stands behind it, or that Windows should trust it |
+| A signature with a certificate | Who published it, checked by a company that Windows trusts, and that nothing was changed since | That the program is free of faults |
+
+Without a certificate a release has the first two. So the text of the release says that it is not signed, and that nobody has to switch off Windows Defender or anything else for it.
 
 ## Getting a certificate
 

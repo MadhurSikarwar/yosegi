@@ -1,6 +1,14 @@
 # After the beta
 
-None of this stands in the way of v0.1.0. The first ones matter most.
+None of this stands in the way of v0.1.0. After the release, work follows what people report: faults that can be repeated, plugins and sound cards that do not work, measurements from real projects, and security updates of the parts. There will be no more general reviews without a reason.
+
+| Version | What for |
+|---|---|
+| 0.1.x | Corrections, and plugins and hardware that people report |
+| 0.2.0 | How people really work: what they ask for most |
+| Later | Decided by use |
+
+What is known already. The first ones matter most.
 
 | | What | Why |
 |---|---|---|
