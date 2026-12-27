@@ -84,6 +84,24 @@ Each imported file is decoded once to the project's rate and cached by its conte
 - **Finding silence and strokes** reads a recording piece by piece, so an hour takes megabytes rather than gigabytes. A stroke is a moment when all pitches together get at least 2 dB louder, which hiss does not do. Its exact beginning is where the next three milliseconds outweigh the last three by the most.
 - **Locked clips** are put back by `Session::edit` after every change that moved, cut or removed them, so no command has to know about them. **Groups** are clips that share a name. A cut gives the right halves a new name made from the old one and the place of the cut, so clips cut together stay together.
 
+### The timing of a file
+
+A file says for each piece of its sound when it is due. Usually that is not looked at: all sound follows at once, from the first sample on. With **Preserve source timing when importing** (`SourceTiming` in `Media.h`) FFmpeg works out for each piece where it goes, and what is missing becomes silence.
+
+- The file begins with whatever comes first in it. Sound that is due 0.7 s later begins after 0.7 s of silence, to the sample.
+- A gap counts from 20 ms on. After it, everything is where the clock of the file has it, so nothing adds up.
+- **Nothing is cut or stretched.** A phone's clock and its microphone differ a little. Making up for that would be heard, so all samples stay as they are.
+- The delay that MP3, AAC and Opus begin with is known to FFmpeg and is no offset. A file with nothing but sound gives the same bits with and without the setting.
+- A pause of more than ten minutes, or more than an hour in all, is taken for damaged timing and left out.
+
+A recording says in the project whether it was read like that (`sourceTiming`), and both ways have files of their own in the cache (`..._timed_48000.f32`), with recipes of their own. So nothing that was imported before is ever read in another way.
+
+### Finished files
+
+FFmpeg's word that it is done is not enough. Before a file takes its place, `confirm` in `Encode.cpp` compares its headers with what was asked for: type, codec, rate, channels, length, the size of the picture and the cover. That takes no time. Whether all of its sound can be read shows when it is measured, which every export does anyway (`readBack`). If something is wrong, nothing is written, what was there stays, and the message says what it was.
+
+A length may be off by 5 ms for WAV and FLAC and by 150 ms for the others, which work in packets, begin with a delay and fill up the last one.
+
 ## Saving
 
 Everything that replaces the open project goes through `Session::safely`, which asks about unsaved work first. The version before the last save stays beside the project as `.yosegi.bak`. A recovery copy that fails is reported and tried again every five seconds, and one that nobody has looked at is never replaced or deleted by opening, saving or leaving a project.
@@ -178,6 +196,8 @@ The meters that run along follow ITU-R BS.1770 with four points per sample. Fini
 | `YOSEGI_FUZZ` | Builds `yosegi_fuzz`, which reads damaged projects, plugin settings, caches and MIDI files |
 | `YOSEGI_ANALYSE` | The compiler's own analysis of Yosegi's files |
 | `YOSEGI_STRICT` | Warnings are errors |
+
+**In a build that watches every access to memory** everything takes ten times as long, and memory that was given back is kept. Limits of time and memory say nothing about Yosegi there. In the tests they are marked with `limit` (`Watched.h`): such a build names them as `SLOW` and does not count them, and every other build counts them like any check. What something does never stands in such a mark. `scripts/ci-window.ps1` lets nothing else pass: each failure is named, every group has to come to its end, and the last line and the exit code have to say the same.
 
 **What the thread of the sound card asks for** is counted by a fourth kind of the same build, `calm`: memory, locks, waiting, files and threads, told apart by whether a function of Yosegi is among the callers. It fails when Yosegi asks for a single one, and tries first whether it notices one at all. The window test `contention` counts memory on Windows.
 

@@ -7,13 +7,13 @@ Nothing of Yosegi is signed today. Windows shows "Unknown publisher" for it, and
 1. The version is set in `CMakeLists.txt`, once, and in `docs/sbom.cdx.json` (`scripts/lock.py`). `docs/releases/VERSION.md` says what is new. It becomes the text of the release.
 2. The commit is on `main`, and all jobs of CI have passed for that very commit. The jobs `tests` and `upgrade` install, upgrade from a real earlier version, break off, sign and remove it on a computer that is thrown away.
 3. The owner makes a tag, `v` and the version, on that commit and pushes it. That starts the workflow [release.yml](../.github/workflows/release.yml).
-4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away.
+4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away. A version before 1.0 has "Beta" in its name and is marked as a prerelease, and one without a signature says so in its name and in its text.
 
 What the workflow does, in jobs of their own:
 
 | Job | What | What it may do |
 | --- | --- | --- |
-| `ready` | Stops when the tag is not the version, the commit is not on `main`, CI has not passed for it, or the text of the release is missing | Read |
+| `ready` | Stops when the tag is not the version, the commit is not on `main`, CI has not passed for it, the text of the release is missing or names no limitations, or a part or its licence is not listed. Says so when there is no `LICENSE` | Read |
 | `build` | Builds the programs | Read. It cannot sign or publish |
 | `package` | Packs what was built and builds nothing itself. Signs, if a service is set up. Runs `verify.ps1`. Has GitHub attest which commit and run the file comes from, and what is in it | Ask GitHub for its word on which run this is. Waits for the owner if the environment `release` asks for that |
 | `tried` | Takes the finished files to a computer that has never seen them, checks, installs, starts and removes them (`tests/released.ps1`) | Read |
