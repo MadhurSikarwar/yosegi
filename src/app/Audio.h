@@ -108,6 +108,8 @@ public:
     /** Keeps the loop running while recording, so that each pass can become a take. */
     std::atomic<bool> loopTakes { false };
     /** Starts measuring the loudness of the mix again. */
+    /** To be called now and then by the thread of the window: frees what is not heard any more. */
+    void tidy() { scenes.collect(); eng->tidy(); }
     void restartLoudness() { if (asking()) engine().loudness.restart = true; else engine().loudness.reset(); }
 
 private:

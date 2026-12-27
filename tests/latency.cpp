@@ -33,3 +33,15 @@ TEST ("latency: plugins that are not heard are not started")
 {
     Shifty f; Project p; const auto s = makeSource (SR, 2, noise (0.1)); for (auto* id : { "a", "b", "c" }) { auto t = trackOf (s); t.id = id; t.effects = { plugin ((String (id) + "x").toRawUTF8()) }; t.clips[0].effects = { plugin ((String (id) + "y").toRawUTF8()) }; p.add (t); } Render r (p, "b", &f); CHECK (f.made == 2 && f.expected.joinIntoString (",") == "by,bx"); Shifty g; Render all (p, "master", &g); CHECK (g.made == 6 && g.expected.size() == 6);
 }
+TEST ("latency: a plugin that is taken away is freed without another change")
+{
+    // The sound thread only lets go of it. Until now it was freed with the next change of the project, so that a plugin nobody has any more went on running for as long as nobody did anything.
+    struct Counted : PluginFactory
+    {
+        struct P : Processor { int& n; explicit P (int& x) : n (x) { ++n; } ~P() override { --n; } void update (const FxParams&) override {} void reset() override {} void process (float*, float*, int, const float*, const float*) override {} };
+        int alive = 0; std::unique_ptr<Processor> create (const Effect&, double) override { return std::make_unique<P> (alive); }
+    } f;
+    const auto s = makeSource (SR, 2, noise (0.1)); Project with; auto t = trackOf (s); t.id = "a"; t.effects = { plugin ("x") }; with.add (t); auto without = with; without.edit ("a")->effects.clear();
+    Engine e (SR, &f); float L[kBlock], R[kBlock]; e.setProject (with); e.process (0, kBlock, L, R); CHECK (f.alive == 1);
+    e.setProject (without); CHECK (f.alive == 1); /* it may still be playing */ e.process (kBlock, kBlock, L, R); e.tidy(); CHECK (f.alive == 0);
+}

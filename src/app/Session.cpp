@@ -104,6 +104,7 @@ void Session::timerCallback()
     if (ticks % 36000 == 0) tidyCache(); // every half hour
     // Somebody should hear of a full disk while there is still time to do something.
     if (ticks % 1200 == 200) checkRoom();
+    audio.tidy();
     { const auto news = plugins.look(); for (auto& f : news.said) say (f, true, file != File() ? "Save" : "", [this] { save (file); }); pluginsEdited |= news.edited; if (audio.engine().settle (playing())) audio.sync (*current); }
     if (ticks % 20 == 0 && std::exchange (pluginsEdited, false)) { current = std::make_shared<const Project> (*current); notify (saveChange); } // what was changed in the window of a plugin is unsaved work as well
     if (audio.recording() && audio.lostFrames() > 0 && ! std::exchange (toldLost, true)) say ("The disk cannot keep up, so parts of this recording are missing", true);

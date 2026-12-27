@@ -103,6 +103,8 @@ public:
     void retryPlugins();
     /** True when an effect has another delay now than the engine counts with. Everything is in time again after the next setProject. Same thread as setProject. */
     bool settle (bool onlyLonger = false);
+    /** Thread of the window. Frees what the sound thread has let go of, such as plugins that were taken away. Every new plan does that as well, but nobody knows when the next one comes. */
+    void tidy() { collect(); }
     /** Delay in samples between timeline position and output. */
     int latency() const { return totalLatency; }
 
