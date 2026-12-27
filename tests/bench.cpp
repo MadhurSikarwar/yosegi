@@ -50,3 +50,22 @@ TEST ("bench: the time a block takes while everything changes")
     for (const auto end = now() + secs * 1000; now() < end;) { const int64 at = r.nextInt (SR * 8); play.setLoop (edits % 5 != 0, at, at + SR / 4 + r.nextInt (SR * 4)); if (edits % 40 == 0) play.seek (r.nextInt (SR * 8)); auto* q = p.edit (one); q->volumeDb = -r.nextFloat() * 12; q->effects[0].bypass = r.nextBool(); e.setProject (p); ++edits; e.masterTap.latest (seen.data(), (int) seen.size()); sum += seen[9]; for (auto& t : p.tracks) if (auto* m = e.meter (t->id)) sum += m->peak[0].exchange (0); juce::Thread::sleep (15); }
     done = true; card.join(); ahead.join(); std::sort (ms.begin(), ms.end()); auto q = [&] (double x) { return ms[(size_t) (x * (double) (ms.size() - 1))]; }; printf ("     %d blocks of 10 ms, %d edits: median %.3f, 99%% %.3f, 99.9%% %.3f, longest %.3f ms%s\n", (int) ms.size(), edits, q (0.5), q (0.99), q (0.999), ms.back(), sum > 1e300 ? "!" : ""); CHECK (q (0.999) < 10 || watchedBuild);
 }
+TEST ("bench: blocks as people use them")
+{
+    // Eight tracks with an EQ, a compressor and a reverb each, a bus, and a multiband compressor and a limiter on the master: 28 effects. A thread asks for blocks at the pace of a sound card, once on a quiet computer and once with every core busy.
+    struct Load { std::atomic<bool> done { false }; std::vector<std::thread> all; explicit Load (bool on) { if (on) for (unsigned i = 0; i < std::thread::hardware_concurrency(); ++i) all.emplace_back ([this] { volatile double x = 1; while (! done) x = x * 1.0000001 + 1e-9; }); } ~Load() { done = true; for (auto& t : all) t.join(); } };
+    auto cpu = [] { FILETIME a, b, k, u; GetThreadTimes (GetCurrentThread(), &a, &b, &k, &u); auto s = [] (FILETIME f) { return (double) ((juce::uint64) f.dwHighDateTime << 32 | f.dwLowDateTime) / 1e7; }; return s (k) + s (u); };
+    printf ("     rate   frames  lasts    p50    p95    p99  longest   late   of one core\n");
+    for (const bool busy : { false, true }) { const Load load (busy); for (int rate : { 44100, 48000, 96000 }) for (int frames : { 64, 128, 256, 512 })
+    {
+        if (busy && rate == 96000) continue; const auto s = makeSource (rate * 8, 2, noise (0.2)); Project p; p.sampleRate = rate; auto verb = makeTrack ("verb", 0, Track::Kind::bus); verb.effects = { makeEffect (FxType::reverb) }; const auto bus = p.add (verb);
+        for (int i = 0; i < 8; ++i) { auto t = trackOf (s, i * 900); t.effects = { makeEffect (FxType::eq), makeEffect (FxType::compressor), makeEffect (FxType::reverb) }; t.sends = { { bus.id, -12, false } }; p.add (t); } p.edit ("master")->effects = { makeEffect (FxType::multiband), makeEffect (FxType::limiter) };
+        Engine e (rate); e.setProject (p); Player play (e); play.setLoop (true, 0, rate * 6); e.prefetch (0, rate * 8); play.play(); const double block = 1000.0 * frames / rate; const int n = (int) (3000 / block); std::vector<double> ms; ms.reserve ((size_t) n); double used = 0;
+        std::thread card ([&]
+        {
+            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); const juce::ScopedNoDenormals fast; std::vector<float> L ((size_t) frames), R ((size_t) frames); for (int i = 0; i < 200; ++i) play.render (L.data(), R.data(), frames); const double c = cpu(); auto next = std::chrono::steady_clock::now();
+            for (int i = 0; i < n; ++i) { next += std::chrono::nanoseconds ((int64) (block * 1e6)); const auto t = now(); play.render (L.data(), R.data(), frames); ms.push_back (now() - t); std::this_thread::sleep_until (next); } used = cpu() - c;
+        }); card.join(); std::sort (ms.begin(), ms.end()); auto q = [&] (double x) { return ms[(size_t) (x * (double) (ms.size() - 1))]; }; const auto late = (int) (ms.end() - std::upper_bound (ms.begin(), ms.end(), block));
+        printf ("     %5d  %5d  %5.2f  %5.3f  %5.3f  %5.3f  %6.3f  %4d of %d  %4.0f %%%s\n", rate, frames, block, q (0.5), q (0.95), q (0.99), ms.back(), late, n, used / (n * block / 1000) * 100, busy ? ", every core busy" : ""); fflush (stdout); CHECK (q (0.99) < block || watchedBuild);
+    } }
+}

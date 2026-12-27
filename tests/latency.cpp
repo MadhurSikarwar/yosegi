@@ -1,4 +1,5 @@
 #include "Helpers.h"
+#include "core/Player.h"
 using namespace yosegi; using namespace yosegi::test;
 
 namespace
@@ -44,4 +45,7 @@ TEST ("latency: a plugin that is taken away is freed without another change")
     const auto s = makeSource (SR, 2, noise (0.1)); Project with; auto t = trackOf (s); t.id = "a"; t.effects = { plugin ("x") }; with.add (t); auto without = with; without.edit ("a")->effects.clear();
     Engine e (SR, &f); float L[kBlock], R[kBlock]; e.setProject (with); e.process (0, kBlock, L, R); CHECK (f.alive == 1);
     e.setProject (without); CHECK (f.alive == 1); /* it may still be playing */ e.process (kBlock, kBlock, L, R); e.tidy(); CHECK (f.alive == 0);
+    // The same while the song is stopped. Nothing is asked of the engine then, but the sound card goes on asking the player.
+    Player play (e); std::vector<float> l (480), r (480); e.setProject (with); play.play(); play.render (l.data(), r.data(), 480); CHECK (f.alive == 1); play.stop(); for (int i = 0; i < 4; ++i) play.render (l.data(), r.data(), 480); e.tidy(); CHECK (f.alive == 1);
+    e.setProject (without); play.render (l.data(), r.data(), 480); e.tidy(); CHECK (f.alive == 0); CHECK (std::all_of (l.begin(), l.end(), [] (float v) { return v == 0; }));
 }

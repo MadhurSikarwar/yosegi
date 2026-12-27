@@ -54,7 +54,8 @@ HWND windowOf (int id) { struct Look { DWORD id; HWND h; } l { (DWORD) id, nullp
 /** The colour in the middle of a window, asked of the window itself, so that it does not matter what lies over it. */
 COLORREF colourOf (HWND w) { RECT r {}; GetClientRect (w, &r); auto* screen = GetDC (nullptr); auto* dc = CreateCompatibleDC (screen); auto* b = CreateCompatibleBitmap (screen, r.right, r.bottom); auto* was = SelectObject (dc, b); PrintWindow (w, dc, 1 | 2); const auto c = GetPixel (dc, r.right / 2, r.bottom / 2); SelectObject (dc, was); DeleteObject (b); DeleteDC (dc); ReleaseDC (nullptr, screen); return c; }
 void clickIn (HWND w, double x) { RECT r {}; GetClientRect (w, &r); POINT p { (LONG) (r.right * x), r.bottom / 2 }; for (;;) { auto* c = ChildWindowFromPointEx (w, p, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED); if (c == nullptr || c == w) break; MapWindowPoints (w, c, &p, 1); w = c; } const auto at = MAKELPARAM (p.x, p.y); PostMessageW (w, WM_MOUSEMOVE, 0, at); PostMessageW (w, WM_LBUTTONDOWN, MK_LBUTTON, at); PostMessageW (w, WM_LBUTTONUP, 0, at); }
-template <typename F> bool soon (F f, int ms = 5000) { const auto from = juce::Time::getMillisecondCounter(); while (! f()) { if (juce::Time::getMillisecondCounter() - from > (juce::uint32) ms) return false; Sleep (10); } return true; }
+/** Waits for something that has to come. It ends as soon as it is there, so more patience in a watched build hides nothing. */
+template <typename F> bool soon (F f, int ms = 5000) { if (test::watchedBuild) ms *= 5; const auto from = juce::Time::getMillisecondCounter(); while (! f()) { if (juce::Time::getMillisecondCounter() - from > (juce::uint32) ms) return false; Sleep (10); } return true; }
 
 /** Plays a project the way a sound card has it played, or as fast as it goes, and looks after the plugins meanwhile, as the window does. */
 struct Card : juce::Timer

@@ -105,6 +105,8 @@ public:
     bool settle (bool onlyLonger = false);
     /** Thread of the window. Frees what the sound thread has let go of, such as plugins that were taken away. Every new plan does that as well, but nobody knows when the next one comes. */
     void tidy() { collect(); }
+    /** Sound thread, instead of process, while nothing plays. Goes on to the newest plan all the same. Otherwise plugins of a project that was closed would stay until something is played again. */
+    void rest() { takePlan(); }
     /** Delay in samples between timeline position and output. */
     int latency() const { return totalLatency; }
 
