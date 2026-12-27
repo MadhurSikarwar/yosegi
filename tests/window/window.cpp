@@ -825,11 +825,11 @@ struct Journey
     /** Waits for the jobs and looks meanwhile how quickly the window answers, and that the bars only ever go forward. */
     void working (const String& what)
     {
-        std::map<int, double> seen; bool back = false; rest (30); for (const auto end = juce::Time::getMillisecondCounter() + 240000u; juce::Time::getMillisecondCounter() < end;)
+        std::map<int, double> seen; String back; bool ended = false; rest (30); for (const auto end = juce::Time::getMillisecondCounter() + 240000u; juce::Time::getMillisecondCounter() < end;)
         {
-            const auto t = juce::Time::getMillisecondCounterHiRes(); const bool done = gui ([&] { for (auto& j : session->jobs.active) { const double p = j->progress; back |= p < seen[j->id] - 1e-6; seen[j->id] = p; } return session->jobs.active.empty(); }); worstWait = std::max (worstWait, juce::Time::getMillisecondCounterHiRes() - t); if (done) break; rest (10);
+            const auto t = juce::Time::getMillisecondCounterHiRes(); const bool done = gui ([&] { for (auto& j : session->jobs.active) { const double p = j->progress; if (p < seen[j->id] - 1e-6) back << j->label << " " << j->message() << " from " << String (seen[j->id], 3) << " to " << String (p, 3) << "; "; seen[j->id] = p; } return session->jobs.active.empty(); }); worstWait = std::max (worstWait, juce::Time::getMillisecondCounterHiRes() - t); if (done) { ended = true; break; } rest (10);
         }
-        check (what + ": the bar never goes back", ! back && gui ([] { return session->jobs.active.empty(); }));
+        check (what + " comes to its end, and the bar never goes back", ended && back.isEmpty(), back);
     }
     static bool complained() { return gui ([] { for (auto& n : session->notices) if (n.error) { std::cout << "     " << n.text << std::endl; return true; } return false; }); }
 
