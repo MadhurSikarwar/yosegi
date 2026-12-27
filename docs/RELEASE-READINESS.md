@@ -133,6 +133,10 @@ The video and the music are made by the test. No recording of the owner was used
 | The same with AddressSanitizer | | 851 passed, 0 failed, 67 of 67 groups complete, no fault of memory. 9 limits of time are named as `SLOW`, because everything takes about ten times as long there |
 | [Rehearsal 4](https://github.com/MadhurSikarwar/yosegi/actions/runs/52086949466) | `b6fbe95` | Green |
 | [Rehearsal 5](https://github.com/MadhurSikarwar/yosegi/actions/runs/52124702752) | `25742ae`, all pages and the notice in the program | Green, with the new check of the first start |
+| [CI 47](https://github.com/MadhurSikarwar/yosegi/actions/runs/52126268252) | `3f9274a` | **One of 862 window checks failed**, see below. The job with AddressSanitizer was replaced by the next run before it had ended |
+| [Rehearsal 6](https://github.com/MadhurSikarwar/yosegi/actions/runs/52126268327) | `3f9274a` | Green |
+
+What failed in CI 47 was a limit of time: while the size of the blocks changes, eight plugins in processes of their own gave 25 of about 9800 answers too late, and fewer than 20 are allowed. That code has not changed. One moment of two milliseconds in which the computer stands still makes 24 late answers with blocks of 32 samples, so that is the likely reason, but it could not be shown for that run. Here it was 0 or 1 late in nearly all of 26 runs, and 13 once. A fault of Yosegi would come each time. So the test now goes through all sizes three times, the middle result counts, the limit is the same, and it says in how many blocks something was late (`af543c6`).
 
 **A page cannot hold the result of the commit that it is part of.** `main` only moves on to a commit for which all nine jobs and the rehearsal are green. So what counts for the commit to tag is the newest run [in this list](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml?query=branch%3Amain). If it is not green, do not make the tag. The workflow would refuse it.
 

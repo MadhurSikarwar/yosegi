@@ -6,7 +6,7 @@ Only the newest one. Yosegi is in beta, and there are no separate branches for o
 
 ## Reporting a problem
 
-Please do not open a public issue. Use **[Report a vulnerability](https://github.com/MadhurSikarwar/yosegi/security/advisories/new)** on the Security page of the repository. Only the owner sees it.
+Please do not open a public issue. Use **[Report a vulnerability](https://github.com/MadhurSikarwar/yosegi/security/advisories/new)** on the Security page of the repository. Only the owner sees it. If that page does not open, open an issue that says only that you have found something, without what it is, and you will be told where to send it.
 
 Say which version it is (**File, About Yosegi**), what somebody could do with it, and how to repeat it. A file that shows the problem helps. Yosegi is made by one person in their spare time, so there is no promise about how fast an answer comes.
 
