@@ -346,7 +346,7 @@ The version is 0.1.0.
 - **Paths** with more than 259 letters cannot be opened.
 - **Stretched sound** still comes out up to 0.9 LU quieter in the tests. It was 2.3 before. That holds for clips that you stretch from now on: those in older projects sound as they did, until you switch on "Keep the level when stretching".
 - **The timing of videos** is kept only when you ask for it. Until then, sound that begins after its picture begins at once, and gaps are closed. Yosegi says so when it notices.
-- **Very short buffers** are not for every computer. 64 samples and more at 44.1 or 48 kHz were in time in all measurements here. 32 samples at 192 kHz were not.
+- **Very short buffers** are not for every computer. 64 samples and more at 44.1 or 48 kHz were in time in all measurements here with plugins inside Yosegi. With 24 plugins that each have a process of their own, 64 samples were not: 30 of 2000 blocks came too late. Neither were 32 and 64 samples at 192 kHz.
 
 [docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md) says what was tested and how, and [docs/BACKLOG.md](docs/BACKLOG.md) what comes later.
 
