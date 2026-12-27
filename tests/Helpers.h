@@ -1,5 +1,6 @@
 #pragma once
 #include "Test.h"
+#include "Watched.h"
 #include "core/Engine.h"
 #include "core/Render.h"
 
@@ -12,7 +13,7 @@ using Fn = std::function<float (int64 i, int channel)>;
     A folder for this run, which goes when the program ends. */
 inline juce::File tempDir()
 {
-    static const struct Dir { juce::File f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("yosegi-tests-" + String (juce::Time::getHighResolutionTicks())); Dir() { f.createDirectory(); } ~Dir() { f.deleteRecursively(); } } d; return d.f;
+    static const struct Dir { juce::File f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("yosegi-tests-" + String (ownName())); Dir() { f.createDirectory(); } ~Dir() { f.deleteRecursively(); } } d; return d.f;
 }
 inline Source makeSource (int64 frames, int channels, const Fn& f)
 {

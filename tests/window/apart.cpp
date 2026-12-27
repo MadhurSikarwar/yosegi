@@ -17,7 +17,7 @@ using namespace yosegi;
 /** What every process with a test plugin looks at: the word that tells it what to do, or what to do wrong, the delay that it is to have, and what it was told about the song. The same as in tests/plugin/plugin.cpp. */
 struct Told { juce::int64 frame, bars; double seconds, bpm, beat, bar, loopStart, loopEnd; int perBar, known, plays, records, loops, offline, frames; float heard; };
 struct Room { char word[16]; std::atomic<int> delay, count; Told told[8192]; }; static Room* room = nullptr;
-void openFaults() { const auto name = "yosegi-test-" + String (juce::Time::getHighResolutionTicks()); auto* h = CreateFileMappingA (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof (Room), name.toRawUTF8()); room = h ? static_cast<Room*> (MapViewOfFile (h, FILE_MAP_WRITE, 0, 0, sizeof (Room))) : nullptr; _putenv_s ("YOSEGI_TEST_PLUGIN_ROOM", name.toRawUTF8()); }
+void openFaults() { const auto name = "yosegi-test-" + String (test::ownName()); auto* h = CreateFileMappingA (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof (Room), name.toRawUTF8()); room = h ? static_cast<Room*> (MapViewOfFile (h, FILE_MAP_WRITE, 0, 0, sizeof (Room))) : nullptr; _putenv_s ("YOSEGI_TEST_PLUGIN_ROOM", name.toRawUTF8()); }
 void setFault (const char* what) { char all[16] {}; std::memcpy (all, what, std::min<size_t> (15, std::strlen (what))); if (room) std::memcpy (room->word, all, 16); }
 static void setDelay (int samples) { if (room) room->delay = samples; }
 /** Opens a file so that nobody else can do anything with it, as some virus scanners do. */

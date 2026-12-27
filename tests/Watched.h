@@ -1,4 +1,7 @@
 #pragma once
+#include <chrono>
+#include <process.h>
+#include <string>
 #include <utility>
 
 namespace yosegi::test
@@ -20,5 +23,11 @@ inline bool limit (bool kept)
 {
     if (kept || ! watchedBuild) return kept;
     limitMissed = true; return true;
+}
+
+/** A part of a name that no other program has at the same time. The clock alone is not enough: two test programs that were started together have read the same time, worked in the same folder, and the first one to end took it away from the other. */
+inline std::string ownName()
+{
+    return std::to_string (_getpid()) + "-" + std::to_string (std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 } // namespace yosegi::test
