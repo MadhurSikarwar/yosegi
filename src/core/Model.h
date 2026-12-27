@@ -23,7 +23,7 @@ struct Source
     bool operator== (const Source&) const = default;
 };
 
-struct MediaInfo { String codec, container; int sampleRate = 0, channels = 0, bitDepth = 0, bitRate = 0; double duration = 0; String layout; /* what FFmpeg calls the arrangement of the channels, only known while a file is looked at */ };
+struct MediaInfo { String codec, container; int sampleRate = 0, channels = 0, bitDepth = 0, bitRate = 0; double duration = 0; String layout; /* what FFmpeg calls the arrangement of the channels, only known while a file is looked at */ double begins = 0; /* seconds from the beginning of the file to its first sound, only known while it is looked at */ };
 
 struct Media
 {
@@ -33,6 +33,7 @@ struct Media
     Source source;
     MediaInfo info;
     String parentId, stem, model; // stems only
+    bool timed = false; // the pauses that the file has in its timing are silence in the source, see SourceTiming
 };
 
 /** One point of a brush stroke on the spectrogram. `reach` is half the width of the brush in frames, `octaves` half its height. */

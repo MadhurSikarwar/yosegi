@@ -83,19 +83,30 @@ bool isMediaFile (const juce::File&);
 /** Copies a file, or only its first `most` bytes, and stops as soon as the job does. Throws when it cannot be done. What is there then is not whole. */
 void copyInto (const juce::File& from, const juce::File& to, const Job&, int64 most = -1);
 /** What the list of a decoded sound says it was made from: a recording with this SHA-256. */
-String madeFrom (const String& sha, int rate, int channels);
+String madeFrom (const String& sha, int rate, int channels, bool timed = false);
+/** How the name of a decoded sound says that its file's own timing was kept. */
+constexpr const char* timedMark = "_timed_";
 /** What a file holds. Tags leave out what only describes the old file, such as the program that made it. `cover` is the number of the stream with the front cover, or -1. */
-struct Probe { MediaInfo info; bool video = false; std::map<String, String> tags; int cover = -1; };
+struct Probe { MediaInfo info; bool video = false; std::map<String, String> tags; int cover = -1; double origin = 0, length = 0; /* when the file begins by its own clock, and how long it lasts, in seconds */ int width = 0, height = 0; /* of the moving picture */ };
 Probe probe (const juce::File&, const Job& = {});
 /** Where each channel stands, in FFmpeg's names. Files that do not say get the usual arrangement for their number of channels. Empty for one that is not known here. */
 juce::StringArray placesOf (const MediaInfo&);
+/** Keeps the time at which each part of a sound belongs, by the clock of its file. Sound that begins after the picture, or goes on after a gap, gets silence in front. Without it all sound follows at once.
+    Only what is missing is filled in: nothing is cut, stretched or moved to make up for a clock that runs a little fast or slow, because that would be heard. A step of less than 20 ms in the middle is such a thing. A pause of more than ten minutes, or more than an hour in one file, is taken for damaged timing and left out. */
+struct SourceTiming
+{
+    double origin = 0; // when the file begins by its own clock
+    static constexpr double smallest = 0.02, longest = 600, most = 3600; // seconds
+    /** What FFmpeg is told to do. */
+    String filter() const;
+};
 /** Decodes the sound of a file to raw floats, folding more than two channels into two. The usual fold leaves out the low and the height speakers. With `everyone`, each speaker is heard on its own side or on both. */
-Source decode (const juce::File&, const MediaInfo&, int rate, const juce::File& to, const Job&, bool everyone = false);
+Source decode (const juce::File&, const MediaInfo&, int rate, const juce::File& to, const Job&, bool everyone = false, const SourceTiming* = nullptr);
 
 /** Stands for what is in a file, whatever its name and date say. */
 String contentHash (const juce::File&, const Job&); String contentHash (const juce::MemoryBlock&);
-/** Decodes any audio or video file to cached PCM at the project rate; the same content is decoded only once. */
-Media importMedia (const juce::File&, int rate, const Job&);
+/** Decodes any audio or video file to cached PCM at the project rate; the same content is decoded only once. With `timed` it keeps the file's own timing. */
+Media importMedia (const juce::File&, int rate, const Job&, bool timed = false);
 /** What importMedia made of the same content earlier, if it is still there. What a project says about it is not needed: its name, and the list beside it, say what it was made from, and whether it is still as it was made. `damaged` is set when it is there but not right. */
 std::optional<Source> decoded (const Media&, int rate, const Job& = {}, bool* damaged = nullptr);
 /** Copies the audio stream out of a file without decoding it. */

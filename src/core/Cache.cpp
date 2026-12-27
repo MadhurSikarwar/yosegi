@@ -80,8 +80,9 @@ CacheSize cacheSize()
 /** The channels and the rate that a list or a name tells. */
 static int channelsOf (const File& f) { try { return juce::jlimit (1, 2, (int) readJson (listOf (f), 1 << 20)["channels"]); } catch (const std::exception&) { return 1; } }
 static int rateOf (const File& f) { return f.getFileNameWithoutExtension().fromLastOccurrenceOf ("_", false, false).getIntValue(); }
+static bool timedOf (const File& f) { return f.getFileName().contains (timedMark); }
 /** Whether a recording is still there, and still the one that a sound was decoded from. */
-static bool sameRecording (const CachedSound& c, const File& f, const Job& job) { if (! File::isAbsolutePath (c.from)) return false; const File from (c.from); try { return from.existsAsFile() && c.made == madeFrom (fingerprint (from, job), rateOf (f), channelsOf (f)); } catch (const Cancelled&) { throw; } catch (const std::exception&) { return false; } }
+static bool sameRecording (const CachedSound& c, const File& f, const Job& job) { if (! File::isAbsolutePath (c.from)) return false; const File from (c.from); try { return from.existsAsFile() && c.made == madeFrom (fingerprint (from, job), rateOf (f), channelsOf (f), timedOf (f)); } catch (const Cancelled&) { throw; } catch (const std::exception&) { return false; } }
 CacheCheck checkCache (const Job& job)
 {
     CacheCheck r; std::vector<File> all; int64 sum = 0, done = 0; for (auto* kind : { "pcm", "clips" }) for (auto& f : Folders::cache (kind).findChildFiles (File::findFiles, false, "*.f32")) all.push_back (f); const auto stems = Folders::cache ("stems").findChildFiles (File::findDirectories, false); for (auto& f : all) sum += f.getSize(); for (auto& d : stems) for (auto& f : d.findChildFiles (File::findFiles, false, "*.f32")) sum += f.getSize();
@@ -94,7 +95,7 @@ CacheCheck checkCache (const Job& job)
             if (! decoded_) { if (f.deleteFile()) { listOf (f).deleteFile(); ++r.dropped; } else ++r.busy; continue; } if (sameRecording (c, f, job)) mend = c.from;
         }
         // Decoding it takes the same lock.
-        if (mend.isEmpty()) r.lost.add (c.from.isEmpty() ? f.getFileName() : File (c.from).getFileName()); else try { importMedia (File (mend), rateOf (f), job.part (0, 0)); ++r.mended; } catch (const Cancelled&) { throw; } catch (const std::exception&) { ++r.busy; }
+        if (mend.isEmpty()) r.lost.add (c.from.isEmpty() ? f.getFileName() : File (c.from).getFileName()); else try { importMedia (File (mend), rateOf (f), job.part (0, 0), timedOf (f)); ++r.mended; } catch (const Cancelled&) { throw; } catch (const std::exception&) { ++r.busy; }
     }
     for (auto& d : stems)
     {

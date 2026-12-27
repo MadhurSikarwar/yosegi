@@ -211,11 +211,16 @@ Probe probe (const juce::File& f, const Job& job)
 {
     String text; try { juce::StringArray a { toolPath ("ffprobe"), "-v", "error", "-print_format", "json", "-show_format", "-show_streams" }; a.addArray (onlyFile (f)); text = runMedia (a, job, {}, { 0, 1800 }); } catch (const Cancelled&) { throw; } catch (const ToolFailure& e) { if (e.kind != ToolFailure::failed) throw; fail (f.getFileName() + " is not a readable media file"); }
     const auto d = juce::JSON::parse (text.fromFirstOccurrenceOf ("{", true, false)); const auto& fmt = d["format"]; Probe p; const var* a = nullptr;
-    if (auto* st = d["streams"].getArray()) for (auto& s : *st) { if (s["codec_type"] == "audio" && a == nullptr) a = &s; if (s["codec_type"] != "video") continue; if ((int) s["disposition"]["attached_pic"] == 0) p.video = true; else if (p.cover < 0 || s["tags"]["comment"].toString().startsWithIgnoreCase ("Cover (front)")) p.cover = (int) s["index"]; }
+    if (auto* st = d["streams"].getArray()) for (auto& s : *st) { if (s["codec_type"] == "audio" && a == nullptr) a = &s; if (s["codec_type"] != "video") continue; if ((int) s["disposition"]["attached_pic"] == 0) { if (! p.video) { p.width = (int) s["width"]; p.height = (int) s["height"]; } p.video = true; } else if (p.cover < 0 || s["tags"]["comment"].toString().startsWithIgnoreCase ("Cover (front)")) p.cover = (int) s["index"]; }
     if (a == nullptr) fail (f.getFileName() + " has no audio stream");
     const auto& s = *a; auto& i = p.info; const auto sf = s["sample_fmt"].toString(); i.codec = s["codec_name"].toString(); i.container = fmt["format_name"].toString(); i.sampleRate = s["sample_rate"].toString().getIntValue(); i.channels = (int) s["channels"]; i.layout = s["channel_layout"].toString();
     i.bitDepth = s["bits_per_raw_sample"].toString().getIntValue(); if (! i.bitDepth) i.bitDepth = s["bits_per_sample"].toString().getIntValue(); i.bitRate = s["bit_rate"].toString().getIntValue(); if (! i.bitRate && ! p.video) i.bitRate = fmt["bit_rate"].toString().getIntValue();
-    i.duration = s["duration"].toString().getDoubleValue(); if (i.duration <= 0) i.duration = fmt["duration"].toString().getDoubleValue(); if (i.sampleRate <= 0 || i.channels <= 0) fail (f.getFileName() + " has an unreadable audio stream"); if (i.container.contains ("ogg")) readTags (p.tags, s["tags"]); /* Ogg keeps its tags with the sound */ readTags (p.tags, fmt["tags"]); return p;
+    i.duration = s["duration"].toString().getDoubleValue(); p.length = fmt["duration"].toString().getDoubleValue(); if (i.duration <= 0) i.duration = p.length;
+    {
+        // The file begins with whatever comes first in it. The delay that an encoder adds is the same for both, or is known to FFmpeg, so it is no offset.
+        const double sound = s["start_time"].toString().getDoubleValue(); p.origin = fmt.hasProperty ("start_time") ? fmt["start_time"].toString().getDoubleValue() : sound; i.begins = std::max (0.0, sound - p.origin);
+    }
+    if (i.sampleRate <= 0 || i.channels <= 0) fail (f.getFileName() + " has an unreadable audio stream"); if (i.container.contains ("ogg")) readTags (p.tags, s["tags"]); /* Ogg keeps its tags with the sound */ readTags (p.tags, fmt["tags"]); return p;
 }
 
 /** Two 64-bit FNV-style lanes over whole blocks: quick, and collisions between a user's own files are not a concern. */
@@ -249,10 +254,26 @@ static String foldOf (const MediaInfo& i)
     for (int k = 0; k < at.size(); ++k) { const auto& s = at[k]; const bool left = s.endsWith ("L") || s == "FLC", right = s.endsWith ("R") || s == "FRC"; const auto part = String (s == "FL" || s == "FR" || s == "FLC" || s == "FRC" ? "1" : left || right || s == "FC" || s.startsWith ("LFE") ? "0.7071" : "0.5") + "*c" + String (k); if (! right) l.add (part); if (! left) r.add (part); } return "pan=stereo|FL=" + l.joinIntoString ("+") + "|FR=" + r.joinIntoString ("+");
 }
 
-Source decode (const juce::File& f, const MediaInfo& info, int rate, const juce::File& to, const Job& job, bool everyone)
+String SourceTiming::filter() const
+{
+    // Works out for each piece of sound where it goes. The registers: 0 where the next one would follow, 1 when it is due by the clock of the file, 2 all silence so far, 5 what is taken off that clock.
+    juce::StringArray e;
+    e.add ("if(eq(N,0),st(1,round(" + String (origin, 6) + "*SR))+st(5,ld(1)))");
+    e.add ("st(6,if(isnan(PTS),ld(1),PTS))");                                         // now, by the clock of the file
+    e.add ("st(3,ld(6)-ld(1))");                                                      // the step since the last piece
+    e.add ("if(lt(ld(3),-" + String (smallest) + "*SR),st(5,ld(5)+ld(3)))");          // a clock that jumps back begins anew
+    e.add ("st(4,ld(6)-ld(5)-ld(0))");                                                // what is missing before this piece
+    e.add ("st(7,if(eq(N,0),gt(ld(4),0),gt(ld(3)," + String (smallest) + "*SR)*gt(ld(4)," + String (smallest) + "*SR)))");
+    e.add ("if(ld(7)*(gt(ld(4)," + String (longest) + "*SR)+gt(ld(2)+ld(4)," + String (most) + "*SR)),st(5,ld(5)+ld(4))+st(7,0))");
+    e.add ("st(8,if(ld(7),ld(4),0))"); e.add ("st(2,ld(2)+ld(8))"); e.add ("st(9,ld(0)+ld(8))"); e.add ("st(0,ld(9)+NB_SAMPLES)"); e.add ("st(1,ld(6)+NB_SAMPLES)"); e.add ("ld(9)");
+    // After that every piece is either due or late by whole samples, and the gaps are filled.
+    return "asetpts='" + e.joinIntoString (";") + "',aresample=async=1:min_hard_comp=0.0001:first_pts=0";
+}
+
+Source decode (const juce::File& f, const MediaInfo& info, int rate, const juce::File& to, const Job& job, bool everyone, const SourceTiming* timing)
 {
     const int ch = std::min (2, info.channels); juce::StringArray a { toolPath ("ffmpeg"), "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-stats_period", "0.2" }; a.addArray (onlyFile (f)); a.addArray ({ "-map", "0:a:0", "-vn", "-ac", String (ch) });
-    juce::StringArray filter; if (everyone && info.channels > 2) { filter.add ("aformat=sample_fmts=fltp"); /* whole numbers would be cut off where the sum gets too large */ filter.add (foldOf (info)); } if (info.sampleRate != rate) filter.add ("aresample=" + String (rate) + ":resampler=soxr:precision=28"); if (! filter.isEmpty()) a.addArray ({ "-af", filter.joinIntoString (",") }); a.addArray ({ "-f", "f32le", "-c:a", "pcm_f32le", to.getFullPathName() });
+    juce::StringArray filter; if (timing) { a.add ("-copyts"); filter.add (timing->filter()); } if (everyone && info.channels > 2) { filter.add ("aformat=sample_fmts=fltp"); /* whole numbers would be cut off where the sum gets too large */ filter.add (foldOf (info)); } if (info.sampleRate != rate) filter.add ("aresample=" + String (rate) + ":resampler=soxr:precision=28"); if (! filter.isEmpty()) a.addArray ({ "-af", filter.joinIntoString (",") }); a.addArray ({ "-f", "f32le", "-c:a", "pcm_f32le", to.getFullPathName() });
     runMedia (a, job, [&] (const String& l) { if (l.startsWith ("out_time_us=") && info.duration > 0) job.update (l.substring (12).getDoubleValue() / 1e6 / info.duration); });
     if (to.getSize() < 4 * ch) fail (f.getFileName() + " contains no audio"); return { to.getFullPathName(), to.getSize() / (4 * ch), ch };
 }
@@ -264,18 +285,21 @@ void copyInto (const juce::File& from, const juce::File& to, const Job& job, int
 }
 
 /** Everything that decides what a recording is decoded to. The number says how it is done, and changes with it. */
-static String pcmRecipe (const String& sha, int rate, int channels) { return "pcm1|" + sha + "|" + String (rate) + "|" + String (channels); }
-String madeFrom (const String& sha, int rate, int channels) { return fingerprint (pcmRecipe (sha, rate, channels)); }
+static String pcmRecipe (const String& sha, int rate, int channels, bool timed) { return "pcm1|" + sha + "|" + String (rate) + "|" + String (channels) + (timed ? "|timing1" : ""); }
+String madeFrom (const String& sha, int rate, int channels, bool timed) { return fingerprint (pcmRecipe (sha, rate, channels, timed)); }
+/** Where a decoded recording lies. Both ways of reading it have a place of their own, so neither is taken for the other. */
+static juce::File pcmFile (const String& hash, int rate, bool timed) { return Folders::cache ("pcm").getChildFile (hash + (timed ? timedMark : "_") + String (rate) + ".f32"); }
 
-Media importMedia (const juce::File& f, int rate, const Job& job)
+Media importMedia (const juce::File& f, int rate, const Job& job, bool timed)
 {
     if (! f.existsAsFile()) fail (notFound (f));
-    const auto p = probe (f, job); job.update (0.02, "Reading"); Media m; m.id = newId(); m.name = f.getFileNameWithoutExtension(); m.originalPath = f.getFullPathName(); m.kind = p.video ? Media::Kind::video : Media::Kind::audio; m.info = p.info; m.hash = contentHash (f, job);
-    m.sha = fingerprint (f, job); const auto out = Folders::cache ("pcm").getChildFile (m.hash + "_" + String (rate) + ".f32"); const int ch = std::min (2, p.info.channels); const auto recipe = pcmRecipe (m.sha, rate, ch), made = fingerprint (recipe);
+    const auto p = probe (f, job); job.update (0.02, "Reading"); Media m; m.id = newId(); m.name = f.getFileNameWithoutExtension(); m.originalPath = f.getFullPathName(); m.kind = p.video ? Media::Kind::video : Media::Kind::audio; m.info = p.info; m.timed = timed; m.hash = contentHash (f, job);
+    m.sha = fingerprint (f, job); const auto out = pcmFile (m.hash, rate, timed); const int ch = std::min (2, p.info.channels); const auto recipe = pcmRecipe (m.sha, rate, ch, timed), made = fingerprint (recipe);
     juce::InterProcessLock lock ("yosegi-cache-" + out.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check(); /* the same sound may be read twice at once */ auto there = lookAtCached (out, ch, job);
     if (there.state != CachedSound::good || there.made != made)
     {
-        const auto temp = out.getSiblingFile (out.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".part"); struct Clean { juce::File f; ~Clean() { f.deleteFile(); } } clean { temp }; needRoom (temp.getParentDirectory(), (int64) (p.info.duration * rate) * 4 * ch); decode (f, p.info, rate, temp, job.part (0.05, 0.95, "Decoding"));
+        const auto temp = out.getSiblingFile (out.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".part"); struct Clean { juce::File f; ~Clean() { f.deleteFile(); } } clean { temp }; const double length = timed ? std::max (p.info.duration, p.length) : p.info.duration; needRoom (temp.getParentDirectory(), (int64) (length * rate) * 4 * ch);
+        const SourceTiming timing { p.origin }; decode (f, p.info, rate, temp, job.part (0.05, 0.95, "Decoding"), false, timed ? &timing : nullptr);
         // One from before there were lists, or one that is open, may well be the same. Then only the list is missing.
         const bool same = out.existsAsFile() && out.getSize() == temp.getSize() && fingerprint (out, job) == fingerprint (temp, job); publishCached (same ? out : temp, out, ch, made, recipe, job, false, f.getFullPathName()); there = lookAtCached (out, ch, job); if (there.state != CachedSound::good) fail ("Could not write to " + out.getParentDirectory().getFullPathName());
     }
@@ -284,9 +308,9 @@ Media importMedia (const juce::File& f, int rate, const Job& job)
 
 std::optional<Source> decoded (const Media& m, int rate, const Job& job, bool* damaged)
 {
-    if (m.hash.length() != 32 || ! m.hash.containsOnly ("0123456789abcdef")) return {}; const auto f = Folders::cache ("pcm").getChildFile (m.hash + "_" + String (rate) + ".f32"); const int ch = juce::jlimit (1, 2, m.info.channels > 0 ? m.info.channels : m.source.channels); juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check();
+    if (m.hash.length() != 32 || ! m.hash.containsOnly ("0123456789abcdef")) return {}; const auto f = pcmFile (m.hash, rate, m.timed); const int ch = juce::jlimit (1, 2, m.info.channels > 0 ? m.info.channels : m.source.channels); juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check();
     auto c = lookAtCached (f, ch, job); if (c.state == CachedSound::unlisted) { publishCached (f, f, ch, {}, "Decoded by a version that made no lists", job, true); c = lookAtCached (f, ch, job); } // it gets a list as it is now, because the recording may not be there to decode it again
-    const bool right = c.state == CachedSound::good && (c.legacy || m.sha.isEmpty() || c.made == fingerprint (pcmRecipe (m.sha, rate, ch))); if (damaged) *damaged = c.state != CachedSound::missing && ! right; if (! right) return {}; if (! c.legacy && c.from.isEmpty() && juce::File::isAbsolutePath (m.originalPath)) noteOrigin (f, m.originalPath); /* older lists do not say it */ return Source { f.getFullPathName(), c.frames, ch };
+    const bool right = c.state == CachedSound::good && (c.legacy || m.sha.isEmpty() || c.made == fingerprint (pcmRecipe (m.sha, rate, ch, m.timed))); if (damaged) *damaged = c.state != CachedSound::missing && ! right; if (! right) return {}; if (! c.legacy && c.from.isEmpty() && juce::File::isAbsolutePath (m.originalPath)) noteOrigin (f, m.originalPath); /* older lists do not say it */ return Source { f.getFullPathName(), c.frames, ch };
 }
 
 juce::File extractOriginal (const juce::File& f, const juce::File& folder, const Job& job)

@@ -14,9 +14,9 @@ static std::vector<String> trackIds (const Project& p) { std::vector<String> v; 
 static Recipe recipeOf (const Clip& c) { return { c.speed, c.semitones, c.keepPitch, c.reversed, c.edits, c.evenLevel }; }
 
 static File prefsFile() { return Folders::home().getChildFile ("prefs.json"); }
-void Session::savePrefs() const { auto v = juce::JSON::parse (prefsFile().loadFileAsString()); if (! v.isObject()) v = var (new juce::DynamicObject()); auto* o = v.getDynamicObject(); /* what another version has written stays */ if (toldOld.isNotEmpty()) o->setProperty ("toldOld", toldOld); o->setProperty ("countBars", countBars); o->setProperty ("cacheGB", cacheGB); o->setProperty ("pluginsApart", plugins.apart.load()); o->setProperty ("pluginsLater", oneBlockLater.load()); o->setProperty ("pluginPlaces", plugins.places()); o->setProperty ("mediaIsolation", openMedia() ? "compatible" : "strict"); if (batch.folder != File()) o->setProperty ("convertTo", batch.folder.getFullPathName()); writeSafely (prefsFile(), juce::JSON::toString (v), {}, 1); }
+void Session::savePrefs() const { auto v = juce::JSON::parse (prefsFile().loadFileAsString()); if (! v.isObject()) v = var (new juce::DynamicObject()); auto* o = v.getDynamicObject(); /* what another version has written stays */ if (toldOld.isNotEmpty()) o->setProperty ("toldOld", toldOld); o->setProperty ("countBars", countBars); o->setProperty ("cacheGB", cacheGB); o->setProperty ("pluginsApart", plugins.apart.load()); o->setProperty ("pluginsLater", oneBlockLater.load()); o->setProperty ("pluginPlaces", plugins.places()); o->setProperty ("sourceTiming", sourceTiming); o->setProperty ("mediaIsolation", openMedia() ? "compatible" : "strict"); if (batch.folder != File()) o->setProperty ("convertTo", batch.folder.getFullPathName()); writeSafely (prefsFile(), juce::JSON::toString (v), {}, 1); }
 
-Session::Session() : current (std::make_shared<const Project>()), saved (current) { jobs.onChange = [this] { notify (jobsChange); }; jobs.onError = [this] (const String& e) { say (e, true); }; audio.sync (*current); const auto v = juce::JSON::parse (prefsFile().loadFileAsString()); toldOld = v["toldOld"].toString(); plugins.apart = (bool) v["pluginsApart"]; oneBlockLater = (bool) v["pluginsLater"]; plugins.setPlaces (v["pluginPlaces"]); isolation = v["mediaIsolation"].toString() == "compatible" ? Isolation::compatible : Isolation::strict; if (v["countBars"].isInt()) countBars = juce::jlimit (0, 4, (int) v["countBars"]); if (v["cacheGB"].isInt() || v["cacheGB"].isDouble()) cacheGB = juce::jlimit (0.0, 100000.0, (double) v["cacheGB"]); startTimerHz (20);
+Session::Session() : current (std::make_shared<const Project>()), saved (current) { jobs.onChange = [this] { notify (jobsChange); }; jobs.onError = [this] (const String& e) { say (e, true); }; audio.sync (*current); const auto v = juce::JSON::parse (prefsFile().loadFileAsString()); toldOld = v["toldOld"].toString(); plugins.apart = (bool) v["pluginsApart"]; oneBlockLater = (bool) v["pluginsLater"]; plugins.setPlaces (v["pluginPlaces"]); sourceTiming = (bool) v["sourceTiming"]; isolation = v["mediaIsolation"].toString() == "compatible" ? Isolation::compatible : Isolation::strict; if (v["countBars"].isInt()) countBars = juce::jlimit (0, 4, (int) v["countBars"]); if (v["cacheGB"].isInt() || v["cacheGB"].isDouble()) cacheGB = juce::jlimit (0.0, 100000.0, (double) v["cacheGB"]); startTimerHz (20);
     if (const File to (v["convertTo"].toString()); to.isDirectory()) batch.folder = to; batch.settings.sound.sampleRate = batch.settings.sound.bitDepth = batch.settings.sound.channels = 0;
     batch.onFinished = [this] { const int bad = batch.failed, all = bad + batch.done; if (! batch.watched && all > 0) say (bad ? String (bad) + " of " + String (all) + (all == 1 ? " file" : " files") + " could not be converted" : String (all) + (all == 1 ? " file" : " files") + " converted", bad > 0, "Show", [this] { if (openDialog) openDialog ("convert", {}); }); };
 }
@@ -125,6 +125,19 @@ void Session::setOpenMedia (bool on)
     isolation = on ? Isolation::compatible : Isolation::strict; savePrefs();
     say (on ? "FFmpeg is used as it is. A prepared recording could use a fault in it to read your files, so open only those that you trust. The File menu takes this back." : "From now on FFmpeg is used only while it is shut off from your other files."); checkExtras();
 }
+void Session::setSourceTiming (bool on)
+{
+    sourceTiming = on; savePrefs();
+    say (on ? "From now on, imported videos and recordings keep their own timing: silence takes the place of sound that begins late or is missing. What is imported already stays as it is." : "From now on, imported sound begins at once, and goes on without gaps.");
+}
+/** A video whose sound begins later than its picture is worth a word, because otherwise it is only noticed when it does not fit. */
+void Session::tellTiming (const Media& m)
+{
+    if (m.info.begins < SourceTiming::smallest) return; const auto late = String (m.info.begins, 2) + " s after the file begins";
+    if (m.info.begins > SourceTiming::longest) { say ("By its own clock, the sound of " + m.name + " begins " + late + ". That cannot be right, so it begins at once.", true); return; }
+    if (m.timed) { say ("The sound of " + m.name + " begins " + late + ", and that is kept as silence."); return; }
+    say ("The sound of " + m.name + " begins " + late + ". Here it begins at once. To keep its timing, switch that on and import the file again.", false, "Preserve source timing", [this] { setSourceTiming (true); });
+}
 void Session::tellOld (const FFmpegSupport& f)
 {
     ffmpeg = f;
@@ -230,13 +243,13 @@ void Session::importFiles (const juce::StringArray& paths, std::optional<int64> 
     juce::Array<File> files; int skipped = 0; for (auto& p : paths) { const File f (p); if (f.hasFileExtension ("mid;midi")) { importMidi (f); if (paths.size() == 1) return; continue; } if (f.hasFileExtension ("yosegi")) { safely ([this, f] { open (f); }); return; } if (isMediaFile (f)) files.add (f); else ++skipped; } if (skipped) say (String (skipped) + (skipped == 1 ? " file is" : " files are") + " not a supported audio or video format", true); if (files.isEmpty()) return;
     auto start = [this, at, trackId, id = current->id] (const File& f, int rate, bool first)
     {
-        allowPlace (f.getFullPathName()); jobs.start ("Import " + f.getFileName(), [f, rate] (const Job& j) { return importMedia (f, rate, j); }, [this, at, first, trackId, id] (const Media& m)
+        allowPlace (f.getFullPathName()); jobs.start ("Import " + f.getFileName(), [f, rate, timed = sourceTiming] (const Job& j) { return importMedia (f, rate, j, timed); }, [this, at, first, trackId, id] (const Media& m)
         {
             if (current->id != id) return; String made, owner; edit ([&] (Project& p)
             {
-                const Media* use = &m; for (auto& [k, x] : p.media) if (x.hash == m.hash && x.kind != Media::Kind::stem) use = &x; const Media media = *use; p.media[media.id] = media; if (! at) return; auto c = clipFrom (media, *at); made = c.id; owner = trackId;
+                const Media* use = &m; for (auto& [k, x] : p.media) if (x.hash == m.hash && x.timed == m.timed && x.kind != Media::Kind::stem) use = &x; const Media media = *use; p.media[media.id] = media; if (! at) return; auto c = clipFrom (media, *at); made = c.id; owner = trackId;
                 if (auto* t = first && trackId.isNotEmpty() ? p.edit (trackId) : nullptr; t && t->kind == Track::Kind::audio) t->clips.push_back (c); else { auto n = makeTrack (media.name, (int) p.tracks.size()); n.clips.push_back (c); owner = n.id; p.add (n); }
-            }); if (made.isNotEmpty()) { track = {}; selectTrack (owner); selectClips ({ made }); if (current->tracks.size() == 1) fit(); } if (m.info.channels > 2) say (m.name + " has " + String (m.info.channels) + " channels and was folded down to stereo");
+            }); if (made.isNotEmpty()) { track = {}; selectTrack (owner); selectClips ({ made }); if (current->tracks.size() == 1) fit(); } if (m.info.channels > 2) say (m.name + " has " + String (m.info.channels) + " channels and was folded down to stereo"); tellTiming (m);
         });
     };
     if (! current->media.empty() || ! current->tracks.empty()) { bool first = true; for (auto& f : files) { start (f, current->sampleRate, first); first = false; } return; }
