@@ -171,13 +171,15 @@ void Engine::setProject (const Project& p)
     if (factory) { std::vector<const Effect*> wanted; auto look = [&] (const std::vector<Effect>& fx) { for (auto& e : fx) if (e.type == FxType::plugin && ! slots.contains (e.id)) wanted.push_back (&e); }; for (int i : order) if (used[(size_t) i]) { for (auto& c : all[(size_t) i]->clips) if (! c.midi) look (c.effects); look (all[(size_t) i]->effects); } if (! wanted.empty()) factory->expect (wanted, sr); }
 
     std::map<String, std::shared_ptr<Slot>> nextSlots; std::map<String, std::shared_ptr<Node>> nextNodes; std::map<String, std::shared_ptr<DelayLine>> nextDelays; std::map<String, std::shared_ptr<bool>> nextRunning; std::vector<int> place ((size_t) count), lat ((size_t) count); auto files = std::make_shared<std::vector<ClipPlan>>();
+    // One that is there is found in memory. One that is missing would be looked for on the disk again for each of its clips, and there may be thousands.
+    std::vector<Source> gone; auto open = [&gone] (const Source& x) -> std::shared_ptr<const PcmFile> { if (std::find (gone.begin(), gone.end(), x) != gone.end()) return nullptr; auto f = PcmFile::open (x); if (! f && x.path.isNotEmpty()) gone.push_back (x); return f; };
     for (int i : order)
     {
         const auto& t = *all[(size_t) i]; NodePlan n; place[(size_t) i] = (int) plan->nodes.size(); n.used = used[(size_t) i]; n.idHash = hash (t.id);
         auto& node = nextNodes[t.id] = nodes.contains (t.id) ? nodes[t.id] : std::make_shared<Node>(); n.node = node;
         int before = 0; for (int f : feeds[(size_t) i]) before = std::max (before, lat[(size_t) f]);
         const auto played = playedClips (t, p.crossfade); const auto lips = p.softCuts ? cutLips (played, (int) (sr * 0.001)) : std::vector<Lips> (played.size());
-        for (size_t q = 0; q < played.size(); ++q) { const auto& c = played[q]; ClipPlan cp { c, PcmFile::open (c.source), PcmFile::open (c.dry), dbToGain (c.gainDb), lips[q] }; cp.clip.name.clear(); cp.clip.edits.clear(); files->push_back (cp);
+        for (size_t q = 0; q < played.size(); ++q) { const auto& c = played[q]; ClipPlan cp { c, open (c.source), open (c.dry), dbToGain (c.gainDb), lips[q] }; cp.clip.name.clear(); cp.clip.edits.clear(); files->push_back (cp);
             if (! c.effects.empty() && ! c.midi)
             {
                 bool rings = false; for (auto& e : c.effects)

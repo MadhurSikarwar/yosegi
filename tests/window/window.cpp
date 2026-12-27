@@ -129,6 +129,8 @@ Project imported; // what every group of tests starts from
 void startOver()
 {
     closeShell(); FakeCard::wantRate = SR; FakeCard::whistle = false; FakeCard::dead = false; FakeCard::plugged = { "Test card" }; const auto home = work.getChildFile ("home"); home.getChildFile ("autosave").deleteRecursively(); for (auto* f : { "layout.txt", "prefs.json", "presets-chain.json", "presets-export.json" }) home.getChildFile (f).deleteFile();
+    // A group may have thrown away the copies that this project plays from. Without them the next ones would try silence.
+    for (auto& [id, m] : imported.media) if (! present (m.source)) importMedia (File (m.originalPath), SR, {});
     openShell(); gui ([] { session->edit ([] (Project& p) { p = imported; }); session->selectTrack (imported.tracks[1]->id); session->fit(); }); idle(); rest (100);
 }
 void quietEnd() { check ("no error messages are left over", gui ([] { for (auto& n : session->notices) if (n.error) { std::cout << "     " << n.text << std::endl; return false; } return true; })); }
@@ -687,6 +689,10 @@ void many()
 {
     const auto id = now().tracks[1]->id; auto timed = [] (auto fn) { const auto t = juce::Time::getMillisecondCounterHiRes(); gui (fn); return juce::Time::getMillisecondCounterHiRes() - t; }; std::vector<String> ids; const double cut = timed ([&] { session->edit ([&] (Project& p) { std::vector<int64> at; for (int i = 1; i < 5000; ++i) at.push_back (i * 115); ids = splitAt (p, p.track (id)->clips[0].id, at); }); }), choose = timed ([&] { session->selectClips (ids); }), change = timed ([&] { session->edit ([] (Project& p) { p.bpm = 100; }); }), nudge = timed ([&] { session->nudge (10); }), louder = timed ([&] { session->seek (0); }); rest (300); auto draw = [&] { return timed ([] { auto& v = shell->timeline.canvas; v.createComponentSnapshot (v.getLocalBounds(), true, 1.25f); }); }; const double all = draw(); shot ("many-clips"); gui ([] { session->selectClips ({}); }); rest (300); const double none = draw();
     std::cout << "     splitting " << cut << " ms, selecting " << choose << " ms, an edit " << change << " ms, moving all " << nudge << " ms, seeking " << louder << " ms, drawing " << none << " ms, with all selected " << all << " ms" << std::endl; check ("drawing them stays quick", test::limit (all < 300 && none < 300), String (none, 0) + " and " + String (all, 0) + " ms"); check ("5000 clips are split quickly", ids.size() == 5000 && test::limit (cut < 500), String (cut, 0) + " ms"); check ("an edit stays quick", test::limit (change < 60), String (change, 0) + " ms"); check ("moving all of them too", test::limit (nudge < 250), String (nudge, 0) + " ms");
+
+    // The same clips of a recording that is gone. Looking for it once for each of them would take half a second.
+    auto recording = [&] (const String& path) { session->edit ([&] (Project& p) { for (auto& c : p.edit (id)->clips) c.source.path = c.dry.path = path; }); }; const auto there = now().track (id)->clips[0].source.path; gui ([&] { recording (work.getChildFile ("gone.f32").getFullPathName()); }); const double without = timed ([&] { session->edit ([] (Project& p) { p.bpm = 90; }); }); gui ([&] { recording (there); });
+    check ("the recording is there", File (there).existsAsFile()); check ("an edit stays quick without the recording as well", test::limit (without < 60), String (without, 0) + " ms");
 
     // Many sounds are something else than many clips of one: each has a waveform that has to be drawn first, and that stays drawn.
     const auto folder = work.getChildFile ("many sounds"); folder.createDirectory(); constexpr int rows = 4, inRow = 112; std::vector<Clip> each;
