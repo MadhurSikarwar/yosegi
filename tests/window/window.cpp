@@ -32,11 +32,25 @@ template <typename F> auto gui (F f)
 void check (const String& what, bool ok, const String& info = {}) { const bool late = std::exchange (test::limitMissed, false) && ok; (late ? limitsMissed : ok ? passed : failed)++; std::cout << (late ? "SLOW " : ok ? "ok   " : "FAIL ") << step << ": " << what << (info.isEmpty() ? String() : "  [" + info + "]") << std::endl; }
 void rest (int ms) { juce::Thread::sleep (ms); }
 void shot (const String& name) { gui ([&] { const auto im = shell->createComponentSnapshot (shell->getLocalBounds(), true, 1.25f); const auto f = shots.getChildFile (name + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (im, o); }); }
+/** Everything that may explain why something did not come. */
+void tellState (const juce::StringArray& said)
+{
+    gui ([&]
+    {
+        if (! session) return; auto line = [] (const String& t) { std::cout << "       " << t << std::endl; };
+        for (auto& t : said) line ("said: " + t); for (auto& j : session->jobs.active) line ("still at work: " + j->label + " " + j->message() + ", " + String (j->progress.load(), 3));
+        line ("open: " + session->file.getFullPathName() + ", project " + session->project().id + (session->dirty() ? ", with changes" : "")); for (auto& [id, m] : session->project().media) if (session->lost (m)) line ("lost: " + m.name + ", " + m.source.path + " (" + String (File (m.source.path).getSize()) + " bytes of " + String (m.source.frames * m.source.channels * 4) + "), " + m.originalPath + (File (m.originalPath).existsAsFile() ? " is there" : " is not there"));
+    });
+    const auto cache = work.getChildFile ("home/cache/pcm"); for (auto& f : cache.findChildFiles (File::findFiles, false)) std::cout << "       in the cache: " << f.getFileName() << " " << f.getSize() << std::endl;
+}
 template <typename F> void until (const String& what, F f, int ms = 20000)
 {
     // This ends as soon as what it waits for is there, so more patience hides nothing. It only decides how long something may take before it counts as never coming.
     if (test::watchedBuild) ms *= 5;
-    const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms; while (juce::Time::getMillisecondCounter() < end) { if (gui (f)) return; rest (25); } check (what, false, "timed out"); shot ("timeout-" + what.replaceCharacter (' ', '-')); throw Stop (("timed out: " + what).toStdString());
+    // What Yosegi says goes away again after some seconds, so it is kept for whoever has to find out why.
+    juce::StringArray said; const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+    while (juce::Time::getMillisecondCounter() < end) { if (gui ([&] { if (session) for (auto& n : session->notices) said.addIfNotAlreadyThere (n.text); return f(); })) return; rest (25); }
+    check (what, false, "timed out"); shot ("timeout-" + what.replaceCharacter (' ', '-')); tellState (said); throw Stop (("timed out: " + what).toStdString());
 }
 void idle (int ms = 90000) { rest (60); until ("jobs finish", [] { return session->jobs.active.empty(); }, ms); }
 void drawn() { rest (120); until ("spectrogram is ready", [] { return ! shell->spectro.busy(); }); rest (150); until ("spectrogram is ready", [] { return ! shell->spectro.busy(); }); }
