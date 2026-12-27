@@ -19,9 +19,9 @@ What the workflow does, in jobs of their own:
 | `tried` | Takes the finished files to a computer that has never seen them, checks, installs, starts and removes them (`tests/released.ps1`) | Read |
 | `draft` | Compares the checksum once more and makes the draft, with the checksum in its text | Write releases |
 
-The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part and its checksum, and `THIRD-PARTY.md` with their licences.
+The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part and its checksum, and `THIRD-PARTY.md`, which says what each part is and under which terms. The texts of all licences are in `docs/LICENCES.txt`, which `scripts/licences.py` writes from the sources, and the installer puts them beside the program as `Licences.txt`.
 
-**It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those three have never run, because they need a tag, and a service for the first one.
+**It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*` or `release-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those three have never run, because they need a tag, and a service for the first one.
 
 Without GitHub it goes like this: `scripts\package.ps1` builds `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json`. From the same programs it always makes the same file: the archive has a fixed order and fixed dates. `scripts\verify.ps1 YosegiSetup.exe` checks all of it, see below. As long as there is no certificate it needs `-Unsigned`, and says for each program that it is not signed.
 
