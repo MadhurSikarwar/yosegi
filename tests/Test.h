@@ -1,4 +1,5 @@
 #pragma once
+#include "Watched.h"
 #include "core/Dsp.h"
 #include <chrono>
 #include <iostream>
@@ -9,14 +10,6 @@ namespace yosegi::test
 struct Case { const char* name; void (*run)(); };
 inline std::vector<Case>& cases() { static std::vector<Case> c; return c; }
 inline int failures = 0;
-/** True in a build that watches every access to memory or every calculation. It is many times slower, so limits on time and memory mean nothing there. */
-#if defined (__SANITIZE_ADDRESS__)
-constexpr bool watchedBuild = true;
-#elif defined (__clang__)
-constexpr bool watchedBuild = __has_feature (undefined_behavior_sanitizer) || __has_feature (address_sanitizer);
-#else
-constexpr bool watchedBuild = false;
-#endif
 struct Add { Add (const char* n, void (*f)()) { cases().push_back ({ n, f }); } };
 
 inline void check (bool ok, const char* expr, const char* file, int line, const std::string& info = {})

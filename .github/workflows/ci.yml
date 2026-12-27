@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "hardening-*"]
+    branches: [main, "hardening-*", "release-*"]
   pull_request:
   schedule:
     - cron: "17 4 * * 1" # what is known about the packages changes even when the code does not
@@ -68,16 +68,17 @@ jobs:
       - name: Speed, with nothing beside it
         run: scripts\ci-run.ps1 -Log speed.log build\yosegi_tests_artefacts\Release\yosegi_tests.exe speed
       - name: Window
-        run: scripts\ci-run.ps1 -Log window.log build\yosegi_window_tests_artefacts\Release\yosegi_window_tests.exe
+        run: scripts\ci-window.ps1 -Log window.log build\yosegi_window_tests_artefacts\Release\yosegi_window_tests.exe
       - name: Installer
         run: |
           scripts\ci-run.ps1 -Log setup-build.log scripts\ci-build.cmd YosegiSetup; if ($LASTEXITCODE) { exit 1 }
           scripts\ci-run.ps1 -Log installer.log pwsh -NoProfile -File tests\installer.ps1 "$PWD\build"
       - name: Keep what was seen
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs
+          retention-days: 30
           path: |
             *.log
             window-output/
@@ -145,20 +146,22 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath; $env:PATH += ';' + (Split-Path (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Select-Object -Last 1))
           if ('${{ matrix.kind }}' -eq 'fuzz') { New-Item -ItemType Directory corpus | Out-Null; scripts\ci-run.ps1 -Log fuzz.log build\yosegi_fuzz.exe -max_total_time=600 -timeout=20 -rss_limit_mb=4096 '-dict=tests/fuzz/project.dict' corpus tests/fuzz/seeds }
           else { scripts\ci-run.ps1 -Log tests.log build\yosegi_tests_artefacts\Release\yosegi_tests.exe }
-      - name: The window as well, looking only for memory errors
+      - name: The window as well
         if: matrix.kind == 'address'
         run: |
-          # Everything takes several times as long here, so some checks give up waiting. Those are made in the job "tests", at full speed. What counts here is what AddressSanitizer says, and that every group is reached.
+          # Everything takes several times as long here. So limits of time and memory do not count, and are named one by one. Whatever a check says about what Yosegi does counts here as well.
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath; $env:PATH += ';' + (Split-Path (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Select-Object -First 1))
-          & build\yosegi_window_tests_artefacts\Release\yosegi_window_tests.exe *> window.log; $ended = Select-String -Path window.log -Pattern '^\d+ passed, \d+ failed'; $found = Select-String -Path window.log -Pattern 'ERROR: AddressSanitizer|SUMMARY: ' | Select-Object -First 5
-          foreach ($l in $found) { "::error title=window::$($l.Line.Trim())" }; if ($found -or -not $ended) { Get-Content window.log -Tail 5; exit 1 }; "::notice title=window with AddressSanitizer::no memory errors, $($ended.Line)"; exit 0
-      - name: Keep what was found
-        if: failure()
+          scripts\ci-window.ps1 -Log window.log build\yosegi_window_tests_artefacts\Release\yosegi_window_tests.exe -Watched
+      - name: Keep the logs, whatever came of it
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: found-${{ matrix.kind }}
+          name: logs-${{ matrix.kind }}
+          retention-days: 30
           path: |
             *.log
+            window-output/failure-*
+            window-output/timeout-*
             crash-*
             timeout-*
             oom-*
