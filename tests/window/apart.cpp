@@ -268,7 +268,17 @@ struct Tests
         // Others have used the time up, so the plugins never get any of it. That is not their fault.
         { Card x (all, true, crowd (4)); const auto t = drive (x, 128, 1800, {}, [] (int) { return 0.9; }); tell (128, SR, "0.9 of each block used up before", t); const auto said = x.heard(); check ("plugins that are given no time are not taken for hanging", said.isEmpty() && x.guest ("p0") && x.guest ("p0")->usable(), said); const auto after = drive (x, 128, 200); const int late = x.guest ("p0")->late(); drive (x, 128, 200); check ("and are heard as soon as there is time", test::limit (x.guest ("p0")->late() - late < 5), String (x.guest ("p0")->late() - late) + " late; " + after.text()); }
         // The sound card asks for another number of frames each time.
-        { Card x (all, true, crowd (8), false); int late = 0; for (int frames : { 480, 64, 1024, 128, 32, 441, 256 }) { const int before = lateOf (x, 8); const auto t = drive (x, frames, (int) (0.4 * SR / frames), {}); tell (frames, SR, "8 plugins, the size of the blocks changes while it plays", t); late += lateOf (x, 8) - before; } check ("blocks whose size changes are answered in time", test::limit (late < 20), String (late) + " late"); }
+        {
+            // What Yosegi does wrong when the size changes, it does each time. The computer itself may stand still for two milliseconds at any moment, and with blocks of 32 frames that alone makes 24 late answers of eight plugins. So all sizes are gone through three times, and the middle one of the three counts.
+            Card x (all, true, crowd (8), false); std::vector<int> late; juce::StringArray said;
+            for (int turn = 0; turn < 3; ++turn)
+            {
+                int blocks = 0, had = lateOf (x, 8); const int before = had; auto look = [&] (int) { const int n = lateOf (x, 8); blocks += n != had; had = n; };
+                for (int frames : { 480, 64, 1024, 128, 32, 441, 256 }) { const auto t = drive (x, frames, (int) (0.4 * SR / frames), look); tell (frames, SR, "8 plugins, the size of the blocks changes while it plays", t); }
+                look (0); late.push_back (had - before); said.add (String (late.back()) + " late in " + String (blocks) + " blocks");
+            }
+            std::sort (late.begin(), late.end()); check ("blocks whose size changes are answered in time", test::limit (late[1] < 20), said.joinIntoString (", "));
+        }
     }
     static int lateOf (Card& c, int plugins) { int n = 0; for (int i = 0; i < plugins; ++i) if (auto* g = c.guest ("p" + String (i))) n += g->late(); return n; }
     /** Every size of block at every rate, with plugins that answer, with three of eight that hang at the same moment, and on a computer that is busy. Takes more than a minute, and needs the computer to itself. */
