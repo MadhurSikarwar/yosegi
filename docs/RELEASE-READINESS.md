@@ -150,7 +150,7 @@ What failed in CI 49: stretching ten minutes of sound in the window took 60.0 s,
 
 The second run of all groups with AddressSanitizer here showed 12 handles and 4 threads more at the end of the long test. They were not lost: Windows takes on threads for a while and lets them go again, which happened in the run before. So the round with the least of the last three counts now, and a leak of two handles for each round, made on purpose, is still found (`ff6d546`).
 
-**All of these were faults of tests, and none of the program.** No limit was lifted to get a green run, and no test was taken out.
+**All of these were faults of tests, and none of the program.** No test was taken out. Three are measured in another way than before: blocks that change their size (the middle of three runs), what is held at the end (the least of the last rounds), and stretching ten minutes, whose limit is now wider on slow computers.
 
 **One thing could not be explained.** While that moment was delayed on purpose, the test of the brush failed once: Yosegi said "The region does not cover any audio" for a region that should have covered the clip. It did not come again in about 220 more runs, 180 of them with a line that would have shown why, and it was never seen without the delay. Nothing is lost when it happens, because Yosegi says so and the painted region can be drawn again. A wait that gives up in a test now says which clip and which region there were.
 
