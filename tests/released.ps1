@@ -6,7 +6,7 @@ $root = Split-Path $PSScriptRoot; $script:bad = 0; $work = Join-Path $env:RUNNER
 function Check([string]$what, [bool]$ok, $info = '') { if ($ok) { "ok   $what" } else { $script:bad++; "FAIL $what  [$info]" } }
 function Run([string]$exe, [string]$with) { $p = Start-Process $exe $with -PassThru -Wait; $p.ExitCode }
 
-foreach ($n in 'YosegiSetup.exe', 'YosegiSetup.exe.sha256', 'YosegiSetup.provenance.json', 'sbom.cdx.json', 'THIRD-PARTY.md') { Check "$n is there" (Test-Path "$Files\$n") }
+foreach ($n in 'YosegiSetup.exe', 'YosegiSetup.exe.sha256', 'YosegiSetup.provenance.json', 'sbom.cdx.json', 'THIRD-PARTY.md', 'LICENCES.txt') { Check "$n is there" (Test-Path "$Files\$n") }
 if ($Signed) { & "$root\scripts\verify.ps1" "$Files\YosegiSetup.exe" | Out-Host } else { & "$root\scripts\verify.ps1" "$Files\YosegiSetup.exe" -Unsigned | Out-Host }; Check 'the check of the release says that all is right' ($LASTEXITCODE -eq 0)
 $from = Get-Content "$Files\YosegiSetup.provenance.json" -Raw | ConvertFrom-Json; Check 'it was built from this commit, without changes' ($from.commit -eq "$(& git -C $root rev-parse HEAD)" -and -not $from.changed) $from.commit; Check 'it says whether it is signed' ($from.signed -eq [bool]$Signed)
 
@@ -15,8 +15,20 @@ Check 'it installs' ((Run "$Files\YosegiSetup.exe" "/quiet /to `"$to`"") -eq 0);
 $texts = Get-Content "$to\Licences.txt" -Raw -ErrorAction SilentlyContinue; foreach ($n in 'GNU AFFERO GENERAL PUBLIC LICENSE', 'VST3 SDK', 'Xiph', 'LunaSVG', 'SIL OPEN FONT LICENSE') { Check "the licences are there: $n" ($texts -and $texts.Contains($n)) }
 Check 'Windows knows which version it is' ((Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion -eq $from.version) (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion
 
-# The program itself, with its window, for some seconds.
-$p = Start-Process "$to\Yosegi.exe" -PassThru; Start-Sleep 12; $p.Refresh(); Check 'it starts and goes on running' (-not $p.HasExited) $(if ($p.HasExited) { $p.ExitCode }); if (-not $p.HasExited) { Check 'it has a window' ($p.MainWindowHandle -ne 0) $p.MainWindowTitle; $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(15000)) { Check 'it ends when its window is closed' $false; $p.Kill() } else { Check 'it ends when its window is closed' ($p.ExitCode -eq 0) $p.ExitCode } }
+# Nothing of the computer that built it: no folder of a user or of the build in any file, and nothing that is only for finding mistakes.
+foreach ($f in Get-ChildItem $to -Recurse -File) { $all = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($f.FullName)); $found = [regex]::Matches("$all`n$($all.Replace("`0", ''))", '(?i)[a-z]:\\(users|a|actions-runner)\\[ -~]{0,60}|[ -~]{0,60}\.pdb') | Select-Object -First 3; Check "$($f.Name) names no folder of another computer" (-not $found) "$found" }
+
+# The first start of somebody who has nothing: no settings, no FFmpeg, no plugins, and on these computers no sound card either. The window is read in the way that Windows offers to people who cannot see it.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [Windows.Automation.AutomationElement]; $path = $env:PATH; $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+function Start-And-Read([string]$what) {
+    $p = Start-Process "$to\Yosegi.exe" -PassThru; $seen = @{}; for ($i = 0; $i -lt 30 -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 500; $p.Refresh(); if ($p.MainWindowHandle -ne 0) { try { $w = $A::FromHandle($p.MainWindowHandle); foreach ($n in 'Set up extras', 'Install', 'Import', 'Export') { if (-not $seen[$n] -and $w.FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($A::NameProperty, $n))) { $seen[$n] = $true } } } catch { } } }
+    Check "$what, it starts and goes on running" (-not $p.HasExited) $(if ($p.HasExited) { $p.ExitCode }) | Out-Host; if (-not $p.HasExited) { Check 'it has a window' ($p.MainWindowHandle -ne 0) $p.MainWindowTitle | Out-Host; $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(15000)) { Check 'it ends when its window is closed' $false | Out-Host; $p.Kill() } else { Check 'it ends when its window is closed' ($p.ExitCode -eq 0) $p.ExitCode | Out-Host } }
+    $seen
+}
+$first = Start-And-Read 'without FFmpeg'; Check 'it offers to set up what is missing' ($first['Set up extras'] -and $first['Install']) "$($first.Keys)"; Check 'and has all of its window' ($first['Import'] -and $first['Export']) "$($first.Keys)"
+# What its button runs. After that nothing is offered any more.
+& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$to\helper\setup.ps1" -Part ffmpeg | Out-Host; Check 'FFmpeg can be installed from there' ($LASTEXITCODE -eq 0 -and (Test-Path "$env:YOSEGI_HOME\ffmpeg\ffmpeg.exe") -and (Test-Path "$env:YOSEGI_HOME\ffmpeg\ffprobe.exe")) $LASTEXITCODE
+$second = Start-And-Read 'with FFmpeg'; Check 'it does not ask again' (-not $second['Set up extras'] -and $second['Import']) "$($second.Keys)"; $env:PATH = $path
 
 Run "$to\Remove Yosegi.exe" "/remove /quiet /to `"$to`"" | Out-Null; for ($i = 0; $i -lt 40 -and (Test-Path "$to\Yosegi.exe"); $i++) { Start-Sleep -Milliseconds 250 }
 Check 'it is removed' (-not (Test-Path "$to\Yosegi.exe") -and -not (Test-Path $key)); Check 'and what is yours stays' (Test-Path $env:YOSEGI_HOME)
