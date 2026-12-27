@@ -19,7 +19,7 @@ The record of the preparation of the first public release: what is done, what wa
 | The whole way from a phone video to finished files | VERIFIED | [All 24 steps](#the-whole-way) |
 | README, changelog, contributing, security, forms for issues | COMPLETE | |
 | Release notes | COMPLETE | [releases/0.1.0.md](releases/0.1.0.md) |
-| Release workflow | VERIFIED but for three steps | Attesting, and making the draft, need the tag. Signing needs a certificate |
+| Release workflow | VERIFIED but for three steps | Attesting where the installer comes from has worked. Attesting what is in it, and making the draft, need the tag once more. Signing needs a certificate |
 | CI for the final commit | VERIFIED for the commit on `main` | [Below](#ci) |
 | **Six tests by hand** | **REQUIRES MANUAL TESTING** | [MANUAL-TESTS.md](MANUAL-TESTS.md). None has been done |
 | The tag | COMPLETE once the workflow has run for it | The owner allowed it on 28 December 2026. It makes a draft that nobody else sees |
@@ -145,6 +145,9 @@ The video and the music are made by the test. No recording of the owner was used
 | [Rehearsal 10](https://github.com/MadhurSikarwar/yosegi/actions/runs/52150199552) | `4e0c725` | Green |
 | [CI 52](https://github.com/MadhurSikarwar/yosegi/actions/runs/52157057324) | `148bead`, everything but the licence | **All nine jobs green.** 863 window checks passed and 0 failed. With AddressSanitizer 855 passed and 0 failed, with 8 limits of time named as `SLOW` and no fault of memory. 67 of 67 groups complete in both |
 | [Rehearsal 11](https://github.com/MadhurSikarwar/yosegi/actions/runs/52157057342) | `148bead` | Green |
+| [CI 55](https://github.com/MadhurSikarwar/yosegi/actions/runs/52172479994) | `7641191`, with the licence | **All nine jobs green.** With AddressSanitizer 853 passed and 0 failed, with 10 limits of time named as `SLOW` and no fault of memory. 67 of 67 groups complete |
+| [Rehearsal 13](https://github.com/MadhurSikarwar/yosegi/actions/runs/52172480009) | `7641191` | Green |
+| [Release 14](https://github.com/MadhurSikarwar/yosegi/actions/runs/52184416981), the first one for a tag | `7641191` | **Stopped before the draft.** Nothing was published. GitHub attested where the installer comes from, but not what is in it, because the list of parts had no number of its own (`serialNumber`). It has one now, and every rehearsal looks for it (`5cd76d1`) |
 
 What failed in CI 47 was a limit of time: while the size of the blocks changes, eight plugins in processes of their own gave 25 of about 9800 answers too late, and fewer than 20 are allowed. That code has not changed. One moment of two milliseconds in which the computer stands still makes 24 late answers with blocks of 32 samples, so that is the likely reason, but it could not be shown for that run. Here it was 0 or 1 late in nearly all of 26 runs, and 13 once. A fault of Yosegi would come each time. So the test now goes through all sizes three times, the middle result counts, the limit is the same, and it says in how many blocks something was late (`af543c6`).
 
