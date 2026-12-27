@@ -139,6 +139,8 @@ The video and the music are made by the test. No recording of the owner was used
 | [Rehearsal 7](https://github.com/MadhurSikarwar/yosegi/actions/runs/52132449540) | `37d874b` | Green |
 | [CI 49](https://github.com/MadhurSikarwar/yosegi/actions/runs/52145062688) | `68633e9` | **One of 863 window checks failed**, a limit of time, see below. The job with AddressSanitizer was replaced by the next run before it had ended |
 | [Rehearsal 8](https://github.com/MadhurSikarwar/yosegi/actions/runs/52145062869) | `68633e9` | Green |
+| [CI 51](https://github.com/MadhurSikarwar/yosegi/actions/runs/52150199519) | `4e0c725` | Eight jobs green, among them all 863 window checks. **With AddressSanitizer one test of the engine failed**, see below. No fault of memory |
+| [Rehearsal 10](https://github.com/MadhurSikarwar/yosegi/actions/runs/52150199552) | `4e0c725` | Green |
 
 What failed in CI 47 was a limit of time: while the size of the blocks changes, eight plugins in processes of their own gave 25 of about 9800 answers too late, and fewer than 20 are allowed. That code has not changed. One moment of two milliseconds in which the computer stands still makes 24 late answers with blocks of 32 samples, so that is the likely reason, but it could not be shown for that run. Here it was 0 or 1 late in nearly all of 26 runs, and 13 once. A fault of Yosegi would come each time. So the test now goes through all sizes three times, the middle result counts, the limit is the same, and it says in how many blocks something was late (`af543c6`).
 
@@ -149,6 +151,8 @@ After that all window groups ran here with AddressSanitizer before anything was 
 What failed in CI 49: stretching ten minutes of sound in the window took 60.0 s, and 60 were allowed, on any computer. This one of GitHub was slower than usual (building took 13 minutes and not 10). Here it takes 33 s. The same computer now stretches one minute first, and ten may take eight times as long as that, which is 70 s here (`8d8b2eb`). Stretching itself has not changed, and its speed is still measured by itself in another test.
 
 The second run of all groups with AddressSanitizer here showed 12 handles and 4 threads more at the end of the long test. They were not lost: Windows takes on threads for a while and lets them go again, which happened in the run before. So the round with the least of the last three counts now, and a leak of two handles for each round, made on purpose, is still found (`ff6d546`).
+
+What failed in CI 51 looked like a matter of security: a program that Yosegi starts seemed to have a handle that it was not given. It did not. The test looked for the number of the handle, and something of the other program may have the same number. That was so in 5 of 60 runs here, and in none of them did a signal through it arrive. The test signals now, and checks as well that it does arrive when the handle is given (`09dbe3e`). 96 runs without a failure.
 
 **All of these were faults of tests, and none of the program.** No test was taken out. Three are measured in another way than before: blocks that change their size (the middle of three runs), what is held at the end (the least of the last rounds), and stretching ten minutes, whose limit is now wider on slow computers.
 
