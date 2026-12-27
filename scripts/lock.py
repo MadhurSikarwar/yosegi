@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 from pathlib import Path
 
 PYTHONS = ("cp311", "cp312", "cp313")
@@ -120,7 +121,10 @@ def sbom(digests: dict[str, list[str]]) -> dict:
         parts.append({"type": "library", "name": n, "version": v, "purl": f"pkg:pypi/{n}@{v}", "scope": "optional", "licenses": under(LICENCES[n]), "properties": [{"name": "yosegi:sha256", "value": d} for d in digests[n]]})
     for n, d in sorted(weights.items()):
         parts.append({"type": "machine-learning-model", "name": f"demucs {n}", "scope": "optional", "licenses": under("Not settled by its makers, see docs/THIRD-PARTY.md"), "hashes": [{"alg": "SHA-256", "content": d}]})
-    return {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "metadata": {"component": {"type": "application", "name": "Yosegi", "version": version, "licenses": under("AGPL-3.0-only"), "copyright": "Copyright (C) 2026 Madhur Sikarwar"}}, "components": parts}
+    about = {"component": {"type": "application", "name": "Yosegi", "version": version, "licenses": under("AGPL-3.0-only"), "copyright": "Copyright (C) 2026 Madhur Sikarwar"}}
+    # GitHub attests only a list with a number of its own. The same list always gets the same one.
+    number_ = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/MadhurSikarwar/yosegi " + json.dumps([about, parts], sort_keys=True))
+    return {"bomFormat": "CycloneDX", "specVersion": "1.6", "serialNumber": f"urn:uuid:{number_}", "version": 1, "metadata": about, "components": parts}
 
 
 def number(v: str) -> list[int]:

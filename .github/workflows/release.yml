@@ -51,9 +51,11 @@ jobs:
           grep -q "releases/download/v$version/YosegiSetup.exe)" README.md || fail "The download link in README.md is that of another version"
           grep -q "^## Known limitations" "docs/releases/$version.md" || fail "The text of the release does not say what is not possible yet"
           # Every part in the list has to be named with its licence, and the texts have to be those of the JUCE that is built.
-          python3 - <<'P' || fail "docs/THIRD-PARTY.md does not name every part"
-          import json, sys
-          text = open("docs/THIRD-PARTY.md", encoding="utf-8").read().lower(); parts = {c["name"].lower() for c in json.load(open("docs/sbom.cdx.json", encoding="utf-8"))["components"]}
+          python3 - <<'P' || fail "The list of parts is no good, or docs/THIRD-PARTY.md does not name all of it"
+          import json, re, sys
+          sbom = json.load(open("docs/sbom.cdx.json", encoding="utf-8")); text = open("docs/THIRD-PARTY.md", encoding="utf-8").read().lower(); parts = {c["name"].lower() for c in sbom["components"]}
+          # What GitHub looks for before it attests what is in the installer. That only runs for a tag, so it is checked here for every rehearsal.
+          if sbom.get("bomFormat") != "CycloneDX" or not sbom.get("specVersion") or not re.fullmatch(r"urn:uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", sbom.get("serialNumber", "")): print("GitHub would not attest this list"); sys.exit(1)
           missing = sorted(p for p in parts if {"torch": "pytorch"}.get(p, "demucs" if p.startswith("demucs ") else p) not in text); print("not named:", missing) if missing else None; sys.exit(bool(missing))
           P
           juce=$(sed -n 's/.*GIT_TAG \([0-9a-f]\{40\}\).*/\1/p' CMakeLists.txt | head -1); grep -q "$juce" docs/LICENCES.txt || fail "docs/LICENCES.txt belongs to another JUCE. Run scripts/licences.py"
