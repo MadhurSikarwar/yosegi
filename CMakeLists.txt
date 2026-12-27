@@ -128,7 +128,7 @@ juce_add_console_app(yosegi_window_tests PRODUCT_NAME yosegi_window_tests)
 target_sources(yosegi_window_tests PRIVATE tests/window/window.cpp tests/window/apart.cpp tests/window/held.cpp)
 target_include_directories(yosegi_window_tests PRIVATE tests)
 target_link_libraries(yosegi_window_tests PRIVATE yosegi_app)
-if(MSVC AND YOSEGI_ASAN)
+if(MSVC)
     target_compile_options(yosegi_window_tests PRIVATE /bigobj)
 endif()
 

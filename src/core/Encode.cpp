@@ -70,7 +70,15 @@ static void checkTarget (const ExportSettings& s, const juce::File& out, bool re
     if (s.format == "mp4" && ! validVideoSize (s.videoSize)) throw std::runtime_error (("A video cannot be " + s.videoSize.substring (0, 40) + " large").toStdString());
     const juce::File cover (s.cover.isEmpty() ? String() : s.cover); if (s.format == "mp4" && ! cover.existsAsFile()) throw std::runtime_error ("Choose a cover image for the video"); if (s.cover.isNotEmpty() && ! cover.existsAsFile()) throw std::runtime_error (("Cover image not found: " + s.cover).toStdString()); if (! out.getParentDirectory().isDirectory()) throw std::runtime_error ("The export folder does not exist");
 }
-static std::function<void (const String&)> progressOf (const Job& job, double lo, double hi, double length, const char* what) { return [&job, lo, hi, length, what] (const String& l) { if (l.startsWith ("out_time_us=")) job.update (lo + (hi - lo) * std::min (1.0, l.substring (12).getDoubleValue() / 1e6 / length), what); }; }
+/** Follows what FFmpeg says about how far it is. With a cover that is the time of the picture at the end, which lasts no time at all, so the bar only ever goes forward. */
+static std::function<void (const String&)> progressOf (const Job& job, double lo, double hi, double length, const char* what)
+{
+    return [&job, lo, hi, length, what, furthest = 0.0] (const String& l) mutable
+    {
+        if (! l.startsWith ("out_time_us=")) return;
+        furthest = std::max (furthest, std::min (1.0, l.substring (12).getDoubleValue() / 1e6 / length)); job.update (lo + (hi - lo) * furthest, what);
+    };
+}
 
 /** How far the length of a file may be off. What is stored as it is lasts as long as it did. Encoders work in packets of up to 60 ms, begin with a delay and fill up the last one, and not every format says so. */
 static double lengthTolerance (const ExportSettings& s) { return format (s.format).lossy ? 0.15 : 0.005; }

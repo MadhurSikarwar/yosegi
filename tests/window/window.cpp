@@ -800,6 +800,94 @@ void lateResults()
     gui ([&] { session->matchLoudness (a, -20); session->selectClips ({ a }); session->deleteSelection(); }); idle(); check ("nothing is said about a clip that is gone", ! told ("Set to -20")); check ("and there is one step to undo", gui ([&] { session->undo(); return session->project().clip (a).second != nullptr; }));
 }
 
+/* ---------- from the phone to the finished video ---------- */
+/** What Yosegi is made for, from beginning to end: a tabla player has filmed himself to a backing track, and wants a clean mix of both, as files to keep, to send and to show.
+    The recordings are made here. The video has strokes in it over the backing track, which is heard faintly from a speaker in the room, and its sound begins 0.4 s after the picture. */
+struct Journey
+{
+    static constexpr double secs = 12, roomFrom = 2, lateBy = 0.4; // the video was begun two seconds into the backing track
+    File backing, film, folder; Project before; String filmClip, backingClip, filmTrack; double worstWait = 0;
+
+    static double chords (double t, int c)
+    {
+        // Another chord every quarter of a second, so that each moment can be told from every other.
+        const int k = (int) (t * 4); const double base = 196 * std::pow (2.0, ((k * 7 + k / 5 * 3) % 12) / 12.0), u = t * 4 - k, p2 = 2 * pi; return 0.22 * (1 - std::exp (-u * 40)) * std::exp (-u * 1.5) * (std::sin (p2 * base * t + c) + 0.6 * std::sin (p2 * base * 1.5 * t) + 0.4 * std::sin (p2 * base * 2 * t));
+    }
+    static double strokes (double t) { const double u = std::fmod (t, 0.75); return u > 0.4 ? 0 : 0.55 * std::exp (-u * 13) * std::sin (2 * pi * (std::fmod (t, 1.5) < 0.75 ? 330 : 95) * u) + (u < 0.004 ? 0.25 : 0); }
+
+    void film_()
+    {
+        folder = work.getChildFile ("journey"); folder.createDirectory(); backing = wav ("journey/Backing.wav", 2, [] (double t, int c) { return chords (t, c); }, 16);
+        const auto heard = wav ("journey/heard.wav", 1, [] (double t, int) { return 0.25 * chords (t + roomFrom, 0) + strokes (t) + 0.05 * std::sin (2 * pi * 5000 * t) * (t > 3 && t < 5); /* something that whistles for two seconds */ }, secs); film = folder.getChildFile (String::fromUTF8 ("Tabla \xe0\xa4\xa4\xe0\xa4\xac\xe0\xa4\xb2\xe0\xa4\xbe.mp4"));
+        ff ({ "-f", "lavfi", "-i", "testsrc=s=360x640:r=30:d=13", "-itsoffset", String (lateBy), "-i", heard.getFullPathName(), "-map", "0:v", "-map", "1:a", "-vf", "select='not(mod(n,7))+lt(mod(n,31),9)'", "-fps_mode", "vfr", "-c:v", "libx264", "-c:a", "aac", "-b:a", "192k", film.getFullPathName() }); heard.deleteFile();
+    }
+    static const Clip* find (const String& id) { return session->project().clip (id).second; }
+    /** Waits for the jobs and looks meanwhile how quickly the window answers, and that the bars only ever go forward. */
+    void working (const String& what)
+    {
+        std::map<int, double> seen; bool back = false; rest (30); for (const auto end = juce::Time::getMillisecondCounter() + 240000u; juce::Time::getMillisecondCounter() < end;)
+        {
+            const auto t = juce::Time::getMillisecondCounterHiRes(); const bool done = gui ([&] { for (auto& j : session->jobs.active) { const double p = j->progress; back |= p < seen[j->id] - 1e-6; seen[j->id] = p; } return session->jobs.active.empty(); }); worstWait = std::max (worstWait, juce::Time::getMillisecondCounterHiRes() - t); if (done) break; rest (10);
+        }
+        check (what + ": the bar never goes back", ! back && gui ([] { return session->jobs.active.empty(); }));
+    }
+    static bool complained() { return gui ([] { for (auto& n : session->notices) if (n.error) { std::cout << "     " << n.text << std::endl; return true; } return false; }); }
+
+    void begin()
+    {
+        // Nothing of an earlier use is there: no settings, no cache, no list of plugins.
+        closeShell(); for (auto& f : work.getChildFile ("home").findChildFiles (File::findFilesAndDirectories, false)) if (f.getFileName() != "models" && f.getFileName() != "cache") f.deleteRecursively(); openShell(); gui ([] { session->newProject(); }); check ("a clean start", now().tracks.empty() && ! complained() && gui ([] { return ! session->sourceTiming; }));
+        gui ([] { session->setSourceTiming (true); }); gui ([&] { shell->timeline.canvas.filesDropped ({ film.getFullPathName() }, 10, 60); }); working ("importing the video"); gui ([&] { shell->timeline.canvas.filesDropped ({ backing.getFullPathName() }, 10, 400); }); working ("importing the backing track"); const auto p = now(); check ("both are on the timeline", p.tracks.size() == 2 && p.media.size() == 2); if (p.tracks.size() != 2) throw Stop ("nothing to work with");
+        const int f = p.tracks[0]->name.startsWith ("Tabla") ? 0 : 1; filmTrack = p.tracks[(size_t) f]->id; filmClip = p.tracks[(size_t) f]->clips[0].id; backingClip = p.tracks[(size_t) (1 - f)]->clips[0].id; const auto& m = p.media.at (p.clip (filmClip).second->mediaId); check ("the sound keeps its place in the video", m.timed && std::abs ((double) m.source.frames / p.sampleRate - secs - lateBy) < 0.05, String ((double) m.source.frames / p.sampleRate, 3) + " s");
+        gui ([&] { session->editClip (backingClip, [] (Clip& c) { c.start = 0; }); session->extract (m.id, folder); }); working ("taking out the original sound"); const auto files = folder.findChildFiles (File::findFiles, false, "*(original audio)*"); check ("the sound of the video as it is", files.size() == 1 && probe (files[0]).info.codec == "aac", files.isEmpty() ? String ("none") : files[0].getFileName());
+    }
+    void arrange()
+    {
+        const int rate = now().sampleRate; gui ([&] { session->align (filmClip, backingClip); }); working ("aligning"); const double at_ = gui ([&] { return (double) find (filmClip)->start / rate; }); check ("the video lies where it was played", std::abs (at_ - (roomFrom - lateBy)) < 0.02, String (at_, 4) + " for " + String (roomFrom - lateBy, 2) + " s");
+        // The beginning without sound is cut off, and the end. What remains stays where it is.
+        gui ([&] { session->setRange (Range { 2 * rate, 13 * rate }, { filmTrack }); session->cropToRange(); session->setRange ({}); }); check ("it is trimmed and stays in place", gui ([&] { const auto* x = find (filmClip); return x->start == 2 * rate && std::abs ((double) (x->start - x->offset) / rate - at_) < 1e-4; }));
+        gui ([&] { session->selectClips ({ filmClip }); session->nudge (10); session->nudge (-10); }); check ("and can be moved to and fro", gui ([&] { return find (filmClip)->start; }) == 2 * rate);
+        gui ([&] { session->mixTrack (filmTrack, [] (Track& t) { t.volumeDb = -2; t.pan = 0.2; }); for (auto& t : session->project().tracks) if (t->id != filmTrack) { session->mixTrack (t->id, [] (Track& q) { q.volumeDb = -5; q.pan = -0.1; }); break; } session->editClip (filmClip, [&] (Clip& c) { c.fadeIn = rate / 10; c.fadeOut = rate / 2; }); }); check ("levels, panning and fades", gui ([&] { const auto* t = session->project().track (filmTrack); return t->volumeDb == -2 && t->pan == 0.2 && find (filmClip)->fadeOut == rate / 2; }));
+    }
+    void shape()
+    {
+        // The whistle shows in the spectrogram, and is taken out there. An EQ and a plugin follow.
+        const int rate = now().sampleRate; gui ([&] { session->selectClips ({ filmClip }); session->setSpectro ([] (SpectroSettings& q) { q.mode = SpectroSettings::clip; }); session->fit(); }); drawn(); const double seen = level (6, 5000); shot ("journey-spectrogram");
+        gui ([&] { Region r; r.start = (int64) (4.8 * rate); r.end = (int64) (7.4 * rate); r.low = 4500; r.high = 5500; session->setRegion (r); session->applyRegion (-50); }); working ("painting in the spectrogram"); drawn(); const double left_ = level (6, 5000); check ("what whistled is gone", seen > -60 && left_ < seen - 25, String (seen, 1) + " to " + String (left_, 1) + " dB");
+        auto eq = makeEffect (FxType::eq); eq.bands.resize (1); eq.bands[0].id = 1; eq.bands[0].type = BandType::highPass; eq.bands[0].on = true; eq.bands[0].freq = 50; auto comp = makeEffect (FxType::compressor); gui ([&] { session->addEffect (filmTrack, eq); session->addEffect (filmTrack, comp); });
+        if (const auto d = testPlugin()) { const auto e = Plugins::effectFor (*d); gui ([&] { session->plugins.known.addType (*d); session->addEffect (filmTrack, e); if (auto* r = session->audio.engine().processor (e.id)) r->automate (0, 0.8); }); check ("a plugin works on it", gui ([&] { return session->audio.engine().processor (e.id) != nullptr; })); }
+        // The backing track is taken apart, and its bass is left out of the mix. Where there is no Demucs, a program stands in for it.
+        const auto media = gui ([&] { return find (backingClip)->mediaId; }); gui ([&] { SeparateOptions o; o.mediaId = media; o.model = "htdemucs"; session->separate (o); }); working ("taking it apart"); check ("four stems are there", now().tracks.size() == 6, String ((int) now().tracks.size())); for (auto& t : now().tracks) if (t->name.containsIgnoreCase ("bass")) gui ([&] { session->mixTrack (t->id, [] (Track& q) { q.mute = true; }); });
+        key (juce::KeyPress::homeKey); key (juce::KeyPress::spaceKey); check ("it is heard", listen (700) > 0.01f); for (double s : { 9.0, 3.0, 12.0, 5.5 }) { gui ([&] { session->seek ((int64) (s * rate)); }); rest (120); const double h = gui ([&] { return (double) session->audio.heard() / rate; }); check ("and from " + String (s, 1) + " s on", h >= s - 0.05 && h < s + 1, String (h, 2)); } check ("still", listen (300) > 0.01f); key (juce::KeyPress::spaceKey);
+    }
+    static String state() { return gui ([] { auto v = toVar (session->project()); return juce::JSON::toString (v); }); }
+    void saveAndReturn()
+    {
+        const auto cover_ = cover.getFullPathName(); gui ([&] { session->edit ([&] (Project& p) { p.name = "Tabla solo"; p.exporting.cover = cover_; p.exporting.tags = { { "title", "Tabla solo" }, { "artist", String::fromUTF8 ("R\xc4\x81ga & T\xc4\x81la") }, { "album", "At home" } }; }); });
+        const auto f = folder.getChildFile ("Tabla solo.yosegi"); check ("it is saved", gui ([&] { return session->save (f) && ! session->dirty(); })); const auto was = state(); closeShell(); check ("Yosegi is closed, and nothing is left running", [] { for (int i = 0; i < 80 && test::held().programs > 0; ++i) rest (100); return test::held().programs == 0; }());
+        openShell(); if (const auto d = testPlugin()) gui ([&] { session->plugins.known.addType (*d); }); gui ([&] { session->open (f); }); until ("the project is open again", [] { return session->project().tracks.size() == 6; }, 60000); working ("opening"); check ("everything is as it was", state() == was); check ("and nothing was complained about", ! complained()); shot ("journey");
+    }
+    /** Where strokes are, in seconds: sound that is suddenly much louder than right before. */
+    static std::vector<double> strokesIn (const File& f) { const auto s = importMedia (f, SR, {}).source; const auto p = PcmFile::open (s); std::vector<double> r; double slow = 0, fast = 0; for (int64 i = 0; i < s.frames; ++i) { const double v = std::abs ((double) p->data()[i * s.channels]); fast += (v - fast) * 0.02; slow += (v - slow) * 0.0004; if (fast > slow * 2.6 + 0.02 && (r.empty() || (double) i / SR - r.back() > 0.3)) r.push_back ((double) i / SR); } return r; }
+    /** Where something sharp begins, like a finger on the skin. The chords of the backing track rise slowly. */
+    static std::vector<double> attacksIn (const File& f) { const auto s = importMedia (f, SR, {}).source; const auto p = PcmFile::open (s); auto edge = [&] (int64 i) { const auto* d = p->data(); const int n = s.channels; return std::abs ((double) d[i * n] - 2.0 * d[(i - 1) * n] + d[(i - 2) * n]); }; double most = 0; for (int64 i = 2; i < s.frames; ++i) most = std::max (most, edge (i)); std::vector<double> r; for (int64 i = 2; i < s.frames; ++i) if (edge (i) > most * 0.3 && (r.empty() || (double) i / SR - r.back() > 0.1)) r.push_back ((double) i / SR); return r; }
+    void finish()
+    {
+        struct Way { const char *format, *file; int bits, kbps; const char* codec; }; std::vector<double> master; const double length = gui ([] { return session->exportSeconds ({}, session->project().exporting.tail); }); for (auto& w : { Way { "wav", "Master.wav", 24, 0, "pcm_s24le" }, { "mp3", "To send.mp3", 0, 320, "mp3" }, { "aac", "To keep.m4a", 0, 256, "aac" }, { "mp4", "To show.mp4", 0, 256, "aac" } })
+        {
+            const auto to = folder.getChildFile (w.file); gui ([&] { session->edit ([&] (Project& p) { p.exporting.format = w.format; p.exporting.bitDepth = 24; p.exporting.bitrate = w.kbps ? w.kbps : 256; p.exporting.videoSize = "1280x720"; }, "export"); session->openDialog ("export", {}); shell->dialog()->runTo (to); }); working (String ("exporting ") + w.file); gui ([] { shell->closeDialog(); }); check (String (w.file) + " is written", to.existsAsFile() && ! complained()); if (! to.existsAsFile()) continue;
+            const auto o = look (to); const bool video_ = String (w.format) == "mp4", wav_ = String (w.format) == "wav"; const auto tag = [&] (const char* k) { const auto it = o.p.tags.find (k); return it == o.p.tags.end() ? String() : it->second; };
+            check (String (w.file) + " is what was asked for", o.p.info.codec == w.codec && o.p.info.channels == 2 && std::abs (o.p.info.duration - length) < 0.12 && (! wav_ || o.p.info.bitDepth == 24), o.p.info.codec + ", " + String (o.p.info.duration, 3) + " of " + String (length, 3) + " s"); check (String (w.file) + " can be heard", o.lufs > -35 && o.lufs < -5 && o.peak < 0.5, String (o.lufs, 1) + " LUFS, peak " + String (o.peak, 1));
+            check (String (w.file) + " says what it is", tag ("title") == "Tabla solo" && tag ("artist") == String::fromUTF8 ("R\xc4\x81ga & T\xc4\x81la") && tag ("album") == "At home", tag ("title") + ", " + tag ("artist") + ", " + tag ("album")); check (String (w.file) + " has its picture", wav_ ? o.p.cover < 0 : video_ ? o.p.video && o.p.width == 1280 && o.p.height == 720 && std::abs (o.p.length - length) < 0.3 : o.p.cover >= 0);
+            const auto at_ = strokesIn (to); if (wav_) { master = at_; check ("strokes are in the master", master.size() >= 8, String ((int) master.size())); continue; } int far_ = 0; for (auto t : master) far_ += std::none_of (at_.begin(), at_.end(), [t] (double x) { return std::abs (x - t) < 0.012; }); check (String (w.file) + " has every stroke where the master has it", far_ * 8 <= (int) master.size(), String (far_) + " of " + String ((int) master.size()) + " elsewhere");
+        }
+        // The strokes were played every 0.75 s, beginning 2.0 s into the backing track. That has to be true at the end of it all.
+        const auto sharp = attacksIn (folder.getChildFile ("Master.wav")); int due = 0, there = 0; double worst = 0; for (double t = roomFrom + 0.75; t < 12.6; t += 0.75) { ++due; double nearest = 9; for (auto x : sharp) if (std::abs (x - t) < std::abs (nearest)) nearest = x - t; if (std::abs (nearest) < 0.01) { ++there; worst = std::max (worst, std::abs (nearest)); } } check ("and they are still played to the backing track", there == due, String (there) + " of " + String (due) + ", " + String (worst * 1000, 1) + " ms off at most");
+        check ("the window answered all the time", test::limit (worstWait < 700), String (worstWait, 0) + " ms at most");
+    }
+};
+void journey() { Journey j; j.film_(); j.begin(); j.arrange(); j.shape(); j.saveAndReturn(); j.finish(); }
+
 /* ---------- endurance ---------- */
 /** One round of a long evening: what somebody does over and over, while the song plays. Each part says itself whether it went well. */
 struct Evening
@@ -894,7 +982,7 @@ int main (int argc, char** argv)
     {
         try
         {
-            makeRecordings(); openShell(); const std::pair<const char*, void (*)()> all[] { { "import", import }, { "playback", playback }, { "look", appearance }, { "editing", editing }, { "selecting", selecting }, { "waveforms", waveforms }, { "volume", volumeLine }, { "brush", brush }, { "clipfx", clipEffects }, { "slices", slices }, { "handling", handling }, { "spectrogram", spectrogram }, { "effects", effects }, { "clips", clips }, { "curves", curves }, { "dynamic", dynamicEq }, { "separation", separation }, { "exporting", exporting }, { "recording", recording }, { "takes", takes }, { "long", longSong }, { "plugins", pluginsTest }, { "faulty", faultyPlugins }, { "contention", contention }, { "apart-sound", [] { withoutWindow ("sound"); } }, { "apart-failing", [] { withoutWindow ("failing"); } }, { "apart-window", [] { withoutWindow ("window"); } }, { "apart-work", [] { withoutWindow ("work"); } }, { "apart-song", [] { withoutWindow ("song"); } }, { "apart-deadlines", [] { withoutWindow ("deadlines"); } }, { "apart-matrix", [] { withoutWindow ("matrix"); } }, { "apart-plugins", pluginsOutside }, { "apart-faulty", faultyOutside }, { "apart-export", exportOutside }, { "apart-places", pluginPlaces }, { "apart-instruments", instrumentsOutside }, { "apart-others", othersOutside }, { "apart-speed", speedOutside }, { "devices", devices }, { "unplugged", unplugged }, { "card-later", cardLater }, { "late", lateResults }, { "scaling", scaling }, { "endurance", endurance }, { "presets", presets }, { "untrusted", untrusted }, { "stale", stale }, { "project", project }, { "notes", notes }, { "instruments", realInstruments }, { "tempo", tempo }, { "sounds", sounds }, { "compare", compare }, { "lost", lost }, { "safety", safety }, { "stored", stored }, { "cards", realCards }, { "batch", batch }, { "converting", converting }, { "queue", queueing }, { "inspecting", inspecting }, { "saving", saving }, { "tape", tape }, { "many", many }, { "tabs", tabs }, { "preview", preview }, { "monitor", monitoring } };
+            makeRecordings(); openShell(); const std::pair<const char*, void (*)()> all[] { { "import", import }, { "playback", playback }, { "look", appearance }, { "editing", editing }, { "selecting", selecting }, { "waveforms", waveforms }, { "volume", volumeLine }, { "brush", brush }, { "clipfx", clipEffects }, { "slices", slices }, { "handling", handling }, { "spectrogram", spectrogram }, { "effects", effects }, { "clips", clips }, { "curves", curves }, { "dynamic", dynamicEq }, { "separation", separation }, { "exporting", exporting }, { "recording", recording }, { "takes", takes }, { "long", longSong }, { "plugins", pluginsTest }, { "faulty", faultyPlugins }, { "contention", contention }, { "apart-sound", [] { withoutWindow ("sound"); } }, { "apart-failing", [] { withoutWindow ("failing"); } }, { "apart-window", [] { withoutWindow ("window"); } }, { "apart-work", [] { withoutWindow ("work"); } }, { "apart-song", [] { withoutWindow ("song"); } }, { "apart-deadlines", [] { withoutWindow ("deadlines"); } }, { "apart-matrix", [] { withoutWindow ("matrix"); } }, { "apart-plugins", pluginsOutside }, { "apart-faulty", faultyOutside }, { "apart-export", exportOutside }, { "apart-places", pluginPlaces }, { "apart-instruments", instrumentsOutside }, { "apart-others", othersOutside }, { "apart-speed", speedOutside }, { "devices", devices }, { "unplugged", unplugged }, { "card-later", cardLater }, { "late", lateResults }, { "scaling", scaling }, { "journey", journey }, { "endurance", endurance }, { "presets", presets }, { "untrusted", untrusted }, { "stale", stale }, { "project", project }, { "notes", notes }, { "instruments", realInstruments }, { "tempo", tempo }, { "sounds", sounds }, { "compare", compare }, { "lost", lost }, { "safety", safety }, { "stored", stored }, { "cards", realCards }, { "batch", batch }, { "converting", converting }, { "queue", queueing }, { "inspecting", inspecting }, { "saving", saving }, { "tape", tape }, { "many", many }, { "tabs", tabs }, { "preview", preview }, { "monitor", monitoring } };
             // Those that measure time for some minutes have to be asked for, with nothing beside them. Every group starts from what "import" has made.
             const auto asked = juce::StringArray::fromTokens (only, ",", {}); auto wanted = [&] (const String& n) { return n == "import" || (only.isEmpty() ? n != "apart-speed" && n != "apart-matrix" : asked.contains (n)); };
             for (auto& [n, f] : all) if (wanted (n)) ++groupsWanted;
