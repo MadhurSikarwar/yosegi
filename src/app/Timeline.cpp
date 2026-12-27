@@ -104,7 +104,8 @@ void TimelineCanvas::paintClip (Graphics& g, const Track& t, const Clip& c, int 
     if (c.midi) { paintNotes (g, t, c, box, body); } else {
     // The waveform is cut out of the track's own inlay, in woods close enough in tone for its outline to stay clear.
     juce::Path wave; g.setColour (tone.withAlpha (0.5f)); for (int q = 0; q < lanes; ++q) g.fillRect (l, body + bh * ((float) q + 0.5f), r - l, 1.f); auto cutOut = [&] (const juce::Path& p) { auto weave = Colour (t.colour); g.setFillType (inlay (g, weaveFor (weave), woodsFor (tone).calm(), 30, { (float) a, Y })); g.fillPath (p); g.setColour (tone.interpolatedWith (col::skin, 0.3f)); }; g.setColour (tone.interpolatedWith (col::skin, 0.3f));
-    if (! peaks) { g.setColour (col::text); g.setFont (type (12)); g.drawText (present (c.source) ? "Drawing waveform..." : "Audio missing", box.reduced (8, 0).withTrimmedTop (14), Just::centredLeft); }
+    // Only where there is room for words. Whether the recording is there is asked of the disk, and there may be thousands of clips.
+    if (! peaks) { if (box.getWidth() > 60) { g.setColour (col::text); g.setFont (type (12)); g.drawText (present (c.source) ? "Drawing waveform..." : "Audio missing", box.reduced (8, 0).withTrimmedTop (14), Just::centredLeft); } }
     else for (int q = 0; q < lanes; ++q)
     {
         const float mid = body + bh * ((float) q + 0.5f), lim = bh / 2 - 1; const double amp = lim * dbToGain (c.gainDb + s.tall); auto clipY = [&] (double val) { return mid - (float) juce::jlimit ((double) -lim, (double) lim, val * amp); }; juce::Path p;
