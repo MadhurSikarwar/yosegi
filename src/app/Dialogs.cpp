@@ -189,7 +189,7 @@ public:
     void paint (Graphics& g) override { g.setFont (type (12.5f)); g.setColour (col::dim); for (size_t i = 0; i < rows.size(); ++i) { const auto& m = separationModels()[i]; juce::StringArray n; for (auto* q : m.stems) n.add (q); const auto last = n[n.size() - 1]; n.remove (n.size() - 1); auto text = n.joinIntoString (", ") + " and " + last; text = text.substring (0, 1).toUpperCase() + text.substring (1); g.drawText (text + ". " + m.note, rows[i].withTrimmedTop (22).withTrimmedLeft (22), Just::topLeft, true); } g.setFont (type()); g.drawText ("Run on", 0, device.getY(), 96, device.getHeight(), Just::centredLeft); g.drawText ("Passes", 0, passes.getY(), 96, passes.getHeight(), Just::centredLeft); }
 
 private:
-    Session& s; juce::OwnedArray<juce::ToggleButton> models; std::vector<juce::Rectangle<int>> rows; Choice device { "Run on" }, passes { "Passes" }; juce::ToggleButton place; ParamRow drums { "Drums level", -60, 6, 0, 0.5, "dB" }; Text note { "Stems come from a neural network, not from filters. The drums stem holds the percussion it recognises, so a little may stay in Other. Lower it to leave room for your own playing." }, problem { {} }; ui::Button *go, *fix; bool gpu = false;
+    Session& s; juce::OwnedArray<juce::ToggleButton> models; std::vector<juce::Rectangle<int>> rows; Choice device { "Run on" }, passes { "Passes" }; juce::ToggleButton place; ParamRow drums { "Drums level", -60, 6, 0, 0.5, "dB" }; Text note { "Stems come from a neural network, not from filters. The drums stem holds the percussion it recognises, so a little may stay in Other. Lower it to leave room for your own playing.\nThe makers of the models have not settled whether they may be used commercially." }, problem { {} }; ui::Button *go, *fix; bool gpu = false;
 };
 
 /* ---------- smaller dialogs ---------- */
@@ -268,9 +268,34 @@ public:
     }
 };
 
+/** Which version this is, where its source is, and whose parts and names are in it. The licences of the parts and the owner of the names want that to be seen in the program. */
+class AboutDialog : public DialogBody
+{
+public:
+    AboutDialog()
+    {
+        title = "About Yosegi"; wantWidth = 560; wantHeight = 236; const String page ("https://github.com/MadhurSikarwar/yosegi"), version (YOSEGI_VERSION);
+        name = "Yosegi " + version + (version.startsWith ("0.") ? " Beta" : "");
+        text.add ("Yosegi comes without any warranty, as far as the law allows. Source code opens the source of exactly this version.");
+        text.add ("It is made with JUCE and other parts, each under a licence of its own. All of them are in the file that Licences opens. FFmpeg and Demucs are not part of it. They are installed only if you want them, and have their own.");
+        text.add ("VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.");
+        setDescription (name + ". " + text.joinIntoString (" ")); // for those who have it read to them
+        button ("Close", [this] { close(); }, ui::Button::Style::primary); button ("Source code", [page, version] { juce::URL (page + "/tree/v" + version).launchInDefaultBrowser(); });
+        button ("Licences", [page] { const auto f = File::getSpecialLocation (File::currentExecutableFile).getSiblingFile ("Licences.txt"); if (f.existsAsFile()) f.startAsProcess(); else juce::URL (page + "/blob/main/docs/LICENCES.txt").launchInDefaultBrowser(); });
+    }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().withTrimmedTop (14); g.setColour (col::skin); g.setFont (type (18, semibold)); g.drawText (name, r.removeFromTop (28), Just::centredLeft); g.setColour (col::text); g.setFont (type()); const int high[] { 44, 62, 62 };
+        for (int i = 0; i < text.size(); ++i) g.drawFittedText (text[i], r.removeFromTop (high[i]), Just::topLeft, 3, 1.f);
+    }
+
+private:
+    String name; juce::StringArray text;
+};
+
 std::unique_ptr<DialogBody> makeDialog (Session& s, const String& n, const String& arg)
 {
-    if (n == "export") return std::make_unique<ExportDialog> (s, arg); if (n == "convert") return convertDialog (s); if (n == "inspect") return inspectDialog (s, arg); if (n == "separate" && s.project().media.contains (arg)) return std::make_unique<SeparateDialog> (s, arg); if (n == "stored") return std::make_unique<StoredDialog> (s); if (n == "align") return std::make_unique<AlignDialog> (s, arg); if (n == "shortcuts") return std::make_unique<ShortcutsDialog>(); if (n == "recover") return std::make_unique<RecoverDialog> (s); if (n == "audio") return std::make_unique<AudioDialog> (s); if (n == "extras") return std::make_unique<ExtrasDialog> (s);
+    if (n == "export") return std::make_unique<ExportDialog> (s, arg); if (n == "convert") return convertDialog (s); if (n == "inspect") return inspectDialog (s, arg); if (n == "separate" && s.project().media.contains (arg)) return std::make_unique<SeparateDialog> (s, arg); if (n == "stored") return std::make_unique<StoredDialog> (s); if (n == "align") return std::make_unique<AlignDialog> (s, arg); if (n == "shortcuts") return std::make_unique<ShortcutsDialog>(); if (n == "about") return std::make_unique<AboutDialog>(); if (n == "recover") return std::make_unique<RecoverDialog> (s); if (n == "audio") return std::make_unique<AudioDialog> (s); if (n == "extras") return std::make_unique<ExtrasDialog> (s);
     if (n == "savechain") if (s.project().effectsOf (arg)) return std::make_unique<NameDialog> ("Save effect chain", (s.project().track (arg) ? s.project().track (arg)->name : s.project().clip (arg).second->name) + " chain", "Save", [&s, arg] (const String& name) { if (const auto* q = s.project().effectsOf (arg)) { s.saveChainPreset (name, *q); s.say ("Saved " + name); } }); return nullptr;
 }
 } // namespace yosegi
