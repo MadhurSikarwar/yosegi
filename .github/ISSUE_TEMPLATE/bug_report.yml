@@ -1,0 +1,65 @@
+name: Bug report
+description: Something does not work, crashes, or sounds wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Please do not attach recordings, plugins or projects that are not yours to share, and look whether a picture shows something private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, step by step, what did you expect, and what happened instead? A message of Yosegi in its exact words, or as a picture, helps a lot.
+      placeholder: |
+        1. I imported ...
+        2. I clicked ...
+        I expected ... Instead ...
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it happen again?
+      options: [Every time, Sometimes, Only once so far, I have not tried]
+    validations:
+      required: true
+  - type: dropdown
+    id: lost
+    attributes:
+      label: Was any work lost or damaged?
+      options: ["No", "Yes, but the backup (.yosegi.bak) or the recovery copy helped", "Yes"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Yosegi
+      description: File, About Yosegi
+      placeholder: 0.1.0 Beta
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version of Windows
+      description: Press Windows+R and type winver
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: sound
+    attributes:
+      label: Sound card, and its settings
+      description: File, Audio settings. The bottom right of the window shows the rate and the size of the buffer. Only needed when it is about playing or recording.
+      placeholder: Focusrite Scarlett 2i2, ASIO, 48 kHz, 256 samples
+  - type: input
+    id: plugins
+    attributes:
+      label: Plugins
+      description: Name, maker and version, and whether they run inside Yosegi or in a process of their own. Only needed when plugins are in the project.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Pictures, the kind of file (for example an MP4 of an iPhone), or what you have tried already.

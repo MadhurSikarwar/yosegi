@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: When something goes wrong
+    url: https://github.com/MadhurSikarwar/yosegi#when-something-goes-wrong
+    about: Help for the most common cases, such as FFmpeg, no sound, or a project that does not open.
+  - name: A security problem
+    url: https://github.com/MadhurSikarwar/yosegi/security/advisories/new
+    about: Please report it here, where only the owner sees it.
