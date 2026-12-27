@@ -1,10 +1,20 @@
-# Yosegi
+<p align="center"><img src="assets/icon.png" width="104" alt="The icon of Yosegi: a hexagon of coloured wood"></p>
 
-[![CI](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml)
+<h1 align="center">Yosegi</h1>
 
-A native Windows app for recording, editing, mixing and mastering audio. It is named after *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
+<p align="center">A native Windows digital audio workstation for recording, editing, mixing and mastering, independently developed.</p>
 
-It handles songs, vocals, drums, podcasts and instrument covers alike. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio is processed on your own computer, and Yosegi itself goes online only to download the extras.
+<p align="center">
+<a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<img src="https://img.shields.io/badge/Windows-10%20%7C%2011%2C%2064%20bit-2a6f97" alt="Windows 10 and 11, 64 bit">
+<img src="https://img.shields.io/badge/status-beta-b5651d" alt="Beta">
+</p>
+
+![A song with six tracks: the timeline above, effects on the right, the mixer below](docs/images/mixer.png)
+
+Yosegi was made for people who film themselves playing an instrument to a backing track, and want a clean mix of both. It works just as well for songs, vocals, drums and podcasts. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio stays on your computer, and Yosegi itself goes online only to download the extras that you ask for. The name comes from *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
+
+**Yosegi is in beta.** Version 0.1.0 is the first one for the public. Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits).
 
 **Contents**
 
@@ -27,7 +37,7 @@ It handles songs, vocals, drums, podcasts and instrument covers alike. It is one
 
 - **Import** MP3, WAV, FLAC, AAC, M4A, OGG, Opus, AIFF, WMA and MIDI files, and the sound of MP4, MOV, MKV, AVI and WebM videos. Recordings that were moved can be found again. A video whose sound begins after its picture, or has a gap, keeps its timing with **File, Preserve source timing when importing**.
 - **Record** with input meters, a count-in and punch-in. Looping keeps every pass as a take, and a clip can be split to use the best take of each part.
-- **Play** eight built-in instruments, any recording through the sampler, or your own VST3 instruments, from a MIDI keyboard or the letter keys. Notes are edited in a piano roll.
+- **Play** eight built-in instruments, any recording through the sampler, or your own VST®3 instruments, from a MIDI keyboard or the letter keys. Notes are edited in a piano roll.
 
 ### Edit
 
@@ -39,6 +49,8 @@ It handles songs, vocals, drums, podcasts and instrument covers alike. It is one
 - **Separate** a song into vocals, drums, bass, guitar, piano and the rest with the Demucs neural network, on an NVIDIA graphics card or the processor.
 - **Repair** clicks, clipped peaks, hum, noise and pitch.
 
+![A box around a whistle in the spectrogram, about to be lowered by 12 dB](docs/images/spectrogram.png)
+
 ### Mix and master
 
 - **Mix** with 22 effects, 24 ready-made chains and your own VST3 plugins, through buses, sends, sidechains and linked track groups, all kept in time with each other. The EQ has dynamic and mid/side bands. There are rooms computed from their size and materials, and tube guitar amps.
@@ -47,9 +59,11 @@ It handles songs, vocals, drums, podcasts and instrument covers alike. It is one
 
 ### Get sound out
 
-- **Export** WAV, FLAC, MP3, AAC, Opus or MIDI, or a video with a still picture, at a loudness you choose, with tags and artwork. The peaks of the finished file are measured. With a strict ceiling, a file that goes above it is not written at all.
+- **Export** WAV, FLAC, MP3, AAC, Opus or MIDI, or a video with a still picture, at a loudness you choose, with tags and artwork. The peaks of the finished file are measured. With a strict ceiling, a file that goes above it is not written at all. Before a finished file replaces another, it is compared with your settings.
 - **Convert** files and whole folders without opening a project (**File, Convert files**). Each file can be paused, cancelled and tried again. Sound that is already in the right format is copied instead of compressed again, and a size limit works out the bitrate.
 - **Inspect** a file before you use it (**File, Inspect a file**). It shows loudness, peaks and format, and finds cut off peaks, clicks, silence, a wave that is off centre and channels that are silent or cancel each other. Repairs are saved as a new file.
+
+![The export page, set to a video with a cover picture for YouTube](docs/images/export.png)
 
 <details>
 <summary>What happens to surround sound and tags when converting</summary>
@@ -74,8 +88,6 @@ Projects are saved as `.yosegi` files. Your recordings are never changed. A reco
 
 ## Install
 
-**This is a beta.** Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits).
-
 You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
 
 1. Download `YosegiSetup.exe` from the [releases](https://github.com/MadhurSikarwar/yosegi/releases).
@@ -85,13 +97,13 @@ You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
    Get-FileHash YosegiSetup.exe
    ```
 
-3. Start it. The installer is not signed yet, so Windows shows "Windows protected your PC" and an unknown publisher. If the checksum is right, choose **More info, Run anyway**.
+3. Start it. The installer is not signed yet, so Windows shows "Windows protected your PC" and an unknown publisher. If the checksum is right, choose **More info, Run anyway**. The checksum shows that the file is the one that was published. Only a signature could also show who published it. There is no need to switch off Windows Defender or any other protection, and nobody should ask you to.
 4. On its first start Yosegi offers to **set up extras**. You need the first one:
 
 | Extra | What for | Needed? |
 |---|---|---|
 | FFmpeg | Opening and writing audio and video files | Yes, 250 MB. If one is on this computer that can do the same, it is used |
-| Demucs | Separating a song into its instruments | Only for that. It is a download of about 3 GB with an NVIDIA card and 400 MB without, and its models come from the internet when they are first used |
+| Demucs | Separating a song into its instruments | Only for that. It is a download of about 3 GB with an NVIDIA card and 400 MB without, and its models come from the internet when they are first used. Their makers [have not settled](docs/THIRD-PARTY.md#the-models-of-demucs) whether they may be used commercially |
 
 What is downloaded is used only if it is, to the last bit, the file that Yosegi was tested with. **File, Set up extras** brings the page back.
 
@@ -128,7 +140,9 @@ Plugins: **Add effect, VST3 plugins, Find VST3 plugins** looks through the stand
 
 **Backing up.** A project is the `.yosegi` file and the recordings that it uses. **Copy recordings next to the project** brings them together. Everything in the cache can be made again from them.
 
-**Reporting a fault.** Open an [issue](https://github.com/MadhurSikarwar/yosegi/issues) and say what you did, what you expected and what happened, with your version of Windows and the sound card. Pictures help. Do not attach recordings that are not yours to share.
+### Reporting a fault
+
+Open an [issue](https://github.com/MadhurSikarwar/yosegi/issues/new/choose). The form asks for what is needed: what you did, what you expected and what happened, the version (**File, About Yosegi**), Windows and the sound card. Pictures help. Do not attach recordings that are not yours to share. For a security problem, please follow [SECURITY.md](SECURITY.md) instead.
 
 ## Build from source
 
@@ -358,12 +372,17 @@ The version is 0.1.0.
 | [PLUGINS.md](docs/PLUGINS.md) | What can a faulty plugin do, and what does its own process cost? |
 | [FIDELITY.md](docs/FIDELITY.md) | What happens to sound on its way through? |
 | [RELEASE-READINESS.md](docs/RELEASE-READINESS.md) | What was tested before the beta, and what was not? |
+| [CHANGELOG.md](CHANGELOG.md) | What is new in each version? |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How do I report something, build it and propose a change? |
+| [MANUAL-TESTS.md](docs/MANUAL-TESTS.md) | What can only a person with the hardware try? |
 | [RELEASE.md](docs/RELEASE.md) | What does a release take, and how does signing work? |
-| [THIRD-PARTY.md](docs/THIRD-PARTY.md) | What is Yosegi made of, and under which licences? |
+| [THIRD-PARTY.md](docs/THIRD-PARTY.md) | What is Yosegi made of, under which licences, and what follows from them? |
 | [HARDENING.md](docs/HARDENING.md), [2](docs/HARDENING-2.md), [3](docs/HARDENING-3.md), [4](docs/HARDENING-4.md) | What was found in four reviews, and what remains? |
 
 ## Licences
 
-Yosegi uses [JUCE](https://juce.com) under the AGPLv3, so anyone who shares a built copy must also offer its source under compatible terms. FFmpeg and Demucs are separate programs under licences of their own.
+**The licence of Yosegi itself has not been chosen yet.** Until there is a `LICENSE` file, the source can be read, but not used or passed on.
 
-[docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists everything that is in Yosegi, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
+Yosegi uses [JUCE](https://juce.com) under the AGPLv3 and Steinberg's ASIO SDK under the GPLv3. FFmpeg and Demucs are separate programs under licences of their own. They are not part of Yosegi and are downloaded only when you ask for them. [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists every part and what follows from its licence, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.
