@@ -9,7 +9,7 @@ class SpectroView : public juce::Component, private Session::Listener
 public:
     explicit SpectroView (Session&); ~SpectroView() override; void paint (juce::Graphics&) override; void resized() override;
     /** Level in dB under a point in time and frequency, or NaN. For the readout and the window tests. */
-    double levelAt (double frame, double hz) const; bool busy() const { return pending; }
+    double levelAt (double frame, double hz) const; /** Also while an analysis is only planned: what is shown until then is out of date. */ bool busy() const { return pending || dueAt != 0; }
 
 private:
     struct Canvas : juce::Component { explicit Canvas (SpectroView& v) : o (v) { setTitle ("Spectrogram"); setOpaque (true); } SpectroView& o; void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override { o.s.setHint ({}); } void dab (juce::Point<int>, bool begins); void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override; bool moved = false; };
