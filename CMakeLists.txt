@@ -91,7 +91,7 @@ target_link_libraries(yosegi_app PUBLIC yosegi_core yosegi_assets PRIVATE yosegi
 target_compile_definitions(yosegi_app PUBLIC YOSEGI_VERSION="${PROJECT_VERSION}")
 target_precompile_headers(yosegi_app PRIVATE src/app/Look.h)
 
-juce_add_gui_app(Yosegi PRODUCT_NAME "Yosegi" COMPANY_NAME "Yosegi" VERSION ${PROJECT_VERSION} ICON_BIG assets/icon.png
+juce_add_gui_app(Yosegi PRODUCT_NAME "Yosegi" COMPANY_NAME "Yosegi" COMPANY_COPYRIGHT "Copyright (C) 2026 Madhur Sikarwar. AGPL-3.0-only" VERSION ${PROJECT_VERSION} ICON_BIG assets/icon.png
     DOCUMENT_EXTENSIONS yosegi MICROPHONE_PERMISSION_ENABLED TRUE)
 target_sources(Yosegi PRIVATE src/app/Main.cpp)
 target_link_libraries(Yosegi PRIVATE yosegi_app)
@@ -102,7 +102,7 @@ endfunction()
 put_helper_beside(Yosegi)
 
 # The installer. scripts/package.ps1 adds the program itself to its end.
-juce_add_gui_app(YosegiSetup PRODUCT_NAME "YosegiSetup" COMPANY_NAME "Yosegi" VERSION ${PROJECT_VERSION} ICON_BIG assets/icon.png)
+juce_add_gui_app(YosegiSetup PRODUCT_NAME "YosegiSetup" COMPANY_NAME "Yosegi" COMPANY_COPYRIGHT "Copyright (C) 2026 Madhur Sikarwar. AGPL-3.0-only" VERSION ${PROJECT_VERSION} ICON_BIG assets/icon.png)
 target_sources(YosegiSetup PRIVATE src/setup/Setup.cpp)
 target_link_libraries(YosegiSetup PRIVATE yosegi_app)
 

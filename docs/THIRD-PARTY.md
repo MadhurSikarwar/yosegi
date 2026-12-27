@@ -56,13 +56,13 @@ So Yosegi does not hand the models out, and says in the dialog for separating th
 4. **So AGPL-3.0 is the licence that fits Yosegi**, and one that is less strict, such as MIT, would not be enough for the finished program. The other way would be to buy JUCE's commercial licence and sign Steinberg's agreement.
 5. **All commits are by one author.** Nobody else has to agree.
 
-**The licence itself has not been chosen yet.** That is up to the owner. Until there is a `LICENSE` file, nothing may be handed out, and the release workflow refuses to make a release.
+**Yosegi is under AGPL-3.0-only.** Copyright (C) 2026 Madhur Sikarwar. The owner decided this on 28 December 2026. The text is in [LICENSE](../LICENSE), unchanged from gnu.org. "Only" means version 3 and no later one, as JUCE and the ASIO SDK have it. A release without that file is refused by the workflow.
 
 What the licences ask for, and where it is:
 
 | | Where |
 |---|---|
-| The text of each licence comes with the programs | `Licences.txt`, which the installer puts beside Yosegi. `scripts/licences.py` collects the texts from the pinned source of JUCE, and CI compares them |
+| The text of each licence comes with the programs | `Licence of Yosegi.txt` and `Licences.txt`, which the installer puts beside the program. `scripts/licences.py` collects the texts from the pinned source of JUCE, and CI compares them |
 | The source of exactly this version is offered in the same place (AGPL, section 6d) | The tag on GitHub. `YosegiSetup.provenance.json` names the commit, and **File, About Yosegi** opens it. JUCE is pinned by its commit in `CMakeLists.txt`, and the scripts for building and packing are in the repository |
 | The program shows a legal notice (AGPL, section 5d) | **File, About Yosegi** |
 | "VST is a registered trademark of Steinberg Media Technologies GmbH." and the same for ASIO | About Yosegi, the README and this page |

@@ -13,7 +13,7 @@ Do not attach recordings, plugins or projects that are not yours to share.
 
 ## Proposing a change
 
-**The licence of Yosegi has not been chosen yet.** Until there is a `LICENSE` file, please send reports and ideas, but no code. After that, whatever you send in is offered under the licence of the repository, and you confirm that you may do so.
+Yosegi is under the [AGPL-3.0-only](LICENSE). Whatever you send in is offered under the same licence, and by sending it you confirm that you may do so. You keep the copyright of your part.
 
 1. Open an issue first, unless it is a small correction. It saves you work that does not fit.
 2. Keep one change to one pull request, as small as it can be, without tidying up around it.

@@ -6,7 +6,15 @@
   "component": {
    "type": "application",
    "name": "Yosegi",
-   "version": "0.1.0"
+   "version": "0.1.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "AGPL-3.0-only"
+     }
+    }
+   ],
+   "copyright": "Copyright (C) 2026 Madhur Sikarwar"
   }
  },
  "components": [

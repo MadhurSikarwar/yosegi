@@ -8,6 +8,7 @@
 <a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%2C%2064%20bit-2a6f97" alt="Windows 10 and 11, 64 bit">
 <img src="https://img.shields.io/badge/status-beta-b5651d" alt="Beta">
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0--only-3f7f5f" alt="Licence: AGPL-3.0-only"></a>
 </p>
 
 ![A song with six tracks: the timeline above, effects on the right, the mixer below](docs/images/mixer.png)
@@ -381,7 +382,9 @@ The version is 0.1.0.
 
 ## Licences
 
-**The licence of Yosegi itself has not been chosen yet.** Until there is a `LICENSE` file, the source can be read, but not used or passed on.
+**Copyright (C) 2026 Madhur Sikarwar.** Yosegi is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). You may use it, study it, change it and pass it on under the terms of that licence. Whoever passes on Yosegi, changed or not, has to offer its source under the same licence. It comes without any warranty, as far as the law allows.
+
+The licence covers the program, and not the recordings, projects and exports that you make with it.
 
 Yosegi uses [JUCE](https://juce.com) under the AGPLv3 and Steinberg's ASIO SDK under the GPLv3. FFmpeg and Demucs are separate programs under licences of their own. They are not part of Yosegi and are downloaded only when you ask for them. [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists every part and what follows from its licence, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
 

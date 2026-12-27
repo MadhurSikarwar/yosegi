@@ -145,7 +145,7 @@ class StoredDialog : public DialogBody
 public:
     explicit StoredDialog (Session& x) : s (x)
     {
-        title = "Stored sounds"; wantWidth = 560; wantHeight = 262; button ("Close", [this] { close(); }); test = button ("Check all", [this] { check(); }); drop = button ("Remove copies", [this] { remove(); }); look();
+        title = "Stored sounds"; wantWidth = 560; wantHeight = 246; button ("Close", [this] { close(); }); test = button ("Check all", [this] { check(); }); drop = button ("Remove copies", [this] { remove(); }); look();
     }
     void paint (Graphics& g) override
     {
@@ -274,9 +274,9 @@ class AboutDialog : public DialogBody
 public:
     AboutDialog()
     {
-        title = "About Yosegi"; wantWidth = 560; wantHeight = 236; const String page ("https://github.com/MadhurSikarwar/yosegi"), version (YOSEGI_VERSION);
+        title = "About Yosegi"; wantWidth = 560; wantHeight = 246; const String page ("https://github.com/MadhurSikarwar/yosegi"), version (YOSEGI_VERSION);
         name = "Yosegi " + version + (version.startsWith ("0.") ? " Beta" : "");
-        text.add ("Yosegi comes without any warranty, as far as the law allows. Source code opens the source of exactly this version.");
+        text.add ("Copyright (C) 2026 Madhur Sikarwar. Yosegi is free software under the GNU Affero General Public License, version 3 only. You may use, change and pass it on under its terms. It comes without any warranty, as far as the law allows. Source code opens the source of exactly this version.");
         text.add ("It is made with JUCE and other parts, each under a licence of its own. All of them are in the file that Licences opens. FFmpeg and Demucs are not part of it. They are installed only if you want them, and have their own.");
         text.add ("VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.");
         setDescription (name + ". " + text.joinIntoString (" ")); // for those who have it read to them
@@ -285,7 +285,7 @@ public:
     }
     void paint (Graphics& g) override
     {
-        auto r = getLocalBounds().withTrimmedTop (14); g.setColour (col::skin); g.setFont (type (18, semibold)); g.drawText (name, r.removeFromTop (28), Just::centredLeft); g.setColour (col::text); g.setFont (type()); const int high[] { 44, 62, 62 };
+        auto r = getLocalBounds().withTrimmedTop (14); g.setColour (col::skin); g.setFont (type (18, semibold)); g.drawText (name, r.removeFromTop (28), Just::centredLeft); g.setColour (col::text); g.setFont (type()); const int high[] { 62, 62, 62 };
         for (int i = 0; i < text.size(); ++i) g.drawFittedText (text[i], r.removeFromTop (high[i]), Just::topLeft, 3, 1.f);
     }
 

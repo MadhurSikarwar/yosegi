@@ -19,7 +19,7 @@ What the workflow does, in jobs of their own:
 | `tried` | Takes the finished files to a computer that has never seen them, checks and installs them, starts Yosegi without FFmpeg, has it installed, starts Yosegi again, and removes it (`tests/released.ps1`) | Read |
 | `draft` | Compares the checksum once more and makes the draft, with the checksum in its text | Write releases |
 
-The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part, `THIRD-PARTY.md`, which says what each part is and under which terms, `LICENCES.txt` with the texts, and `LICENSE`. `scripts/licences.py` writes `LICENCES.txt` from the sources, and the installer puts it beside the program.
+The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part, `THIRD-PARTY.md`, which says what each part is and under which terms, `LICENCES.txt` with the texts, and `LICENSE`, the licence of Yosegi itself. `scripts/licences.py` writes `LICENCES.txt` from the sources, and the installer puts both beside the program.
 
 **It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*` or `release-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those three have never run, because they need a tag, and a service for the first one.
 

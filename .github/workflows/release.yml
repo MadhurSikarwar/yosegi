@@ -57,7 +57,7 @@ jobs:
           P
           juce=$(sed -n 's/.*GIT_TAG \([0-9a-f]\{40\}\).*/\1/p' CMakeLists.txt | head -1); grep -q "$juce" docs/LICENCES.txt || fail "docs/LICENCES.txt belongs to another JUCE. Run scripts/licences.py"
           # Programs with JUCE in them are handed out under the AGPLv3, which asks for one.
-          [ -s LICENSE ] || { no="The repository has no LICENSE file. The owner has to choose one before anything is published, see docs/THIRD-PARTY.md"; [ "$GITHUB_REF_TYPE" != tag ] || fail "$no"; echo "::warning title=release::$no"; }
+          [ -s LICENSE ] || { no="The repository has no LICENSE file. The owner has to choose one before anything is published, see docs/THIRD-PARTY.md"; fail "$no"; }
           if [ "$GITHUB_REF_TYPE" != tag ]; then echo "real=false" >> "$GITHUB_OUTPUT"; echo "::notice title=release::Only tried out, for version $version"; exit 0; fi
           [ "$GITHUB_REF_NAME" = "v$version" ] || fail "The tag is $GITHUB_REF_NAME, and the version is $version"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "This commit is not on main"
@@ -134,7 +134,7 @@ jobs:
         run: |
           New-Item -ItemType Directory out | Out-Null; & scripts\package.ps1 -Built "$PWD\build" -Out "$PWD\out"
           $signed = [bool]$env:YOSEGI_SIGN_DLIB; "signed=$("$signed".ToLower())" | Out-File $env:GITHUB_OUTPUT -Append
-          Copy-Item docs\sbom.cdx.json, docs\THIRD-PARTY.md, docs\LICENCES.txt out\; if (Test-Path LICENSE) { Copy-Item LICENSE out\ }
+          Copy-Item docs\sbom.cdx.json, docs\THIRD-PARTY.md, docs\LICENCES.txt, LICENSE out\
           if ($signed) { & scripts\verify.ps1 out\YosegiSetup.exe } else { "::warning title=release::Nothing is signed, because no signing service is set up"; & scripts\verify.ps1 out\YosegiSetup.exe -Unsigned }; if ($LASTEXITCODE) { exit 1 }
       - name: Attest where it comes from
         if: needs.ready.outputs.real == 'true'
@@ -201,5 +201,5 @@ jobs:
           } > notes.md
           title="Yosegi v$VERSION"; case "$VERSION" in 0.*) title="$title Beta"; beta=--prerelease;; *) beta=;; esac
           # Every version before 1.0 is a beta, and GitHub calls that a prerelease.
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $beta --verify-tag --title "$title" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/sbom.cdx.json out/THIRD-PARTY.md out/LICENCES.txt $( [ -f out/LICENSE ] && echo out/LICENSE )
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $beta --verify-tag --title "$title" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/sbom.cdx.json out/THIRD-PARTY.md out/LICENCES.txt out/LICENSE
           echo "::notice title=release::The draft is there. Nobody sees it until it is published"
