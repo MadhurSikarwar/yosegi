@@ -15,7 +15,9 @@ ExportSettings fitted (ExportSettings, int projectRate);
 /** Bytes, or nothing when the encoder decides and no honest figure exists. */
 std::optional<double> estimateSize (const ExportSettings&, double seconds);
 
-struct Encoded { juce::File file; int64 bytes = 0, clipped = 0, art = 0; /* bytes the artwork takes */ MediaInfo info; };
+struct Encoded { juce::File file; int64 bytes = 0, clipped = 0, art = 0; /* bytes the artwork takes */ MediaInfo info; double seconds = 0, slack = 0; /* that it has to last, and how far that may be off. Not looked at while it is 0 */ };
+/** For tests: called with each finished file before it is looked at, so that something can be wrong with it. */
+inline std::function<void (const juce::File&)> testFinished;
 /** A file to be written. What is there may only be replaced when it was there as somebody agreed to that. */
 struct Target { juce::File file; bool replace = false; };
 /** Moves a finished file to its place. Throws when something is there that may not be replaced. */
@@ -32,6 +34,8 @@ void coverJpeg (const juce::File& picture, const juce::File& jpg, const Job&);
 double truePeakOf (const Source&, const Job&);
 /** Reads a finished file back and measures it, so that what is reported is what a listener gets. */
 LoudnessReport measureFile (const juce::File&, const Job&);
+/** Measures a finished file, and in doing so makes sure that all of its sound can be read. Throws when it cannot, or when some of it is missing, and nothing may be put in its place then. Empty when it could not be measured for a reason that says nothing about the file, such as a full disk. */
+std::optional<LoudnessReport> readBack (const juce::File&, const Encoded&, const Job&);
 /** A file counts as above its ceiling from this many dB on. */
 constexpr double ceilingTolerance = 0.05;
 /** What decides about a file that will not stay under its ceiling. */

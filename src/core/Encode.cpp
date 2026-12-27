@@ -38,6 +38,9 @@ static juce::StringArray codecArgs (const ExportSettings& s)
     return { "-c:a", "aac", s.vbr ? "-q:a" : "-b:a", s.vbr ? String (2.0 - s.quality * 0.2, 1) : br }; // FFmpeg's AAC scale runs from 0.1 to 2, best last
 }
 
+/** What FFmpeg calls the sound in a file with these settings. */
+static String codecOf (const ExportSettings& s) { return s.format == "wav" ? (s.bitDepth == 16 ? "pcm_s16le" : s.bitDepth == 24 ? "pcm_s24le" : "pcm_f32le") : s.format == "mp4" ? String ("aac") : s.format; }
+
 static String metaEscape (const String& v) { String o; for (auto p = v.getCharPointer(); ! p.isEmpty();) { const auto c = p.getAndAdvance(); if (c == '=' || c == ';' || c == '#' || c == '\\' || c == '\n' || c == '[' /* begins a chapter */) o << '\\'; if (c != '\r') o << String::charToString (c); } return o; }
 
 /** Width and height of a JPEG, or zeros for anything else. */
@@ -69,10 +72,51 @@ static void checkTarget (const ExportSettings& s, const juce::File& out, bool re
 }
 static std::function<void (const String&)> progressOf (const Job& job, double lo, double hi, double length, const char* what) { return [&job, lo, hi, length, what] (const String& l) { if (l.startsWith ("out_time_us=")) job.update (lo + (hi - lo) * std::min (1.0, l.substring (12).getDoubleValue() / 1e6 / length), what); }; }
 
-/** Puts sound, tags and artwork into a file next to the target, which is replaced once that file is whole. `sound` is what FFmpeg reads, and `codec` how it is stored. */
-static Encoded pack (const juce::StringArray& sound, const juce::StringArray& codec, const ExportSettings& s, double secs, const juce::File& out, Temps& temp, const Job& job, double from, bool replace)
+/** How far the length of a file may be off. What is stored as it is lasts as long as it did. Encoders work in packets of up to 60 ms, begin with a delay and fill up the last one, and not every format says so. */
+static double lengthTolerance (const ExportSettings& s) { return format (s.format).lossy ? 0.15 : 0.005; }
+/** What a finished file has to be, besides what the settings say. */
+struct Finished { String codec; int rate = 0, channels = 0; double seconds = 0; int64 bytes = 0; /* at least */ bool more = false; /* channels than that, where silent ones were added */ bool sure = true; /* that it lasts so long. What another file says about its own length is not always so */ };
+static void notWhatWasAsked (const String& what) { throw std::runtime_error (("Nothing was written, because something is wrong with the finished file: " + what + ". Try it once more. If that does not help, choose another file type, or install FFmpeg again under Set up extras.").toStdString()); }
+
+/** Compares a finished file with what was asked for, by what its headers say. That takes no time, and a file that is not right never takes the place of one that is. Whether all of its sound can be read is seen when it is measured, see readBack. */
+static void confirm (const Probe& p, int64 bytes, const ExportSettings& s, const Finished& want)
 {
-    Encoded r; const bool video = s.format == "mp4", opus = s.format == "opus", art = s.cover.isNotEmpty() && s.format != "wav" && ! video; juce::StringArray a { toolPath ("ffmpeg"), "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-stats_period", "0.2" }; const auto jpg = temp (".jpg"), meta = temp (".txt");
+    static const std::map<String, const char*> containers { { "wav", "wav" }, { "flac", "flac" }, { "mp3", "mp3" }, { "aac", "mp4" }, { "opus", "ogg" }, { "mp4", "mp4" } };
+    const auto& i = p.info; auto differs = [] (const String& what, const auto& is, const auto& should) { notWhatWasAsked (what + " is " + String (is) + " instead of " + String (should)); };
+    if (bytes < std::max<int64> (1, want.bytes)) notWhatWasAsked ("it is too small");
+    if (const auto it = containers.find (s.format); it != containers.end() && ! i.container.contains (it->second)) differs ("its type", i.container, it->second);
+    if (i.codec != want.codec) differs ("the way the sound is stored", i.codec, want.codec);
+    if (i.sampleRate != want.rate) differs ("the sample rate", i.sampleRate, want.rate);
+    if (want.more ? i.channels < want.channels : i.channels != want.channels) differs ("the number of channels", i.channels, want.channels);
+    if (want.sure ? std::abs (i.duration - want.seconds) > lengthTolerance (s) : i.duration <= 0) differs ("its length in seconds", String (i.duration, 3), String (want.seconds, 3));
+    if (s.format == "mp4")
+    {
+        if (! p.video) notWhatWasAsked ("it has no picture"); const auto size = String (p.width) + "x" + String (p.height); if (size != s.videoSize) differs ("the size of the picture", size, s.videoSize);
+        if (p.length < want.seconds - 0.15 || p.length > want.seconds + 0.5) differs ("the length of the video in seconds", String (p.length, 3), String (want.seconds, 3)); // ten pictures a second, and the last one is whole
+    }
+    else if (s.cover.isNotEmpty() && s.format != "wav" && p.cover < 0) notWhatWasAsked ("the cover is missing");
+}
+
+std::optional<LoudnessReport> readBack (const juce::File& f, const Encoded& made, const Job& job)
+{
+    LoudnessReport r;
+    try { r = measureFile (f, job); }
+    catch (const Cancelled&) { throw; }
+    catch (const ToolFailure& e)
+    {
+        // Reading it back needs room for all of its sound. If there is none, or FFmpeg did not run, that says nothing about the file.
+        const auto needed = (int64) (made.seconds * made.info.sampleRate * made.info.channels * 4), room = freeRoom (Folders::temporary());
+        if (e.kind != ToolFailure::failed || (room >= 0 && room < needed + (64 << 20))) return {}; notWhatWasAsked ("it cannot be read back");
+    }
+    catch (const std::exception&) { notWhatWasAsked ("it cannot be read back"); }
+    if (r.seconds > 0 && made.seconds > 0 && std::abs (r.seconds - made.seconds) > made.slack) notWhatWasAsked ("only " + String (r.seconds, 2) + " of " + String (made.seconds, 2) + " seconds can be read back");
+    return r;
+}
+
+/** Puts sound, tags and artwork into a file next to the target, which is replaced once that file is whole. `sound` is what FFmpeg reads, and `codec` how it is stored. */
+static Encoded pack (const juce::StringArray& sound, const juce::StringArray& codec, const ExportSettings& s, const Finished& want, const juce::File& out, Temps& temp, const Job& job, double from, bool replace)
+{
+    const double secs = want.seconds; Encoded r; const bool video = s.format == "mp4", opus = s.format == "opus", art = s.cover.isNotEmpty() && s.format != "wav" && ! video; juce::StringArray a { toolPath ("ffmpeg"), "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-stats_period", "0.2" }; const auto jpg = temp (".jpg"), meta = temp (".txt");
     if (video)
     {
         // The picture is read once and gets the size of the video, instead of being read again in its own size for every moment that it is shown. With a large one that took many gigabytes.
@@ -87,8 +131,9 @@ static Encoded pack (const juce::StringArray& sound, const juce::StringArray& co
     else a.addArray ({ "-map", "0:a:0" });
     a.addArray ({ "-map_metadata", String (metaIn) }); if (opus) a.addArray ({ "-map_metadata:s:a", String (metaIn) + ":g" }); a.addArray (codec); if (s.format == "wav") a.addArray ({ "-rf64", "auto" }); else if (s.format == "mp3") a.addArray ({ "-id3v2_version", "3" }); else if (video || s.format == "aac") a.addArray ({ "-movflags", "+faststart" });
     const auto part = temp.add (out.getSiblingFile (out.getFileNameWithoutExtension() + "." + temp.id.substring (0, 6) + ".part" + out.getFileExtension())); a.add (part.getFullPathName());
-    runMedia (a, job, progressOf (job, from, 0.98, secs, "Encoding")); job.update (0.98, "Checking"); r.info = probe (part, job).info; r.bytes = part.getSize(); job.check(); putInPlace (part, out, replace);
-    r.file = out; if (opus && r.info.duration > 0) r.info.bitRate -= (int) ((double) r.art * 8 / r.info.duration); /* only the whole file is known, and the picture is not sound */ return r;
+    runMedia (a, job, progressOf (job, from, 0.98, secs, "Encoding")); if (testFinished) testFinished (part);
+    job.update (0.98, "Checking"); const auto p = probe (part, job); r.info = p.info; r.bytes = part.getSize(); confirm (p, r.bytes, s, want); job.check(); putInPlace (part, out, replace);
+    r.file = out; if (want.sure) { r.seconds = want.seconds; r.slack = lengthTolerance (s); } if (opus && r.info.duration > 0) r.info.bitRate -= (int) ((double) r.art * 8 / r.info.duration); /* only the whole file is known, and the picture is not sound */ return r;
 }
 
 static bool allFinite (const PcmFile& f, int64 frames, const Job& job) { for (int64 i = 0, n = std::min (frames, f.frames) * f.channels; i < n; ++i) { if ((i & 0xffffff) == 0) job.check(); if (! std::isfinite (f.data()[i])) return false; } return true; }
@@ -128,9 +173,9 @@ Encoded encode (const Source& src, int rate, const ExportSettings& asked, const 
             const bool ok = bits == 32 ? o->write (f32.data(), k * 4) : bits == 16 ? o->write (i16.data(), k * 2) : o->write (i32.data(), k * 4); if (! ok) throw std::runtime_error ("The disk is full or cannot be written"); if ((at & 0xfffff) == 0) job.update (0.25 + 0.15 * (double) at / (double) total, "Preparing");
         }
     }
-    auto r = pack ({ "-f", bits == 16 ? "s16le" : bits == 24 ? "s32le" : "f32le", "-ar", String (s.sampleRate), "-ac", String (ch), "-i", raw.getFullPathName() }, codecArgs (s), s, secs, out, temp, job, 0.4, replace); r.clipped = clipped; return r;
+    auto r = pack ({ "-f", bits == 16 ? "s16le" : bits == 24 ? "s32le" : "f32le", "-ar", String (s.sampleRate), "-ac", String (ch), "-i", raw.getFullPathName() }, codecArgs (s), s, { codecOf (s), s.sampleRate, ch, secs, s.format == "wav" ? total * ch * bits / 8 : 0 }, out, temp, job, 0.4, replace); r.clipped = clipped; return r;
 }
-Encoded copySound (const juce::File& from, const MediaInfo& info, const ExportSettings& s, const juce::File& out, const Job& job, bool replace) { checkTarget (s, out, replace); Temps temp; return pack (onlyFile (from), { "-c:a", "copy" }, s, std::max (0.01, info.duration), out, temp, job, 0, replace); }
+Encoded copySound (const juce::File& from, const MediaInfo& info, const ExportSettings& s, const juce::File& out, const Job& job, bool replace) { checkTarget (s, out, replace); Temps temp; return pack (onlyFile (from), { "-c:a", "copy" }, s, { info.codec, info.sampleRate, info.channels, std::max (0.01, info.duration), 0, false, false }, out, temp, job, 0, replace); }
 
 /** Puts each channel where it belongs in the smallest arrangement the format knows, without mixing any. Side and rear speakers stand in for each other where only one kind exists. Empty when there is no room for all. */
 static String placed (const String& kind, const juce::StringArray& from)
@@ -145,7 +190,7 @@ static String placed (const String& kind, const juce::StringArray& from)
 Encoded encodeSurround (const juce::File& from, const MediaInfo& info, const ExportSettings& asked, const juce::File& out, const Job& job, bool replace, double down)
 {
     if (info.channels < 1 || info.channels > maxChannels) throw std::runtime_error (("Yosegi cannot store " + String (info.channels) + " channels").toStdString()); const auto s = checked (asked, info.sampleRate, info.channels); checkTarget (s, out, replace); Temps temp; juce::StringArray f; if (down > 0) f.add ("volume=" + String (-down, 3) + "dB:precision=double"); const bool fewer = ! format (s.format).lossy && s.bitDepth < 32 && s.dither; if (s.sampleRate != info.sampleRate || fewer) f.add ("aresample=" + String (s.sampleRate) + (s.sampleRate != info.sampleRate ? ":resampler=soxr:precision=28" : "") + (fewer ? String (s.bitDepth == 16 ? ":osf=s16" : ":osf=s32:output_sample_bits=24") + ":dither_method=triangular" : String())); const bool lossy = format (s.format).lossy; const auto p = lossy ? placed (s.format, placesOf (info)) : String(); if (lossy ? p.isEmpty() : s.format == "flac" && info.channels > 8) throw std::runtime_error ((String (format (s.format).label) + " has no place for some channels of this file (" + (info.layout.isEmpty() ? String (info.channels) + " channels" : info.layout) + "). Choose " + (info.channels > 8 ? "WAV" : "FLAC or WAV") + ", or Stereo as the channels.").toStdString()); if (lossy) f.add (p);
-    juce::StringArray codec; if (! f.isEmpty()) codec.addArray ({ "-af", f.joinIntoString (",") }); codec.addArray (codecArgs (s)); if (s.format == "opus") codec.addArray ({ "-mapping_family", "1" }); /* the encoder leaves the channels in the wrong order unless it is told that they stand for speakers */ return pack (onlyFile (from), codec, s, std::max (0.01, info.duration), out, temp, job, 0, replace);
+    juce::StringArray codec; if (! f.isEmpty()) codec.addArray ({ "-af", f.joinIntoString (",") }); codec.addArray (codecArgs (s)); if (s.format == "opus") codec.addArray ({ "-mapping_family", "1" }); /* the encoder leaves the channels in the wrong order unless it is told that they stand for speakers */ return pack (onlyFile (from), codec, s, { codecOf (s), s.sampleRate, info.channels, std::max (0.01, info.duration), 0, lossy, false }, out, temp, job, 0, replace);
 }
 
 double truePeakOf (const Source& s, const Job& job)
@@ -167,7 +212,7 @@ LoudnessReport measureFile (const juce::File& f, const Job& job)
 {
     const auto info = probe (f, job).info; if (info.channels > 2) return measureSurround (f, info, job); Temps temp; const auto s = decode (f, info, info.sampleRate, temp (".f32"), job.part (0, 0.5));
     const auto pcm = PcmFile::open (s); if (! pcm) throw std::runtime_error (("Could not read " + f.getFileName() + " back").toStdString()); LoudnessMeter m (info.sampleRate); constexpr int B = 1 << 14; std::vector<float> L (B), R (B); const std::vector<float> none (B);
-    for (int64 at = 0; at < pcm->frames; at += B) { const int n = (int) std::min<int64> (B, pcm->frames - at); pcm->read (at, n, L.data(), R.data()); m.process (L.data(), pcm->channels == 1 ? none.data() : R.data(), n); if ((at & 0xfffff) == 0) job.update (0.5 + 0.3 * (double) at / (double) pcm->frames); } auto r = m.report(); r.truePeakDb = truePeakOf (s, job.part (0.8, 1)); return r;
+    for (int64 at = 0; at < pcm->frames; at += B) { const int n = (int) std::min<int64> (B, pcm->frames - at); pcm->read (at, n, L.data(), R.data()); m.process (L.data(), pcm->channels == 1 ? none.data() : R.data(), n); if ((at & 0xfffff) == 0) job.update (0.5 + 0.3 * (double) at / (double) pcm->frames); } auto r = m.report(); r.truePeakDb = truePeakOf (s, job.part (0.8, 1)); r.seconds = (double) pcm->frames / info.sampleRate; return r;
 }
 
 String Checked::note (const Ceiling& c) const
@@ -182,7 +227,8 @@ Checked underCeiling (const Ceiling& c, const std::function<Encoded (double, dou
     {
         // Most files are right the first time, so that takes most of the bar.
         const double a = tries ? 0.7 + 0.3 * (tries - 1) / last : 0, b = 0.7 + 0.3 * tries / last; r.made = make (r.limiter, r.down, job.part (a, a + (b - a) * 0.9)); r.loudness.reset(); r.over = false;
-        try { r.loudness = measureFile (r.made.file, job.part (a + (b - a) * 0.9, b, "Checking")); } catch (const Cancelled&) { throw; } catch (const std::exception& e) { if (! c.strict) return r; /* the file is good, only its loudness stays unknown */ throw std::runtime_error (std::string ("Nothing was written, because the peaks of the finished file could not be checked. ") + e.what()); }
+        r.loudness = readBack (r.made.file, r.made, job.part (a + (b - a) * 0.9, b, "Checking"));
+        if (! r.loudness) { if (! c.strict) return r; /* the file is good, only its loudness stays unknown */ throw std::runtime_error ("Nothing was written, because the peaks of the finished file could not be checked. Is there room on the drive for temporary files?"); }
         const double by = r.loudness->truePeakDb - c.db; r.over = ! (by <= ceilingTolerance); if (! r.over) return r;
         if (tries == last) { if (! c.strict) return r; throw std::runtime_error (("Nothing was written. After " + String (last + 1) + " tries the true peak is still " + String (r.loudness->truePeakDb, 1) + " dBTP, above the strict ceiling of " + String (c.db, 1) + ". Choose a higher bitrate, a lossless file type or a lower loudness, or switch the strict ceiling off.").toStdString()); }
         // A lower limiter keeps the loudness, but makes the sound denser, which can bring as much back again. The same sound a little quieter cannot.

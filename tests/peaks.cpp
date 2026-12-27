@@ -73,7 +73,7 @@ TEST ("peaks: nothing is better than a file above a strict ceiling")
 {
     const auto f = wavOf ("over.wav", makeSource (SR, 2, tone (997, 0.99))); auto why = [] (const std::function<void()>& g) { try { g(); } catch (const std::exception& e) { return String::fromUTF8 (e.what()); } return String(); }; for (bool limited : { true, false }) { int tries = 0; double lowest = 0; const auto w = why ([&] { underCeiling ({ -3, true, limited }, [&] (double, double down, const Job&) { ++tries; that (down >= lowest, "ever quieter", String (down), __LINE__); lowest = down; Encoded e; e.file = f; return e; }, {}); }); that (tries == 8 && lowest > 5 && w.contains ("Nothing was written") && w.contains ("-3.0"), "said", w + " " + String (tries), __LINE__); }
     // A file that cannot be read back cannot be promised either.
-    const auto bad = folder().getChildFile ("bad.wav"); bad.replaceWithText ("no sound at all"); auto make = [&] (double, double, const Job&) { Encoded e; e.file = bad; return e; }; CHECK (why ([&] { underCeiling ({ -1, true }, make, {}); }).contains ("could not be checked")); CHECK (! underCeiling ({ -1 }, make, {}).loudness);
+    const auto bad = folder().getChildFile ("bad.wav"); bad.replaceWithText ("no sound at all"); auto make = [&] (double, double, const Job&) { Encoded e; e.file = bad; return e; }; for (bool strict : { true, false }) CHECK (why ([&] { underCeiling ({ -1, strict }, make, {}); }).contains ("cannot be read back"));
     ExportSettings s; CHECK (! s.strict && ! exportFrom (toVar (s)).strict); s.strict = true; CHECK (exportFrom (toVar (s)).strict);
 }
 TEST ("peaks: a recording that ends while it is cut off")

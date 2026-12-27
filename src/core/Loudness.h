@@ -3,7 +3,7 @@
 
 namespace yosegi
 {
-struct LoudnessReport { double integrated = -INFINITY, range = 0, truePeakDb = -INFINITY, samplePeakDb = -INFINITY; int64 clipped = 0; };
+struct LoudnessReport { double integrated = -INFINITY, range = 0, truePeakDb = -INFINITY, samplePeakDb = -INFINITY; int64 clipped = 0; double seconds = 0; /* of sound that were measured, where that is known */ };
 
 /** ITU-R BS.1770-4 / EBU R128 meter: momentary, short-term, gated integrated loudness, range and true peak. */
 class LoudnessMeter

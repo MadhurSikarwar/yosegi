@@ -109,7 +109,7 @@ Converted convert (const juce::File& from, const ConvertSettings& c, const juce:
         else if (top.strict) { const auto plain = src; told (underCeiling (top, [&] (double, double lower, const Job& j) { Temps own; down = lower; if (down > 0) { s.dither = dither; if (! surround (c, p.info)) src = turned (plain, -down, own, j.part (0, 0.2, "Turning it down")); } show = j.part (0.2, 1); return once(); }, job.part (0.37, 0.98))); }
         else e = once(); if (const int was = p.info.channels, is = e.info.channels; ! c.sound.channels && was != is && was > 2) r.note = (r.note.isEmpty() ? String() : r.note + ". ") + String (was) + (was > is ? " channels were folded into " + String (is) : " channels are stored as " + String (is) + ", and the added ones are silent");
     }
-    if (! r.loudness) try { r.loudness = measureFile (part, job.part (0.9, 1, "Checking")); } catch (const Cancelled&) { throw; } catch (const std::exception&) {} // the file is good, only its loudness stays unknown
+    if (! r.loudness) r.loudness = readBack (part, e, job.part (0.9, 1, "Checking"));
     job.check(); putInPlace (part, to, replace && ! (spare && *spare));
     r.file = to; r.bytes = e.bytes; r.clipped = e.clipped; r.info = e.info; return r;
 }
