@@ -10,7 +10,7 @@ They take about an hour together. Do them in this order, because each one uses w
 
 **You need:** a laptop with Windows 10 or 11, a USB sound card or USB headset with a microphone, a USB stick with nothing on it that matters, a short video from a phone, and for test 14 a computer or at least a Windows account that has never seen Yosegi.
 
-**The installer to test** is `YosegiSetup.exe` from the release rehearsal: open the run that [RELEASE-READINESS.md](RELEASE-READINESS.md#the-installer-to-test) names, and download `release` under **Artifacts**. You have to be signed in to GitHub.
+**The installer to test** is `YosegiSetup.exe` from the draft of the release, under [Releases](https://github.com/MadhurSikarwar/yosegi/releases). You have to be signed in to GitHub, because nobody else sees a draft. Without a draft, take the one from the [release rehearsal](RELEASE-READINESS.md#the-installer-to-test).
 
 **Use disposable material only.** Make a new project for these tests, and no recording that you would miss.
 
@@ -34,7 +34,7 @@ What computers have done already, on GitHub for each version, and what is left f
 - [ ] 5. Drag the phone video into the window. Its sound appears on a track. Play it with `Space`.
 - [ ] 6. `Ctrl+E`, file type **MP3**, **Export...**, and choose the desktop.
 - [ ] 7. Choose **Show in folder**, and play the MP3 in another program.
-- [ ] 8. **File, About Yosegi** says 0.1.0 Beta. **Licences** opens a text, **Source code** opens a page (before the release it says "404", because there is no tag yet).
+- [ ] 8. **File, About Yosegi** says 0.1.0 Beta. **Licences** opens a text, **Source code** opens the page of the tag `v0.1.0`.
 
 **Expected:** everything works without help, without administrator rights, and without a message that you do not understand.
 **Fails when:** it cannot be installed or started, FFmpeg cannot be installed, the video cannot be imported, or the MP3 does not play or has another length.

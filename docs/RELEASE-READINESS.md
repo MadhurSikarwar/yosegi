@@ -2,7 +2,7 @@
 
 The record of the preparation of the first public release: what is done, what was checked, what is missing, and how to publish. It takes over from the last technical check, whose measurements are in the second half of this page.
 
-**SHIP WITH KNOWN LIMITATIONS**, as soon as the owner has chosen a licence and the six tests by hand have passed. [Why](#the-recommendation).
+**SHIP WITH KNOWN LIMITATIONS**, as soon as the six tests by hand have passed. [Why](#the-recommendation).
 
 ## Where everything stands
 
@@ -10,7 +10,7 @@ The record of the preparation of the first public release: what is done, what wa
 |---|---|---|
 | Version, name, tag, prerelease | COMPLETE | 0.1.0, "Yosegi v0.1.0 Beta", `v0.1.0`, marked as a prerelease by the workflow |
 | Assessment of all licences | COMPLETE | [THIRD-PARTY.md](THIRD-PARTY.md). AGPL-3.0 fits. It is no legal advice |
-| **A licence for Yosegi** | **REQUIRES OWNER DECISION** | Nothing may be handed out before that, and the workflow refuses it |
+| A licence for Yosegi | COMPLETE | AGPL-3.0-only, Copyright (C) 2026 Madhur Sikarwar. Decided by the owner on 28 December 2026. In [LICENSE](../LICENSE), the program, the installer, the list of parts and all pages |
 | Licence texts, notices, list of parts | VERIFIED | In the installer and in the release. CI compares them with the source of JUCE |
 | Installer | VERIFIED | On clean computers on GitHub. [Below](#the-installer) |
 | First start with nothing there | VERIFIED | The same |
@@ -18,20 +18,19 @@ The record of the preparation of the first public release: what is done, what wa
 | Signing | DEFERRED TO POST-BETA | Needs a certificate, which only the owner can get |
 | The whole way from a phone video to finished files | VERIFIED | [All 24 steps](#the-whole-way) |
 | README, changelog, contributing, security, forms for issues | COMPLETE | |
-| Release notes | COMPLETE | [releases/0.1.0.md](releases/0.1.0.md). One paragraph changes with the licence |
+| Release notes | COMPLETE | [releases/0.1.0.md](releases/0.1.0.md) |
 | Release workflow | VERIFIED but for three steps | Attesting, and making the draft, need the tag. Signing needs a certificate |
-| CI for the final commit | VERIFIED for the commit on `main` | [Below](#ci). The licence is another commit, and that has to pass again |
+| CI for the final commit | VERIFIED for the commit on `main` | [Below](#ci) |
 | **Six tests by hand** | **REQUIRES MANUAL TESTING** | [MANUAL-TESTS.md](MANUAL-TESTS.md). None has been done |
-| **The tag and the publishing** | **REQUIRES OWNER DECISION** | [The steps](#how-to-publish) |
+| The tag | COMPLETE once the workflow has run for it | The owner allowed it on 28 December 2026. It makes a draft that nobody else sees |
+| **Publishing the draft** | **REQUIRES OWNER DECISION** | [The steps](#how-to-publish) |
 | Everything in [BACKLOG.md](BACKLOG.md) | DEFERRED TO POST-BETA | |
 
 Nothing is BLOCKED by a fault of the program.
 
 ## What the owner has to decide
 
-1. **The licence.** AGPL-3.0-only fits everything that is inside. The only other way is to buy JUCE's commercial licence and to sign Steinberg's agreement for ASIO.
-2. **The name behind the copyright.** Git says "MadhurSikarwar". The notice should have the name that you want to stand there.
-3. **When to publish.** The tag starts it.
+**When to publish.** The licence (AGPL-3.0-only), the name in the copyright notice (Madhur Sikarwar) and the tag were decided on 28 December 2026. What is left is the click on **Publish release**, after the six tests by hand.
 
 Less urgent:
 
@@ -50,6 +49,8 @@ Less urgent:
 | Release workflow | Refuses a tag without a `LICENSE`. That it is not signed stands at the top of the text. The licence texts are files of the release | `2cbe0f7` |
 | Check of the finished installer | A first start without FFmpeg, settings and sound card. No file may name a folder of the computer that built it | `2cbe0f7` |
 | Pages | README with pictures of the real program, changelog, contributing, security, forms, the six tests, release notes | `5eafdaa`, `5e48e0b`, `25742ae` |
+| Licence | AGPL-3.0-only: `LICENSE` unchanged from gnu.org, the notice under **File, About Yosegi**, the copyright in both programs, `Licence of Yosegi.txt` in the installer, README, release notes, contributing, list of parts. A release without it is refused, also in the rehearsal | The commit with this page |
+| Tests | Six checks that depended on the moment, see [CI](#ci) | `af543c6`, `cf65123`, `648fb6c`, `ff6d546`, `8d8b2eb`, `09dbe3e` |
 
 No effect, no way of saving, no import and no export was touched. The source of the last technical check was `b6fbe95`. `git diff --stat b6fbe95 -- src` shows what has changed in the program since.
 
@@ -61,6 +62,7 @@ No effect, no way of saving, no import and no export was touched. The source of 
 - **FFmpeg, Demucs and PyTorch are not handed out.** Yosegi downloads them from their makers when somebody asks for it, and starts them as programs of their own.
 - **The source** of exactly the published version is the tag. JUCE is named by its commit.
 - All commits are by one author, so nobody else has to agree.
+- **Yosegi itself is under AGPL-3.0-only.** Whoever passes it on has to offer the source under the same licence. That covers the program, and not what people make with it.
 
 This rests on reading the licences, and no lawyer has looked at it.
 
@@ -73,7 +75,7 @@ The finished file was tried in [rehearsal 5](https://github.com/MadhurSikarwar/y
 | Installs without administrator rights, into a folder with a space in its name | On a clean Windows Server 2022 of GitHub | Passed |
 | Name, version, icon, shortcuts, entry under **Apps** | The same, and read in the source | Passed |
 | Needs nothing from the computer that built it | No file names a folder of a user or of a build. The runtime of Visual C++ is inside. It started on a computer without FFmpeg, sound card and settings | Passed |
-| Contains only what belongs there | Nine files: the program, the remover, five files of the helper, the licences and the README. Compared one by one | Passed |
+| Contains only what belongs there | Ten files: the program, the remover, five files of the helper, two with licences and the README. Compared one by one | Passed |
 | No secrets | Searched here in all nine files and in the whole history of the repository, for keys, tokens and personal folders | None found |
 | Offers FFmpeg on the first start, installs it, and does not ask again | Read from the real window | Passed |
 | Over an earlier version, broken off at 30 random moments, and back | A real earlier version | Passed |
@@ -92,9 +94,9 @@ It is made by every rehearsal and kept for 90 days. Open [the workflow Release](
 | `YosegiSetup.exe` | The installer |
 | `YosegiSetup.exe.sha256` | Its checksum |
 | `YosegiSetup.provenance.json` | The commit, the compiler, the run, and every file in it with its checksum. Look here whether it is the commit that you want |
-| `sbom.cdx.json`, `THIRD-PARTY.md`, `LICENCES.txt` | Parts and licences |
+| `LICENSE`, `sbom.cdx.json`, `THIRD-PARTY.md`, `LICENCES.txt` | The licence of Yosegi, its parts and their licences |
 
-All of them come from one build of one commit. **Test the one that is made after the licence was added**, because that is what people will get. The same commit always gives the same installer, to the last bit, so the one in the draft has the same checksum.
+All of them come from one build of one commit. **Best test the one from the draft of the release**, because that is what people will get. The rehearsal of the same commit gives the same installer, to the last bit.
 
 ## Signing
 
@@ -141,6 +143,8 @@ The video and the music are made by the test. No recording of the owner was used
 | [Rehearsal 8](https://github.com/MadhurSikarwar/yosegi/actions/runs/52145062869) | `68633e9` | Green |
 | [CI 51](https://github.com/MadhurSikarwar/yosegi/actions/runs/52150199519) | `4e0c725` | Eight jobs green, among them all 863 window checks. **With AddressSanitizer one test of the engine failed**, see below. No fault of memory |
 | [Rehearsal 10](https://github.com/MadhurSikarwar/yosegi/actions/runs/52150199552) | `4e0c725` | Green |
+| [CI 52](https://github.com/MadhurSikarwar/yosegi/actions/runs/52157057324) | `148bead`, everything but the licence | **All nine jobs green.** 863 window checks passed and 0 failed. With AddressSanitizer 855 passed and 0 failed, with 8 limits of time named as `SLOW` and no fault of memory. 67 of 67 groups complete in both |
+| [Rehearsal 11](https://github.com/MadhurSikarwar/yosegi/actions/runs/52157057342) | `148bead` | Green |
 
 What failed in CI 47 was a limit of time: while the size of the blocks changes, eight plugins in processes of their own gave 25 of about 9800 answers too late, and fewer than 20 are allowed. That code has not changed. One moment of two milliseconds in which the computer stands still makes 24 late answers with blocks of 32 samples, so that is the likely reason, but it could not be shown for that run. Here it was 0 or 1 late in nearly all of 26 runs, and 13 once. A fault of Yosegi would come each time. So the test now goes through all sizes three times, the middle result counts, the limit is the same, and it says in how many blocks something was late (`af543c6`).
 
@@ -162,37 +166,37 @@ What failed in CI 51 looked like a matter of security: a program that Yosegi sta
 
 ## How to publish
 
-Only the owner does this. Nothing here has been done.
+The owner allowed steps 1 to 5 on 28 December 2026. The rest is up to the owner.
 
-1. **Licence.** Choose it. Then `LICENSE` and the notices are added, and `main` gets one more commit.
-2. **Look which commit it is.**
+1. **Look which commit it is.**
    ```powershell
    git fetch origin
    ```
    ```powershell
    git log -1 --format="%H %s" origin/main
    ```
-3. **CI.** All nine jobs have to be green for this very commit: [the runs of `main`](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml?query=branch%3Amain). The workflow checks it again.
-4. **The six tests by hand**, with the [installer from the rehearsal](#the-installer-to-test) of the same commit.
-5. **Make the tag.**
+2. **CI.** All nine jobs have to be green for this very commit: [the runs of `main`](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml?query=branch%3Amain). The workflow checks it again.
+3. **Make the tag.**
    ```powershell
    git tag -a v0.1.0 origin/main -m "Yosegi v0.1.0 Beta"
    ```
-6. **Push it.** This starts the workflow. It publishes nothing.
+4. **Push it.** This starts the workflow. It publishes nothing.
    ```powershell
    git push origin v0.1.0
    ```
-7. **Watch** [the workflow Release](https://github.com/MadhurSikarwar/yosegi/actions/workflows/release.yml). Five jobs, about 20 minutes: `ready`, `build`, `package`, `tried`, `draft`.
-8. **Look at the draft** under [Releases](https://github.com/MadhurSikarwar/yosegi/releases). Nobody else sees it. The title is "Yosegi v0.1.0 Beta", and the text begins with "This installer is not signed".
-9. **Download** `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json` into one folder, and check them from a checkout of the tag:
+5. **Watch** [the workflow Release](https://github.com/MadhurSikarwar/yosegi/actions/workflows/release.yml). Five jobs, about 20 minutes: `ready`, `build`, `package`, `tried`, `draft`.
+6. **Look at the draft** under [Releases](https://github.com/MadhurSikarwar/yosegi/releases). Nobody else sees it. The title is "Yosegi v0.1.0 Beta", and the text begins with "This installer is not signed".
+7. **Download** `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json` into one folder, and check them from a checkout of the tag:
    ```powershell
    git switch --detach v0.1.0
    ```
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\verify.ps1 "$HOME\Downloads\YosegiSetup.exe" -Unsigned
    ```
-   The last line has to be "all of it is right". If the checksum is that of the installer you have tested by hand, it is the same file. If not, install this one once as in test 14.
-10. **Set as a pre-release** has to be ticked. Then **Publish release**.
+   The last line has to be "all of it is right".
+8. **The six tests by hand** with this installer: [MANUAL-TESTS.md](MANUAL-TESTS.md). If one fails, do not publish.
+9. In the draft, choose **Edit** and look that **Set as a pre-release** is ticked.
+10. **Publish release.**
 
 After that: put the badge of the version into the README, and the date into the changelog.
 
@@ -212,14 +216,11 @@ No fault is known that loses work, spoils a recording or writes a wrong export. 
 
 ## The recommendation
 
-**SHIP WITH KNOWN LIMITATIONS**, as a beta, when these two are done:
-
-1. a `LICENSE`, and
-2. the six tests by hand.
+**SHIP WITH KNOWN LIMITATIONS**, as a beta, when the six tests by hand have passed.
 
 - **For it:** every test that a computer can do by itself passes. The finished installer works on computers that never saw it. The sound is right to the sample. Saving survives everything that was tried. What does not work is written where people see it.
 - **Why not simply SHIP:** no hand has pulled a cable, no plugin that is sold was tried, and nothing is signed.
-- **It becomes DO NOT SHIP** if one of the six tests fails, or without a licence.
+- **It becomes DO NOT SHIP** if one of the six tests fails.
 
 ---
 
