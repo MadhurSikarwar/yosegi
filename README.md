@@ -17,8 +17,19 @@ Yosegi was made for people who film themselves playing an instrument to a backin
 
 **Yosegi is in beta.** Version 0.1.0 is the first one for the public. Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits).
 
+## Download
+
+| System | |
+|---|---|
+| **Windows 10 or 11, 64 bit** | **[Download YosegiSetup.exe](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe)** (0.1.0 Beta, 12 MB) and its [SHA-256](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe.sha256) |
+| macOS | There is no version for macOS |
+| Linux | There is no version for Linux |
+
+Yosegi is made for Windows only. It uses parts of Windows for sound cards, for plugins and for keeping FFmpeg away from your files, and it has not been tried on anything else, also not through Wine. The installer is not signed yet, so [read how to install it](#install) first. All versions are on the [page of the releases](https://github.com/MadhurSikarwar/yosegi/releases).
+
 **Contents**
 
+- [Download](#download)
 - [What it does](#what-it-does)
 - [Install](#install)
 - [Your first song](#your-first-song)
@@ -91,8 +102,8 @@ Projects are saved as `.yosegi` files. Your recordings are never changed. A reco
 
 You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
 
-1. Download `YosegiSetup.exe` from the [releases](https://github.com/MadhurSikarwar/yosegi/releases).
-2. Compare it with the SHA-256 in the text of the release:
+1. [Download `YosegiSetup.exe`](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe).
+2. Compare it with the SHA-256 in the text of the [release](https://github.com/MadhurSikarwar/yosegi/releases/tag/v0.1.0):
 
    ```powershell
    Get-FileHash YosegiSetup.exe

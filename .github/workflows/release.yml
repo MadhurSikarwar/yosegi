@@ -48,6 +48,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           [ -s "docs/releases/$version.md" ] || fail "docs/releases/$version.md is missing. It is the text of the release"
           grep -q "\"version\": \"$version\"" docs/sbom.cdx.json || fail "The list of parts is about another version"
+          grep -q "releases/download/v$version/YosegiSetup.exe)" README.md || fail "The download link in README.md is that of another version"
           grep -q "^## Known limitations" "docs/releases/$version.md" || fail "The text of the release does not say what is not possible yet"
           # Every part in the list has to be named with its licence, and the texts have to be those of the JUCE that is built.
           python3 - <<'P' || fail "docs/THIRD-PARTY.md does not name every part"
