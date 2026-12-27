@@ -12,6 +12,7 @@ $from = Get-Content "$Files\YosegiSetup.provenance.json" -Raw | ConvertFrom-Json
 
 $to = "$work\A new folder\Yosegi"; $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Yosegi'; $env:YOSEGI_HOME = "$work\home"; New-Item -ItemType Directory $env:YOSEGI_HOME | Out-Null
 Check 'it installs' ((Run "$Files\YosegiSetup.exe" "/quiet /to `"$to`"") -eq 0); foreach ($f in $from.files) { $here = Join-Path $to $f.name.Replace('/', '\'); Check "$($f.name) is the one that was named" ((Test-Path $here) -and (Get-FileHash $here -Algorithm SHA256).Hash -eq $f.sha256) }
+$texts = Get-Content "$to\Licences.txt" -Raw -ErrorAction SilentlyContinue; foreach ($n in 'GNU AFFERO GENERAL PUBLIC LICENSE', 'VST3 SDK', 'Xiph', 'LunaSVG', 'SIL OPEN FONT LICENSE') { Check "the licences are there: $n" ($texts -and $texts.Contains($n)) }
 Check 'Windows knows which version it is' ((Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion -eq $from.version) (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion
 
 # The program itself, with its window, for some seconds.

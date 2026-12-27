@@ -65,6 +65,8 @@ jobs:
           $all = (Get-Content helper\requirements.txt -Raw) -split '(?m)^(?=[a-z0-9-]+==)'; ($all | Where-Object { $_ -match '^numpy==' }) -join '' | Set-Content one.txt; scripts\ci-run.ps1 -Log pip.log python -m pip install --require-hashes --no-deps --only-binary :all: -r one.txt; if ($LASTEXITCODE) { exit 1 }
           $env:YOSEGI_BENCH_IN = "$env:RUNNER_TEMP\in.f32"; $env:YOSEGI_BENCH_OUT = "$env:RUNNER_TEMP\sound"; python scripts/compare_stems.py make $env:YOSEGI_BENCH_IN 30; scripts\ci-run.ps1 -Log bench.log build\yosegi_tests_artefacts\Release\yosegi_tests.exe "bench: what"; if ($LASTEXITCODE) { exit 1 }
           python scripts/compare_stems.py against $env:YOSEGI_BENCH_IN $env:YOSEGI_BENCH_OUT
+      - name: The licences that the installer takes along
+        run: python scripts/licences.py build/_deps/juce-src --check
       - name: Speed, with nothing beside it
         run: scripts\ci-run.ps1 -Log speed.log build\yosegi_tests_artefacts\Release\yosegi_tests.exe speed
       - name: Window

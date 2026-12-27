@@ -37,5 +37,5 @@ This software is based in part on the work of the Independent JPEG Group.
 - **JUCE under the AGPLv3 decides.** Whoever hands out Yosegi has to offer the source of that very version, under terms that fit the AGPLv3. The GPLv3 of the ASIO SDK allows to be joined with it.
 - **The repository has no licence of its own yet.** Without one, nobody else may use the source, although it can be read, and that does not go together with handing out programs under the AGPLv3. **Choosing one is up to the owner.** AGPL-3.0 is the one that needs nothing else. Another way is JUCE's commercial licence together with Steinberg's for ASIO.
 - A release has to name the commit that it was built from. `YosegiSetup.provenance.json` does.
-- The notices of the parts have to come with the programs. The installer takes the README along, and the README leads here.
+- The texts of these licences have to come with the programs. They are in [LICENCES.txt](LICENCES.txt), which the installer puts beside Yosegi. `scripts/licences.py` collects them from the source of JUCE, and CI compares them.
 - "VST" and "ASIO" are trademarks of Steinberg Media Technologies GmbH.

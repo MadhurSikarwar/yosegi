@@ -10,6 +10,8 @@ It handles songs, vocals, drums, podcasts and instrument covers alike. It is one
 
 - [What it does](#what-it-does)
 - [Install](#install)
+- [Your first song](#your-first-song)
+- [When something goes wrong](#when-something-goes-wrong)
 - [Build from source](#build-from-source)
 - [Architecture](#architecture)
 - [Safety](#safety)
@@ -23,7 +25,7 @@ It handles songs, vocals, drums, podcasts and instrument covers alike. It is one
 
 ### Bring sound in
 
-- **Import** MP3, WAV, FLAC, AAC, M4A, OGG, Opus, AIFF, WMA and MIDI files, and the sound of MP4, MOV, MKV, AVI and WebM videos. Recordings that were moved can be found again.
+- **Import** MP3, WAV, FLAC, AAC, M4A, OGG, Opus, AIFF, WMA and MIDI files, and the sound of MP4, MOV, MKV, AVI and WebM videos. Recordings that were moved can be found again. A video whose sound begins after its picture, or has a gap, keeps its timing with **File, Preserve source timing when importing**.
 - **Record** with input meters, a count-in and punch-in. Looping keeps every pass as a take, and a clip can be split to use the best take of each part.
 - **Play** eight built-in instruments, any recording through the sampler, or your own VST3 instruments, from a MIDI keyboard or the letter keys. Notes are edited in a piano roll.
 
@@ -72,9 +74,61 @@ Projects are saved as `.yosegi` files. Your recordings are never changed. A reco
 
 ## Install
 
-Yosegi runs on Windows 10 and 11. `scripts\package.ps1` builds `YosegiSetup.exe`, a single file that installs it for the current user. It needs no administrator rights, and Yosegi can be removed again in the Windows settings. The file is not signed, so Windows warns before it runs one that came from the internet.
+**This is a beta.** Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits).
 
-**Extras.** Yosegi uses FFmpeg to read and write audio files, and Demucs for separation. **File, Set up extras** installs both. What it downloads is used only if it is, to the last bit, the file that Yosegi was tested with. An FFmpeg that is there already is used as it is if it can do the same.
+You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
+
+1. Download `YosegiSetup.exe` from the [releases](https://github.com/MadhurSikarwar/yosegi/releases).
+2. Compare it with the SHA-256 in the text of the release:
+
+   ```powershell
+   Get-FileHash YosegiSetup.exe
+   ```
+
+3. Start it. The installer is not signed yet, so Windows shows "Windows protected your PC" and an unknown publisher. If the checksum is right, choose **More info, Run anyway**.
+4. On its first start Yosegi offers to **set up extras**. You need the first one:
+
+| Extra | What for | Needed? |
+|---|---|---|
+| FFmpeg | Opening and writing audio and video files | Yes, 250 MB. If one is on this computer that can do the same, it is used |
+| Demucs | Separating a song into its instruments | Only for that. It is a download of about 3 GB with an NVIDIA card and 400 MB without, and its models come from the internet when they are first used |
+
+What is downloaded is used only if it is, to the last bit, the file that Yosegi was tested with. **File, Set up extras** brings the page back.
+
+To update, run the newer installer. To remove Yosegi, use the Windows settings. Your projects, recordings and settings stay in both cases.
+
+## Your first song
+
+You have filmed yourself playing to a backing track, and want a clean mix of both.
+
+1. **Import.** Drag the video and the backing track into the window. The sound is taken out of the video. If its sound may begin later than its picture, switch on **File, Preserve source timing when importing** before that.
+2. **Align.** Select the clip from the video, then **Align...**, and choose the backing track. Yosegi compares what both recordings have in common.
+3. **Cut.** Drag the ends of a clip to trim it, `S` splits it, and the upper corners make fades.
+4. **Clean.** Select a clip to see its spectrogram. Draw a box around a noise and lower or remove it. For the tone as a whole, **Add effect, Parametric EQ** in the panel on the right.
+5. **Take instruments out**, if you like: right-click a file under Media, then **Separate into stems...**
+6. **Mix** with the faders and the pan knobs below. **Presets** has ready-made chains of effects.
+7. **Save** with `Ctrl+S`. **File, Copy recordings next to the project** puts everything into one folder, which you can move or back up.
+8. **Export** with `Ctrl+E`: WAV with 24 bits to keep, MP3 or AAC to send, **Video (MP4)** with a cover picture to upload. Title, artist, album and cover are on the same page.
+
+Plugins: **Add effect, VST3 plugins, Find VST3 plugins** looks through the standard folder of Windows. Install only plugins that you trust.
+
+## When something goes wrong
+
+| What you see | What helps |
+|---|---|
+| Nothing can be imported or exported | **File, Set up extras** installs FFmpeg. If it says that yours cannot be shut off from your other files, let it install its own |
+| No sound | **File, Audio settings** shows the sound card. If it was unplugged, Yosegi says so and goes on when it is back |
+| The sound stutters | Choose a larger buffer in **Audio settings**, 256 or 512 samples. Many plugins in processes of their own need more |
+| A plugin crashes or does not answer | Its card says so. In the menu of the effect, **Where it runs** gives it a process of its own, so that it cannot take Yosegi with it |
+| A plugin only works in some programs | Keep it **Always inside Yosegi** in the same menu |
+| Yosegi ended in the middle of work | The next start offers the last state, which is at most some seconds old, and names a recording that was cut off |
+| A project does not open, or is not what it was | The version before is beside it, with the ending `.yosegi.bak` |
+| "Audio missing" on a clip | Right-click the file under Media, then **Locate this file...** |
+| "lies too deep" | Windows opens files with up to 259 letters in their path. Move it nearer to the drive |
+
+**Backing up.** A project is the `.yosegi` file and the recordings that it uses. **Copy recordings next to the project** brings them together. Everything in the cache can be made again from them.
+
+**Reporting a fault.** Open an [issue](https://github.com/MadhurSikarwar/yosegi/issues) and say what you did, what you expected and what happened, with your version of Windows and the sound card. Pictures help. Do not attach recordings that are not yours to share.
 
 ## Build from source
 
@@ -187,7 +241,7 @@ flowchart LR
     Y -->|"shared memory, events, pipes"| P["Hidden Yosegi for each plugin<br/>optional, off by default"]
 ```
 
-- **FFmpeg** is needed to import and export audio. It gets its files already open. It cannot open others, reach the network or start programs, and has at most 4 GB of memory. An FFmpeg build that cannot work like that runs with the user's rights, and Yosegi says so.
+- **FFmpeg** is needed to import and export audio. It gets its files already open. It cannot open others, reach the network or start programs, and has at most 4 GB of memory. An FFmpeg build that cannot work like that is not used, unless you allow it.
 - **Demucs** works in pieces, and goes on with the processor from the same place when the graphics card runs full.
 - **VST3 plugins** are tried out in a hidden process before they are used. They then run inside Yosegi, or, if you switch it on, each in a process of its own. A plugin that crashes there is heard dry and started again while the song goes on. To switch it on, open the menu for adding an effect, then **VST3 plugins, Run each in a process of its own**.
 
@@ -288,11 +342,13 @@ The version is 0.1.0.
 
 - **Plugins of other makers have hardly been tried.** Those that need a login, a dongle or a large library have not been tried at all. That is why a process of its own for each plugin is off until you switch it on, for all of them or for a single one.
 - **Nothing is signed yet**, so Windows warns about the installer.
-- **Pulling out a sound card, closing the lid and switching off the power** have only been imitated.
+- **Pulling out a sound card, closing the lid and switching off the power** have only been imitated. [What to try](docs/MANUAL-TESTS.md) takes an afternoon.
+- **Paths** with more than 259 letters cannot be opened.
 - **Stretched sound** still comes out up to 0.9 LU quieter in the tests. It was 2.3 before. That holds for clips that you stretch from now on: those in older projects sound as they did, until you switch on "Keep the level when stretching".
-- **Sound of a video that begins later than its picture** starts at once, because Yosegi knows no pictures.
+- **The timing of videos** is kept only when you ask for it. Until then, sound that begins after its picture begins at once, and gaps are closed. Yosegi says so when it notices.
+- **Very short buffers** are not for every computer. 64 samples and more at 44.1 or 48 kHz were in time in all measurements here. 32 samples at 192 kHz were not.
 
-[docs/HARDENING-4.md](docs/HARDENING-4.md) has the complete list.
+[docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md) says what was tested and how, and [docs/BACKLOG.md](docs/BACKLOG.md) what comes later.
 
 ## Documentation
 
@@ -301,10 +357,13 @@ The version is 0.1.0.
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How does it work inside, and why like that? |
 | [PLUGINS.md](docs/PLUGINS.md) | What can a faulty plugin do, and what does its own process cost? |
 | [FIDELITY.md](docs/FIDELITY.md) | What happens to sound on its way through? |
+| [RELEASE-READINESS.md](docs/RELEASE-READINESS.md) | What was tested before the beta, and what was not? |
 | [RELEASE.md](docs/RELEASE.md) | What does a release take, and how does signing work? |
 | [THIRD-PARTY.md](docs/THIRD-PARTY.md) | What is Yosegi made of, and under which licences? |
 | [HARDENING.md](docs/HARDENING.md), [2](docs/HARDENING-2.md), [3](docs/HARDENING-3.md), [4](docs/HARDENING-4.md) | What was found in four reviews, and what remains? |
 
 ## Licences
 
-Yosegi uses [JUCE](https://juce.com) under the AGPLv3, so anyone who shares a built copy must also offer its source under compatible terms. Demucs is MIT-licensed, FFmpeg is a separate program, and the IBM Plex typeface is under the SIL Open Font License.
+Yosegi uses [JUCE](https://juce.com) under the AGPLv3, so anyone who shares a built copy must also offer its source under compatible terms. FFmpeg and Demucs are separate programs under licences of their own.
+
+[docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists everything that is in Yosegi, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
