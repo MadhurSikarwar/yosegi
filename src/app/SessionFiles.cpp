@@ -24,6 +24,10 @@ void Session::leaveRecording()
 }
 void Session::replace (Project p, const File& f, bool unsaved)
 {
+    // Whatever else is still being opened was asked for before this one.
+    ++openings; if (opening) std::exchange (opening, nullptr)->cancelled = true;
+    // These are about the project that goes away now. Pressed later, they would do it to the next one.
+    std::erase_if (notices, [] (const Notice& n) { return n.action == "Save anyway" || n.action == "Undo"; });
     // Only now is the old project really gone, and its recovery copy with it.
     if (! unsaved || current->id != p.id) dropCopy(); slicing.reset(); audio.player().stop(); if (audio.recording()) leaveRecording(); plugins.closeAll(); wanted.clear(); if (referenceOn) { referenceOn = false; audio.setReference (nullptr, 0, false); } past.clear(); future.clear(); lastKey.clear(); clips.clear(); chosen.clear(); range.reset(); rangeTracks.clear(); region.reset(); lanes.clear(); peakCache.clear(); peakBytes = peaksKept = peakBytesKept = 0; current = std::make_shared<const Project> (std::move (p)); saved = unsaved ? nullptr : current; autosaved = nullptr; file = f; savedAt = {}; track = current->tracks.empty() ? "master" : current->tracks[0]->id; bars = TempoMap (*current);
     { const auto* t = current->track (track); audio.setKeyboardTrack (track, t && playsNotes (*t)); } audio.sync (*current); audio.engine().tapHash = Engine::hash (track); audio.player().seek (0); fit(); notify (everything);
@@ -80,7 +84,9 @@ void Session::open (const File& f)
 void Session::restore (Project p, const File& f, bool unsaved, const String& was, const File& copy)
 {
     keepOwnCache (p); if (! mayOpen (p.exporting.cover, f)) p.exporting.cover.clear(); struct Result { Project project; juce::StringArray missing, worn; /* damaged, but all there is */ juce::StringArray unmade; String why; /* clips that could not be prepared */ };
-    jobs.start ("Open " + p.name, [p, f, &host = plugins] (const Job& job)
+    // Projects are read side by side, and a small one is ready before a large one. What was asked for last is what counts.
+    const int mine = ++openings; if (opening) opening->cancelled = true;
+    opening = jobs.start ("Open " + p.name, [p, f, &host = plugins] (const Job& job)
     {
         Result r { p, {}, {}, {}, {} }; auto& q = r.project; int n = 0; for (int pass = 0; pass < 2; ++pass) for (auto& [id, m] : q.media)
         {
@@ -96,11 +102,11 @@ void Session::restore (Project p, const File& f, bool unsaved, const String& was
         host.tryOut (q, job.part (0.99, 1, "Trying the plugins out")); return r;
     }, [this, f, unsaved, before = current, was, copy] (const Result& r)
     {
-        auto show = [this, f, unsaved, r, was, copy] { replace (r.project, f, unsaved); onDisk = was; recovered = copy; if (copy != File()) ownCopies.insert (copy.getFullPathName()); if (f != File()) remember (f); if (! r.missing.isEmpty()) { const bool gone = ! missing().empty(); say ((gone ? "Could not find: " : "Changed since last time: ") + r.missing.joinIntoString (", ") + (gone ? ". Those clips stay silent until you show where the files are." : ""), gone, gone ? "Search a folder..." : "", [this] { if (openDialog) openDialog ("search", {}); }); }
+        auto show = [this, f, unsaved, r, was, copy, mine] { if (mine != openings) return; replace (r.project, f, unsaved); onDisk = was; recovered = copy; if (copy != File()) ownCopies.insert (copy.getFullPathName()); if (f != File()) remember (f); if (! r.missing.isEmpty()) { const bool gone = ! missing().empty(); say ((gone ? "Could not find: " : "Changed since last time: ") + r.missing.joinIntoString (", ") + (gone ? ". Those clips stay silent until you show where the files are." : ""), gone, gone ? "Search a folder..." : "", [this] { if (openDialog) openDialog ("search", {}); }); }
             if (! r.worn.isEmpty()) say ("The copies of these recordings in the cache are damaged, and the recordings are not where they were: " + r.worn.joinIntoString (", ") + ". What is left of them is played.", true, "Search a folder...", [this] { if (openDialog) openDialog ("search", {}); });
             if (! r.unmade.isEmpty()) say ("These clips could not be prepared, so they are silent: " + r.unmade.joinIntoString (", ") + ". " + r.why + ". Your edits are kept. Open the project again when that is solved.", true);
-            if (const auto far = strangePlaces (r.project, f); ! far.isEmpty() && ! r.missing.isEmpty()) askForPlaces (far, [this, f] { if (f != File()) open (f); }); tellMissingPlugins(); };
-        if (current == before) show(); else safely (show); // the old project was changed while this one loaded
+            if (const auto far = strangePlaces (r.project, f); ! far.isEmpty() && ! r.missing.isEmpty()) askForPlaces (far, [this, f] { if (f != File()) safely ([this, f] { open (f); }); /* there may be work in it by now */ }); tellMissingPlugins(); };
+        if (mine != openings) return; if (current == before) show(); else safely (show); // the old project was changed while this one loaded
     });
 }
 
