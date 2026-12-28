@@ -49,16 +49,26 @@ jobs:
         run: |
           exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); parts=4; all=""
           for i in $(seq $parts); do bash scripts/ci-run.sh "engine-$i.log" "$exe" "$i/$parts" > "said-$i.txt" & all="$all $!"; done; bad=0; for p in $all; do wait "$p" || bad=1; done; cat said-*.txt; exit $bad
-      - name: Build Yosegi
+      - name: The setup script
         if: always()
-        run: bash scripts/ci-run.sh build-app.log cmake --build build --target Yosegi -- -k 0
+        run: bash scripts/ci-run.sh helper.log python3 -m unittest -k Elsewhere tests/helper/test_setup.py
+      - name: Build Yosegi and the tests of its window
+        if: always()
+        run: bash scripts/ci-run.sh build-app.log cmake --build build --target Yosegi yosegi_window_tests -- -k 0
+      - name: Window
+        if: always()
+        run: |
+          exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1); [ -n "$exe" ] || exit 1; show=""; [ "$RUNNER_OS" = Linux ] && show="xvfb-run -a -s '-screen 0 1920x1200x24'"
+          eval bash scripts/ci-run.sh window.log $show "$exe"; code=$?; tail -1 window.log; exit $code
       - &logs
         name: Keep what was seen
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-${{ github.job }}-${{ matrix.name }}
-          path: "*.log"
+          path: |
+            *.log
+            window-output
           retention-days: 30
 
   package:

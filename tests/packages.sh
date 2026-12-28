@@ -18,7 +18,15 @@ else
     check "FFmpeg works" tools /usr/lib/yosegi; check "it starts and goes on running" runs xvfb-run -a yosegi; res=/usr/lib/yosegi; program=/usr/lib/yosegi/Yosegi; check "nothing is missing" bash -c "! ldd $program | grep 'not found'"
     check "the checksum of the AppImage fits" sums Yosegi-Linux.AppImage; rm -rf "$YOSEGI_HOME"; mkdir -p "$YOSEGI_HOME"; check "the AppImage starts and goes on running" runs xvfb-run -a "$in/Yosegi-Linux.AppImage" --appimage-extract-and-run
 fi
+# Separating songs, set up for real and tried with strokes, a drone and a voice that are made up here.
+separates()
+{
+    sh "$res/helper/setup.sh" separation --cpu || return 1; py="$YOSEGI_HOME/python/bin/python3"; mkdir -p "$work/out"; "$py" -I "$root/scripts/compare_stems.py" make "$work/in.f32" 12 && "$py" -I -u "$res/helper/separate.py" "$work/in.f32" 2 48000 htdemucs cpu 1 "$work/out" > "$work/separate.txt" 2>&1 || { tail -3 "$work/separate.txt"; return 1; }
+    "$py" -I -c "import sys, numpy as np
+x = np.fromfile(sys.argv[1] + '/in.f32', '<f4'); s = [np.fromfile(sys.argv[1] + '/out/' + n + '.f32', '<f4') for n in ('vocals', 'drums', 'bass', 'other')]
+left = 10 * np.log10(np.square(x - sum(s)).mean() / np.square(x).mean()); print('the stems differ from the song by %.1f dB' % left); sys.exit(0 if left < -15 else 1)" "$work"
+}
+if [ "$(uname -sm)" != "Darwin x86_64" ]; then check "separating songs can be set up, and works" separates; else check "it says that separating needs an Apple processor" bash -c "sh '$res/helper/setup.sh' separation --cpu | grep -q 'Apple processor'"; fi
 for f in "Licence of Yosegi.txt" "Licences.txt" "Licence of FFmpeg.txt" helper/setup.sh helper/separate.py helper/requirements.txt; do check "$f is there" test -s "$res/$f"; done; check "the licence is there, word for word" cmp "$res/Licence of Yosegi.txt" "$root/LICENSE"; check "it names no folder of the computer that built it" no_paths "$program"
-check "its setup finds its lists" sh "$res/helper/setup.sh" separation --plan --cpu
 if [ "$(uname)" != Darwin ]; then check "it can be removed" sudo apt-get remove -y yosegi; check "and what is yours stays" test -d "$YOSEGI_HOME"; check "the program is gone" test ! -e /usr/lib/yosegi/Yosegi; fi
 [ $bad = 0 ] && echo "all of it is good" || { echo "$bad PROBLEMS"; exit 1; }

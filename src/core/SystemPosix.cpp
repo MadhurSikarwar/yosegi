@@ -271,7 +271,7 @@ int fence (const juce::File& program)
 {
     const auto version = syscall (SYS_landlock_create_ruleset, nullptr, 0, LANDLOCK_CREATE_RULESET_VERSION); if (version < 1) return -1;
     constexpr juce::uint64 run = 1u << 0, writeTo = 1u << 1, readFrom = 1u << 2, list = 1u << 3; juce::uint64 all = (1u << 13) - 1; if (version >= 2) all |= 1u << 13; if (version >= 3) all |= 1u << 14; if (version >= 5) all |= 1u << 15; juce::ignoreUnused (writeTo);
-    landlock_ruleset_attr a {}; a.handled_access_fs = all; const int rules = (int) syscall (SYS_landlock_create_ruleset, &a, sizeof (a.handled_access_fs), 0); if (rules < 0) return -1; keep (rules);
+    landlock_ruleset_attr a {}; a.handled_access_fs = all; const int rules = high ((int) syscall (SYS_landlock_create_ruleset, &a, sizeof (a.handled_access_fs), 0)); if (rules < 0) return -1; // a low number is given to a file of the program
     auto allow = [&] (const char* path, juce::uint64 what) { const int fd = ::open (path, O_PATH | O_CLOEXEC); if (fd < 0) return; struct stat s {}; if (fstat (fd, &s) == 0 && ! S_ISDIR (s.st_mode)) what &= run | readFrom; landlock_path_beneath_attr p {}; p.allowed_access = what; p.parent_fd = fd; syscall (SYS_landlock_add_rule, rules, LANDLOCK_RULE_PATH_BENEATH, &p, 0); shut (fd); };
     for (auto* d : { "/usr/lib", "/usr/lib64", "/usr/local/lib", "/lib", "/lib64" }) allow (d, run | readFrom | list); for (auto* d : { "/etc/ld.so.cache", "/dev/null", "/dev/urandom", "/sys/devices/system/cpu", "/proc/cpuinfo", "/proc/meminfo", "/usr/share/fonts", "/etc/fonts" }) allow (d, readFrom | list);
     allow (raw (program.getParentDirectory().getFullPathName()), run | readFrom | list); return rules;

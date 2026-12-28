@@ -72,7 +72,7 @@ case "$system-$machine" in
     *) say "Separating songs is not possible on this kind of computer ($system, $machine). Everything else in Yosegi works."; exit 1;;
 esac
 [ "$system-$machine" = Linux-x86_64 ] && [ -z "$cpu" ] && command -v nvidia-smi > /dev/null && nvidia-smi -L > /dev/null 2>&1 && { kind=cu126-linux; room=14; }
-[ "$plan" ] || mkdir -p "$data"; free=$(df -Pk "$data" 2> /dev/null | awk 'NR == 2 { print int($4 / 1048576) }'); [ "$free" ] && [ "$free" -lt $room ] && { say "There is not enough room in $data. Separation needs about $room GB."; exit 1; }
+[ "$plan" ] || mkdir -p "$data"; free=$(df -Pk "$data" 2> /dev/null | awk 'NR == 2 { print int($4 / 1048576) }'); [ -z "$plan" ] && [ "$free" ] && [ "$free" -lt $room ] && { say "There is not enough room in $data. Separation needs about $room GB."; exit 1; }
 
 # Two at once would write into the same files. The second one waits here until the first one is done.
 if [ -z "$plan" ]; then while ! mkdir "$data/setup.lock" 2> /dev/null; do other=$(cat "$data/setup.lock/id" 2> /dev/null); if [ "$other" ] && ! kill -0 "$other" 2> /dev/null; then rm -rf "$data/setup.lock"; continue; fi; say "Separation is being set up already. Waiting for that..."; sleep 5; done; echo $$ > "$data/setup.lock/id"; trap 'rm -rf "$data/setup.lock"' EXIT; trap 'exit 1' INT TERM HUP; fi

@@ -109,6 +109,17 @@ TEST ("cage: a program in it can use its files and nothing else")
     }
     ear.close(); setEnv ("YOSEGI_TEST_SECRET", ""); CHECK (Process ({ self, "child:prisoner" }, std::make_unique<Cage>().get()).started()); { Open o; const Cage c; const Process p ({ self, "child:prisoner" }, &c); CHECK (! p.started() && p.failure() == Process::Failure::notContained); }
 }
+TEST ("cage: a program starts in it with any number of files")
+{
+    // Each file gets a number of its own in there, and none of them may take that of something that is still needed on the way.
+    const auto d = folder().getChildFile ("numbers"); d.createDirectory(); const auto tool = File (toolPath ("ffmpeg")); juce::StringArray wrong;
+    for (int inputs = 0; inputs < 9; ++inputs) for (const bool out : { false, true })
+    {
+        Cage c; bool right = true; for (int i = 0; i < inputs; ++i) { const auto f = d.getChildFile (String (i)); f.replaceWithText ("x"); right = right && c.read (f) == i + 3; } if (out) right = right && c.write (d.getChildFile ("out"), false) == inputs + 3;
+        Process p ({ tool.getFullPathName(), "-hide_banner", "-version" }, &c); if (! right || ! p.started() || p.exitCode (20000) != 0) wrong.add (String (inputs) + (out ? " and one to write: " : ": ") + p.detail());
+    }
+    that (wrong.isEmpty(), "with 0 to 8 files", wrong.joinIntoString ("; "), __LINE__);
+}
 TEST ("cage: every format is read and written as it is without it")
 {
     const auto d = folder().getChildFile ("formats"); d.createDirectory(); const auto pic = d.getChildFile ("cover.png").getFullPathName(), src = d.getChildFile ("src.wav").getFullPathName(), six = d.getChildFile ("six.wav").getFullPathName();

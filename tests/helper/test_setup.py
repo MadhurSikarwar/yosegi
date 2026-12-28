@@ -256,5 +256,51 @@ class Started(unittest.TestCase):
             self.assertIn("would download: https://github.com/GyanD/codexffmpeg/", said)
 
 
+@unittest.skipUnless(sys.platform != "win32", "for Linux and macOS")
+class Elsewhere(unittest.TestCase):
+    """The same for helper/setup.sh."""
+
+    SHELL = SCRIPT.with_name("setup.sh")
+
+    def fetch(self, body: bytes, digest: str, most: int = 3_000_000, port: int | None = None, path: str = os.environ.get("PATH", "")):
+        kind = type("Now", (Shaky,), {"body": body, "most": most, "asked": []})
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), kind)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        text = self.SHELL.read_text(encoding="utf-8")
+        # The functions as they are, only that a server in here is allowed to speak http.
+        parts = text[text.index("say() {") : text.index('if [ "$part" = ffmpeg ]')] + text[text.index("# A part of a file.") : text.index("# Runs pip and puts")]
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                to = Path(d) / "a file"
+                r = subprocess.run(["sh", "-c", parts.replace("=https", "=http,https") + f"\nget_file Python http://127.0.0.1:{port or server.server_port}/x '{to}' {len(body)} {digest}\necho and on\n"], capture_output=True, timeout=300, env={**os.environ, "YOSEGI_PAUSE": "0", "PATH": path})
+                return r.returncode, r.stdout.decode().splitlines(), to.read_bytes() if to.exists() else None, kind.asked
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_a_connection_that_breaks_off_goes_on_from_there(self):
+        body = bytes(range(256)) * 40000
+        code, said, got, asked = self.fetch(body, hashlib.sha256(body).hexdigest())
+        self.assertEqual((code, said[-1], got == body, asked), (0, "and on", True, [0, 3_000_000, 6_000_000, 9_000_000]), said)
+
+    def test_another_file_is_thrown_away(self):
+        code, said, got, _ = self.fetch(b"yosegi " * 1000, "0" * 64)
+        self.assertEqual((code, got), (1, None), said)
+        self.assertIn("thrown away", said[-1])
+
+    def test_without_a_connection_it_says_so(self):
+        code, said, got, _ = self.fetch(b"abc", "0" * 64, port=9)
+        self.assertEqual((code, got), (1, None), said)
+        self.assertIn("Check the connection to the internet", said[-1])
+
+    def test_it_says_what_it_would_do(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run(["sh", str(self.SHELL), "separation", "--plan", "--cpu"], capture_output=True, timeout=60, env={**os.environ, "YOSEGI_HOME": d})
+            said = r.stdout.decode()
+            self.assertEqual(r.returncode, 0, said + r.stderr.decode())
+            self.assertIn("would download: https://github.com/astral-sh/python-build-standalone/", said)
+            self.assertEqual(os.listdir(d), [])
+
+
 if __name__ == "__main__":
     unittest.main()
