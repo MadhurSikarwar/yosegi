@@ -68,6 +68,7 @@ TEST ("timing: a gap in the middle")
 {
     struct Way { const char *name, *codec; }; for (auto& w : { Way { "gap.mp4", "aac" }, { "gap.mkv", "aac" }, { "gap pcm.mkv", "pcm_s16le" }, { "gap.webm", "libopus" } })
     {
+        if (String (w.name).endsWith ("webm") && ! runTool ({ toolPath ("ffmpeg"), "-hide_banner", "-encoders" }, {}).contains ("libvpx")) { printf ("     not tried: this FFmpeg makes no videos for %s\n", w.name); continue; }
         auto after = hole; after.addArray ({ "-c:a", w.codec }); if (String (w.name).endsWith ("webm")) after.addArray ({ "-c:v", "libvpx", "-deadline", "realtime" }); const auto f = video (w.name, {}, after);
         lie (timed (f), { 0, 1, 2, 4, 5 }, String (w.name) + ": what follows is where it was", __LINE__); that (beepsIn (importMedia (f, SR, {}).source)[3] < 3.1, "without the setting it follows at once, as before", "", __LINE__);
         // The gap is silent, and there is no click where it begins.
