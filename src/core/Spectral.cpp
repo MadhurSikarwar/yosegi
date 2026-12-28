@@ -82,7 +82,7 @@ static void applyShaped (float* data, int ch, int64 frames, double sr, const Spe
     struct Run { int64 first, last; std::array<float, listen> near[2] {}; int heard[2] {}; double side[2] { -1, -1 }; }; std::vector<std::vector<Run>> runs (e.heal ? H : 0);
     if (e.heal)
     {
-        for (int64 k = k0; k < k1; ++k) if (weigh (k)) for (size_t i = 0; i < H; ++i) if (w[i] > 0) { auto& r = runs[i]; if (r.empty() || r.back().last < k - 2 * skip - listen) r.push_back ({ k, k }); else r.back().last = k; }
+        for (int64 k = k0; k < k1; ++k) if ((k & 63) == 0 && cancelled && cancelled()) return; else if (weigh (k)) for (size_t i = 0; i < H; ++i) if (w[i] > 0) { auto& r = runs[i]; if (r.empty() || r.back().last < k - 2 * skip - listen) r.push_back ({ k, k }); else r.back().last = k; }
         for (int64 k = k0 - skip - listen; k < k1 + skip + listen; ++k)
         {
             if ((k & 63) == 0 && cancelled && cancelled()) return; const int64 centre = a + k * hop + N / 2; if (centre < N / 4 || centre > frames - N / 4) continue; bool wanted = false; for (auto& v : runs) for (auto& r : v) wanted |= (k <= r.first - skip && k > r.first - skip - listen) || (k >= r.last + skip && k < r.last + skip + listen); if (! wanted) continue; look (k); measure();
