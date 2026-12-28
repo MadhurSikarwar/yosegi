@@ -22,10 +22,12 @@ Yosegi was made for people who film themselves playing an instrument to a backin
 | System | |
 |---|---|
 | **Windows 10 or 11, 64 bit** | **[Download YosegiSetup.exe](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe)** (0.1.0 Beta, 12 MB) and its [SHA-256](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe.sha256) |
-| macOS | There is no version for macOS |
-| Linux | There is no version for Linux |
+| Linux | In preparation, not released yet. A `.deb` for Ubuntu, Debian and Mint, and an AppImage for all others |
+| macOS | **Experimental: it may or may not work.** Not released yet, and nobody has tried it on a real Mac so far |
 
-Yosegi is made for Windows only. It uses parts of Windows for sound cards, for plugins and for keeping FFmpeg away from your files, and it has not been tried on anything else, also not through Wine. The installer is not signed yet, so [read how to install it](#install) first. All versions are on the [page of the releases](https://github.com/MadhurSikarwar/yosegi/releases).
+Yosegi is made and tested for Windows first. **The version for the Mac comes without any promise.** If it does not start, or something in it goes wrong, [tell us what you saw](https://github.com/MadhurSikarwar/yosegi/issues), and keep copies of your recordings. macOS also warns before the first start, because Yosegi is not signed with a certificate from Apple.
+
+The installer is not signed yet, so [read how to install it](#install) first. All versions are on the [page of the releases](https://github.com/MadhurSikarwar/yosegi/releases).
 
 **Contents**
 

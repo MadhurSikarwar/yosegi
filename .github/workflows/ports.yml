@@ -28,6 +28,7 @@ jobs:
           - { name: a Mac with Intel, on: macos-15-intel }
     name: tests on ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
+    continue-on-error: ${{ contains(matrix.on, 'macos') }} # the version for the Mac is experimental, so it holds up nothing
     timeout-minutes: 60
     steps:
       - &checkout
@@ -82,6 +83,7 @@ jobs:
           - { name: macOS, on: macos-15-intel, more: "-DCMAKE_OSX_ARCHITECTURES='arm64;x86_64'" }
     name: package for ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
+    continue-on-error: ${{ contains(matrix.on, 'macos') }} # the version for the Mac is experimental, so it holds up nothing
     timeout-minutes: 75
     steps:
       - *checkout
@@ -123,6 +125,7 @@ jobs:
           - { name: a Mac with Intel, on: macos-15-intel, from: macOS }
     name: installed on ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
+    continue-on-error: ${{ contains(matrix.on, 'macos') }} # the version for the Mac is experimental, so it holds up nothing
     timeout-minutes: 30
     steps:
       - *checkout

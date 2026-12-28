@@ -14,6 +14,9 @@ P
 who="${APPLE_IDENTITY:--}"; how=(--force --sign "$who"); [ "$who" = - ] || how+=(--options runtime --timestamp); codesign "${how[@]}" "$in/MacOS/ffmpeg" "$in/MacOS/ffprobe"; codesign "${how[@]}" --entitlements "$stage/rights.plist" "$stage/Yosegi.app"; codesign --verify --deep --strict "$stage/Yosegi.app"
 mkdir "$stage/window"; mv "$stage/Yosegi.app" "$stage/window/"; ln -s /Applications "$stage/window/Applications"
 [ "$who" = - ] && cat > "$stage/window/Read me first.txt" <<'T'
+This version for the Mac is experimental: it may or may not work.
+Keep copies of your recordings, and tell us what goes wrong: https://github.com/MadhurSikarwar/yosegi/issues
+
 1. Drag Yosegi onto the folder Applications beside it.
 2. Open Applications and double-click Yosegi.
 
