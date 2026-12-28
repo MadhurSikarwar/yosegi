@@ -35,13 +35,17 @@ try {
         "     version $($p.version), commit $($p.commit)$(if ($p.changed) { ', WITH CHANGES THAT ARE NOT IN IT' }), $($p.compiler)"; if ($p.changed) { $script:bad++ }
     } else { $script:bad++; 'FAIL there is no provenance beside it' }
     foreach ($n in 'Yosegi.exe', 'Remove Yosegi.exe') { if ($have.ContainsKey($n)) { $x = Join-Path $tmp $n; [IO.File]::WriteAllBytes($x, $have[$n]); Signature $x $n } else { $script:bad++; "FAIL $n is missing" } }
-    # The scripts and lists that it installs are those of the source.
+    # The scripts and lists that it installs are those of the source. Those for Linux and macOS stay out of it.
     if ((Test-Path "$root\helper") -and (Test-Path "$root\docs\sbom.cdx.json")) {
-        foreach ($f in Get-ChildItem "$root\helper" -File | Where-Object Name -match '\.(py|ps1|txt)$') { $n = "helper/$($f.Name)"; Say "$n is that of the source" ($have.ContainsKey($n) -and (Sha $have[$n]) -eq (Sha ([IO.File]::ReadAllBytes($f.FullName)))) }
+        $others = @(Get-ChildItem "$root\helper" -File | Where-Object Name -match '(\.sh|-(linux|mac)\.txt)$'); foreach ($f in $others) { Say "helper/$($f.Name) is not in it, as it is for another system" (-not $have.ContainsKey("helper/$($f.Name)")) }
+        foreach ($f in Get-ChildItem "$root\helper" -File | Where-Object { $_.Name -match '\.(py|ps1|txt)$' -and $_.Name -notin $others.Name }) { $n = "helper/$($f.Name)"; Say "$n is that of the source" ($have.ContainsKey($n) -and (Sha $have[$n]) -eq (Sha ([IO.File]::ReadAllBytes($f.FullName)))) }
         # Every checksum that is used to download something is in the list of parts, and the other way round.
         $bom = Get-Content "$root\docs\sbom.cdx.json" -Raw | ConvertFrom-Json; $known = @($bom.components | ForEach-Object { $_.hashes | ForEach-Object content; $_.properties | ForEach-Object value }) | Where-Object { $_ -match '^[0-9a-f]{64}$' } | Sort-Object -Unique
-        $used = @(foreach ($n in $have.Keys | Where-Object { $_ -like 'helper/*' }) { [regex]::Matches([Text.Encoding]::UTF8.GetString($have[$n]), '(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])') | ForEach-Object Value }) | Sort-Object -Unique
-        Say "the $($used.Count) checksums of what it downloads are those in the list of parts" ((@($known) -join '|') -eq ($used -join '|')) "$(@($known).Count) in the list"
+        function Sums([string]$text) { [regex]::Matches($text, '(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])') | ForEach-Object Value }
+        $used = @(foreach ($n in $have.Keys | Where-Object { $_ -like 'helper/*' }) { Sums ([Text.Encoding]::UTF8.GetString($have[$n])) }) | Sort-Object -Unique; $missing = @($used | Where-Object { $_ -notin $known })
+        Say "the $($used.Count) checksums of what it downloads are in the list of parts" ($used.Count -gt 0 -and $missing.Count -eq 0) ($missing -join ', ')
+        $every = @($used; foreach ($f in $others) { Sums ([IO.File]::ReadAllText($f.FullName)) }) | Sort-Object -Unique
+        Say "the list names nothing that no system downloads, and leaves nothing out" ((@($known) -join '|') -eq (@($every) -join '|')) "$(@($known).Count) in the list, $(@($every).Count) used"
     }
 }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
