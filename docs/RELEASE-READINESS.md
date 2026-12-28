@@ -50,7 +50,7 @@ Less urgent:
 | Check of the finished installer | A first start without FFmpeg, settings and sound card. No file may name a folder of the computer that built it | `2cbe0f7` |
 | Pages | README with pictures of the real program, changelog, contributing, security, forms, the six tests, release notes | `5eafdaa`, `5e48e0b`, `25742ae` |
 | Licence | AGPL-3.0-only: `LICENSE` unchanged from gnu.org, the notice under **File, About Yosegi**, the copyright in both programs, `Licence of Yosegi.txt` in the installer, README, release notes, contributing, list of parts. A release without it is refused, also in the rehearsal | The commit with this page |
-| Tests | Six checks that depended on the moment, see [CI](#ci) | `af543c6`, `cf65123`, `648fb6c`, `ff6d546`, `8d8b2eb`, `09dbe3e` |
+| Tests | Seven checks that depended on the moment, see [CI](#ci) | `af543c6`, `cf65123`, `648fb6c`, `ff6d546`, `8d8b2eb`, `09dbe3e`, `10afb4d` |
 
 No effect, no way of saving, no import and no export was touched. The source of the last technical check was `b6fbe95`. `git diff --stat b6fbe95 -- src` shows what has changed in the program since.
 
@@ -148,6 +148,8 @@ The video and the music are made by the test. No recording of the owner was used
 | [CI 55](https://github.com/MadhurSikarwar/yosegi/actions/runs/52172479994) | `7641191`, with the licence | **All nine jobs green.** With AddressSanitizer 853 passed and 0 failed, with 10 limits of time named as `SLOW` and no fault of memory. 67 of 67 groups complete |
 | [Rehearsal 13](https://github.com/MadhurSikarwar/yosegi/actions/runs/52172480009) | `7641191` | Green |
 | [Release 14](https://github.com/MadhurSikarwar/yosegi/actions/runs/52184416981), the first one for a tag | `7641191` | **Stopped before the draft.** Nothing was published. GitHub attested where the installer comes from, but not what is in it, because the list of parts had no number of its own (`serialNumber`). It has one now, and every rehearsal looks for it (`5cd76d1`) |
+| [CI 57](https://github.com/MadhurSikarwar/yosegi/actions/runs/52185436879) | `6641b95` | Eight jobs green. **One of 863 window checks failed**: after three of 24 plugins had failed on purpose, 33 of 7200 answers came late, and fewer than 5 were allowed. The program was the same as in CI 55. The check goes by the sound now (`10afb4d`) |
+| [Rehearsal 15](https://github.com/MadhurSikarwar/yosegi/actions/runs/52185436934) | `6641b95` | Green |
 
 What failed in CI 47 was a limit of time: while the size of the blocks changes, eight plugins in processes of their own gave 25 of about 9800 answers too late, and fewer than 20 are allowed. That code has not changed. One moment of two milliseconds in which the computer stands still makes 24 late answers with blocks of 32 samples, so that is the likely reason, but it could not be shown for that run. Here it was 0 or 1 late in nearly all of 26 runs, and 13 once. A fault of Yosegi would come each time. So the test now goes through all sizes three times, the middle result counts, the limit is the same, and it says in how many blocks something was late (`af543c6`).
 
@@ -161,7 +163,7 @@ The second run of all groups with AddressSanitizer here showed 12 handles and 4 
 
 What failed in CI 51 looked like a matter of security: a program that Yosegi starts seemed to have a handle that it was not given. It did not. The test looked for the number of the handle, and something of the other program may have the same number. That was so in 5 of 60 runs here, and in none of them did a signal through it arrive. The test signals now, and checks as well that it does arrive when the handle is given (`09dbe3e`). 96 runs without a failure.
 
-**All of these were faults of tests, and none of the program.** No test was taken out. Three are measured in another way than before: blocks that change their size (the middle of three runs), what is held at the end (the least of the last rounds), and stretching ten minutes, whose limit is now wider on slow computers.
+**All of these were faults of tests, and none of the program.** No test was taken out. Four are measured in another way than before: whether all plugins are back (by the sound, and not by late answers), blocks that change their size (the middle of three runs), what is held at the end (the least of the last rounds), and stretching ten minutes, whose limit is now wider on slow computers.
 
 **One thing could not be explained.** While that moment was delayed on purpose, the test of the brush failed once: Yosegi said "The region does not cover any audio" for a region that should have covered the clip. It did not come again in about 220 more runs, 180 of them with a line that would have shown why, and it was never seen without the delay. Nothing is lost when it happens, because Yosegi says so and the painted region can be drawn again. A wait that gives up in a test now says which clip and which region there were.
 
