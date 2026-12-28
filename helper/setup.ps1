@@ -1,16 +1,41 @@
 # Installs what Yosegi uses besides itself. The app runs this when you ask it to; you can also run it by hand.
 # Safe to run again: it only adds what is missing. -Plan only says what it would do.
-# Usage: powershell -ExecutionPolicy Bypass -File setup.ps1 [-Part all|ffmpeg|separation] [-Cpu] [-Plan] [-Update]
+# Usage: powershell -ExecutionPolicy Bypass -File setup.ps1 [-Part all|ffmpeg|separation] [-Cpu] [-Plan] [-Update] [-Own]
 #   -Cpu does without the graphics card, and -Update puts the versions that Yosegi is tested with in the place of older ones that work.
-param([ValidateSet('all', 'ffmpeg', 'separation')][string]$Part = 'all', [switch]$Cpu, [switch]$Plan, [switch]$Update)
+#   -Own wants the FFmpeg that Yosegi is tested with, whatever else there is on the computer. The installer asks for that, so that it is the same everywhere.
+param([ValidateSet('all', 'ffmpeg', 'separation')][string]$Part = 'all', [switch]$Cpu, [switch]$Plan, [switch]$Update, [switch]$Own)
 $ErrorActionPreference = 'Continue'
 
 function Test-Tool($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
-function Invoke-Step([string]$what, [string]$exe, [string[]]$with) {
+function Get-Quoted([string[]]$with) { ($with | ForEach-Object { if ($_ -eq '' -or $_ -match '[\s"]') { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' } else { $_ } }) -join ' ' }
+# Runs a program, passes on what it says, and says something itself when it is silent for long. Whoever waits for this script gives it up after ten minutes without a word, and a slow connection takes longer than that for a large file.
+function Invoke-Step([string]$what, [string]$exe, [string[]]$with, [int]$every = 20) {
     "$what..."
     if ($Plan) { "  would run: $exe $($with -join ' ')"; return }
-    & $exe @with 2>&1 | ForEach-Object { $l = "$_".Trim(); if ($l.Length -gt 3 -and $l -match '[A-Za-z]{3}') { $l } }
-    if ($LASTEXITCODE -ne 0) { "Failed: $what"; exit 1 }
+    $said = [IO.Path]::GetTempFileName(); $wrong = [IO.Path]::GetTempFileName(); $streams = @()
+    try {
+        $p = Start-Process $exe (Get-Quoted $with) -NoNewWindow -PassThru -RedirectStandardOutput $said -RedirectStandardError $wrong; $null = $p.Handle # without that there is no exit code later
+        $streams = $said, $wrong | ForEach-Object { [IO.StreamReader]::new([IO.File]::Open($_, 'Open', 'Read', 'ReadWrite')) }; $rest = '', ''; $begun = Get-Date; $last = $begun
+        while ($true) {
+            $over = $p.HasExited
+            for ($k = 0; $k -lt 2; $k++) { $lines = ($rest[$k] + $streams[$k].ReadToEnd()) -split "\r?\n|\r"; $rest[$k] = if ($over) { '' } else { $lines[-1] }; foreach ($l in $(if ($over) { $lines } elseif ($lines.Count -gt 1) { $lines[0..($lines.Count - 2)] })) { $l = "$l".Trim(); if ($l.Length -gt 3 -and $l -match '[A-Za-z]{3}') { $l; $last = Get-Date } } }
+            if ($over) { break }
+            if (((Get-Date) - $last).TotalSeconds -ge $every) { $m = [int][math]::Floor(((Get-Date) - $begun).TotalMinutes); "$what, $(if ($m -lt 1) { 'less than a minute' } elseif ($m -eq 1) { '1 minute' } else { "$m minutes" }) so far..."; $last = Get-Date }
+            Start-Sleep -Milliseconds 300
+        }
+        $p.WaitForExit(); $code = $p.ExitCode
+    } catch { "$($_.Exception.Message)"; $code = 1 } finally { $streams | ForEach-Object { $_.Dispose() }; Remove-Item $said, $wrong -ErrorAction SilentlyContinue }
+    if ($code -ne 0) { "Failed: $what"; exit 1 }
+}
+# Fetches one file and says how far it is. A connection that breaks off goes on from where it was, also the next time somebody tries. It is given up when three tries in a row bring nothing. curl is part of Windows.
+function Get-File([string]$what, [string]$url, [string]$to, [long]$bytes, [string]$proto = '=https', [int]$pause = 3) {
+    $mb = { param($n) [int][math]::Floor($n / 1e6) }; $size = { if (Test-Path $to) { (Get-Item $to).Length } else { 0 } }; $shown = -1; $nothing = 0
+    while ($true) {
+        $have = & $size; if ($have -gt $bytes) { Remove-Item $to; $have = 0 }; if ($have -eq $bytes -or $nothing -ge 3) { return }
+        $p = Start-Process "$env:SystemRoot\System32\curl.exe" (Get-Quoted @('-sSfL', '--proto', $proto, '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '-C', "$have", '-o', $to, $url)) -NoNewWindow -PassThru; $null = $p.Handle
+        while (-not $p.HasExited) { Start-Sleep -Milliseconds 400; $n = & $mb (& $size); if ($n -ne $shown -and $n -gt 0) { "Downloading $what, $n of $(& $mb $bytes) MB"; $shown = $n } }
+        $now = & $size; if ($now -eq $bytes) { return }; if ($now -gt $have) { $nothing = 0 } else { $nothing++ }; if ($nothing -lt 3) { $(if ($now -gt 0) { 'The connection was lost. Going on from there...' } else { 'There is no connection. Trying again...' }); Start-Sleep $pause }
+    }
 }
 function Install-Package([string]$what, [string]$id) {
     if (-not (Test-Tool winget)) { if ($Plan) { "$what is missing. winget would install it, but that is missing too."; return }; "$what is missing, and so is winget, which would install it. Update 'App Installer' in the Microsoft Store, then try again."; exit 1 }
@@ -20,17 +45,16 @@ function Install-Package([string]$what, [string]$id) {
 $data = if ($env:YOSEGI_HOME) { $env:YOSEGI_HOME } else { Join-Path $env:USERPROFILE '.yosegi' }
 
 # FFmpeg is taken as it is if there is one that can do all that Yosegi asks of it. Otherwise the version that Yosegi is tested with is downloaded, and used only if it is that file to the last bit.
-$version = '9.1'; $sha = 'f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48'
+$version = '9.1'; $sha = 'f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48'; $bytes = 264268459
 function Test-FFmpeg([string]$exe) { if (-not (Test-Path $exe) -or -not (Test-Path (Join-Path (Split-Path $exe) 'ffprobe.exe'))) { return $false }; $said = (& $exe -hide_banner -version 2>$null) -join ' '; [bool]($LASTEXITCODE -eq 0 -and -not ('soxr', 'mp3lame', 'opus' | Where-Object { $said -notmatch "--enable-lib$_" })) }
 function Install-FFmpeg {
     $to = Join-Path $data 'ffmpeg'; $new = "$to.new"; $zip = Join-Path $data "ffmpeg-$version.zip"; $url = "https://github.com/GyanD/codexffmpeg/releases/download/$version/ffmpeg-$version-full_build.zip"
-    "Downloading FFmpeg $version, 250 MB..."; if ($Plan) { "  would download: $url"; return }
+    "Downloading FFmpeg $version, $([int]($bytes / 1e6)) MB..."; if ($Plan) { "  would download: $url"; return }
     $drive = Get-PSDrive -Name (Split-Path $data -Qualifier).TrimEnd(':') -ErrorAction SilentlyContinue; if ($drive -and $drive.Free -lt 1GB) { "There is not enough room on drive $($drive.Name). FFmpeg needs about 1 GB while it is installed."; exit 1 }
     New-Item -ItemType Directory -Force $data | Out-Null; $right = { (Test-Path $zip) -and (Get-FileHash $zip -Algorithm SHA256).Hash -eq $sha }
     if (-not (& $right)) {
-        # curl is part of Windows. It goes on where an earlier try was broken off.
-        for ($i = 0; $i -lt 2 -and -not (& $right); $i++) { if ($i) { Remove-Item $zip -ErrorAction SilentlyContinue }; & "$env:SystemRoot\System32\curl.exe" -sSfL --proto '=https' --retry 5 --retry-delay 2 -C - -o $zip $url 2>&1 | ForEach-Object { "$_" } }
-        if (-not (& $right)) { Remove-Item $zip -ErrorAction SilentlyContinue; 'FFmpeg could not be downloaded, or it was not the file that was expected. Check the connection, then try again.'; exit 1 }
+        Get-File 'FFmpeg' $url $zip $bytes; if ((Test-Path $zip) -and (Get-Item $zip).Length -eq $bytes -and -not (& $right)) { Remove-Item $zip; Get-File 'FFmpeg' $url $zip $bytes } # whole, but another file: once more from the beginning
+        if (-not (& $right)) { if ((Test-Path $zip) -and (Get-Item $zip).Length -eq $bytes) { Remove-Item $zip; 'What was downloaded is not the FFmpeg that was expected, so it was thrown away.' } else { 'FFmpeg could not be downloaded. Check the connection to the internet, then try again. What is there already is kept.' }; exit 1 }
     }
     'Unpacking FFmpeg...'; if (Test-Path $new) { Remove-Item $new -Recurse -Force }; New-Item -ItemType Directory $new | Out-Null; Add-Type -AssemblyName System.IO.Compression.FileSystem; $a = [IO.Compression.ZipFile]::OpenRead($zip)
     try { foreach ($n in 'bin/ffmpeg.exe', 'bin/ffprobe.exe', 'LICENSE') { $e = $a.GetEntry("ffmpeg-$version-full_build/$n"); if ($e) { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $new (Split-Path $n -Leaf))) } } } finally { $a.Dispose() }
@@ -39,6 +63,7 @@ function Install-FFmpeg {
 }
 if ($Part -ne 'separation') {
     $found = @((Join-Path $data 'ffmpeg\ffmpeg.exe')) + @(Get-Command ffmpeg.exe -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object Source) + @(Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ffmpeg.exe')
+    if ($Own) { $found = @($found[0] | Where-Object { (Test-Path $_) -and "$(& $_ -hide_banner -version 2>$null | Select-Object -First 1)" -match "^ffmpeg version $([regex]::Escape($version))[- ]" }) }
     if (-not $Update -and ($found | Where-Object { Test-FFmpeg $_ } | Select-Object -First 1)) { 'FFmpeg is ready' } else { Install-FFmpeg }
 }
 if ($Part -eq 'ffmpeg') { exit 0 }

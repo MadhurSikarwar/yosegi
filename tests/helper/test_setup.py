@@ -1,0 +1,134 @@
+"""Tests of the parts of helper/setup.ps1 that have to work on every connection. Nothing comes from the internet: a server in here breaks off, is silent or hands out something else.
+
+Run with: python -m unittest discover -s tests/helper
+"""
+import hashlib
+import http.server
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[2] / "helper" / "setup.ps1"
+# Takes the functions out of the script as they are, without running the rest of it.
+HEAD = f"""$ErrorActionPreference = 'Continue'; $Plan = $false
+$tree = [Management.Automation.Language.Parser]::ParseFile('{SCRIPT}', [ref]$null, [ref]$null)
+foreach ($f in $tree.FindAll({{ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }}, $false)) {{ . ([scriptblock]::Create($f.Extent.Text)) }}
+"""
+
+
+def run(text: str) -> tuple[int, list[str], float]:
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "part.ps1"
+        f.write_text(HEAD + text, encoding="utf-8-sig")
+        t = time.monotonic()
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(f)], capture_output=True, timeout=120)
+        return r.returncode, [line for line in r.stdout.decode("utf-8", "replace").splitlines() if line.strip()], time.monotonic() - t
+
+
+class Shaky(http.server.BaseHTTPRequestHandler):
+    """Hands out `body`, but only `most` bytes of it for each question."""
+
+    body, most, asked = b"", 0, []
+
+    def do_GET(self):
+        m = re.fullmatch(r"bytes=(\d+)-", self.headers.get("Range", ""))
+        at = int(m[1]) if m else 0
+        type(self).asked.append(at)
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Length", str(len(self.body) - at))
+        if m:
+            self.send_header("Content-Range", f"bytes {at}-{len(self.body) - 1}/{len(self.body)}")
+        self.end_headers()
+        self.wfile.write(self.body[at : at + self.most])
+        self.wfile.flush()
+        self.close_connection = True
+
+    def log_message(self, *_):
+        pass
+
+
+@unittest.skipUnless(sys.platform == "win32", "for Windows")
+class Fetching(unittest.TestCase):
+    def fetch(self, body: bytes, most: int, bytes_: int, before: bytes = b"", port: int | None = None):
+        kind = type("Now", (Shaky,), {"body": body, "most": most, "asked": []})
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), kind)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                to = Path(d) / "a folder with spaces" / "file.zip"
+                to.parent.mkdir()
+                if before:
+                    to.write_bytes(before)
+                code, said, took = run(f"Get-File 'FFmpeg' 'http://127.0.0.1:{port or server.server_port}/x' '{to}' {bytes_} '=http' 1\n")
+                return code, said, took, to.read_bytes() if to.exists() else b"", kind.asked
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_a_connection_that_breaks_off_goes_on_from_there(self):
+        body = bytes(range(256)) * 40000  # 10 MB
+        code, said, _, got, asked = self.fetch(body, 3_000_000, len(body))
+        self.assertEqual(hashlib.sha256(got).digest(), hashlib.sha256(body).digest(), said)
+        self.assertEqual(asked, [0, 3_000_000, 6_000_000, 9_000_000])
+        self.assertIn("The connection was lost. Going on from there...", said)
+        steps = [int(m[1]) for line in said if (m := re.fullmatch(r"Downloading FFmpeg, (\d+) of 10 MB", line))]
+        self.assertTrue(steps and steps == sorted(steps), said)
+
+    def test_what_an_earlier_try_has_left_is_used(self):
+        body = b"yosegi " * 300000
+        *_, got, asked = self.fetch(body, len(body), len(body), body[:1_000_000])
+        self.assertEqual((got == body, asked), (True, [1_000_000]))
+
+    def test_what_is_there_already_is_not_asked_for(self):
+        self.assertEqual(self.fetch(b"abc", 3, 3, b"abc")[4], [])
+
+    def test_too_much_is_thrown_away(self):
+        *_, got, asked = self.fetch(b"abcdef", 6, 6, b"something longer")
+        self.assertEqual((got, asked), (b"abcdef", [0]))
+
+    def test_without_a_connection_it_ends_soon(self):
+        code, said, took, got, _ = self.fetch(b"abc", 3, 3, port=9)
+        self.assertEqual((code, got), (0, b""))
+        self.assertEqual(sum("no connection" in line for line in said), 2, said)
+        self.assertLess(took, 40)
+
+
+@unittest.skipUnless(sys.platform == "win32", "for Windows")
+class Steps(unittest.TestCase):
+    def step(self, program: str, *more: str, every: int = 1):
+        with tempfile.TemporaryDirectory(prefix="with spaces ") as d:
+            f = Path(d) / "a program.py"
+            f.write_text(program, encoding="utf-8")
+            args = ", ".join("'" + a.replace("'", "''") + "'" for a in (str(f), *more))
+            return run(f"Invoke-Step 'Downloading PyTorch' '{sys.executable}' @({args}) {every}\n'and on'\n")
+
+    def test_a_silent_program_is_not_silent_here(self):
+        code, said, _ = self.step("import time; time.sleep(4); print('finished with it')")
+        self.assertEqual(code, 0, said)
+        self.assertGreaterEqual(sum(line == "Downloading PyTorch, less than a minute so far..." for line in said), 2, said)
+        self.assertEqual(said[-2:], ["finished with it", "and on"])
+
+    def test_what_it_says_is_passed_on_in_order_and_at_once(self):
+        code, said, _ = self.step("import sys, time\nfor i in range(3): print('line number', i, flush=True); time.sleep(.5)\nprint('and an error', file=sys.stderr)", every=60)
+        self.assertEqual([line for line in said if line.startswith("line")], ["line number 0", "line number 1", "line number 2"])
+        self.assertIn("and an error", said)
+
+    def test_one_that_fails_stops_everything(self):
+        code, said, _ = self.step("import sys; print('no room left'); sys.exit(3)")
+        self.assertEqual((code, said[-1]), (1, "Failed: Downloading PyTorch"), said)
+        self.assertIn("no room left", said)
+
+    def test_names_arrive_as_they_are(self):
+        odd = ["C:\\Users\\First Last\\a b\\", 'say "hello"', "plain", "a\\b", ""]
+        _, said, _ = self.step("import sys, json; print('given', json.dumps(sys.argv[1:]))", *odd)
+        import json
+        self.assertEqual(json.loads(next(line for line in said if line.startswith("given"))[6:]), odd)
+
+
+if __name__ == "__main__":
+    unittest.main()

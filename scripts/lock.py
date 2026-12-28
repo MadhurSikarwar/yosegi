@@ -40,7 +40,7 @@ WITH_JUCE = [
 ]
 EXPLAINED: set[str] = set()  # advisories that do not matter here. Each has its reason in docs/HARDENING.md
 # FFmpeg's filters are only reached through the chains that Yosegi writes itself, never through a file. A problem in any other filter does not matter here.
-FFMPEG, FFMPEG_SHA = "9.1", "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48"
+FFMPEG, FFMPEG_SHA, FFMPEG_BYTES = "9.1", "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48", 264268459
 FILTERS = {"af_aresample", "af_aformat", "af_pan", "af_volume", "af_astats", "f_ebur128", "vf_scale", "vf_pad", "vf_aspect", "vf_format"}
 HELPER = Path(__file__).resolve().parents[1] / "helper"
 
@@ -159,7 +159,7 @@ def programs() -> int:
     """Known problems of what is not a Python package."""
     cmake = (HELPER.parent / "CMakeLists.txt").read_text(encoding="utf-8")
     juce = re.search(r"JUCE_VERSION ([\d.]+)", cmake)[1]
-    if f"$version = '{FFMPEG}'; $sha = '{FFMPEG_SHA}'" not in (HELPER / "setup.ps1").read_text(encoding="utf-8"):
+    if f"$version = '{FFMPEG}'; $sha = '{FFMPEG_SHA}'; $bytes = {FFMPEG_BYTES}\n" not in (HELPER / "setup.ps1").read_text(encoding="utf-8"):
         raise SystemExit("helper/setup.ps1 installs another FFmpeg than the one in scripts/lock.py")
     bad = 0
     for vendor, product, version in (("ffmpeg", "ffmpeg", FFMPEG), ("juce", "juce", juce)):
