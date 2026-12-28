@@ -20,12 +20,12 @@ juce::File Folders::temporary()
 {
     static const struct Run
     {
-        juce::File f = cache ("bounces").getChildFile ("run-" + newId()); juce::WaitableEvent ready, end; std::thread holder; Run() { holder = std::thread ([this, own = juce::File (f)] { juce::InterProcessLock lock (runLock (own.getFileName())); lock.enter (-1); own.createDirectory(); ready.signal(); end.wait (-1); own.deleteRecursively(); }); ready.wait (-1); } ~Run() { end.signal(); holder.join(); }
+        juce::File f = cache ("bounces").getChildFile ("run-" + newId()); juce::WaitableEvent ready, end; std::thread holder; Run() { holder = std::thread ([this, own = juce::File (f)] { NamedLock lock (runLock (own.getFileName())); lock.enter (-1); own.createDirectory(); ready.signal(); end.wait (-1); own.deleteRecursively(); }); ready.wait (-1); } ~Run() { end.signal(); holder.join(); }
     } run; const auto f = run.f; if (! f.isDirectory()) f.createDirectory(); return f; // a copy, because asking Windows about a file changes the text inside it, and many threads come here. The one that holds the lock has its own as well
 }
 void clearTemporary()
 {
-    const auto mine = Folders::temporary(); for (auto& d : mine.getParentDirectory().findChildFiles (juce::File::findDirectories, false, "run-*")) { if (d == mine) continue; juce::InterProcessLock lock (Folders::runLock (d.getFileName())); if (lock.enter (0)) d.deleteRecursively(); }
+    const auto mine = Folders::temporary(); for (auto& d : mine.getParentDirectory().findChildFiles (juce::File::findDirectories, false, "run-*")) { if (d == mine) continue; NamedLock lock (Folders::runLock (d.getFileName())); if (lock.enter (0)) d.deleteRecursively(); }
     for (auto& f : mine.getParentDirectory().findChildFiles (juce::File::findFiles, false)) if (juce::Time::getCurrentTime() - f.getLastModificationTime() > juce::RelativeTime::days (1)) f.deleteFile(); // from versions that had no folders
     // Results that were being written when the program ended. They have no real name yet, so nothing refers to them.
     for (auto* kind : { "pcm", "clips" }) for (auto& f : Folders::cache (kind).findChildFiles (juce::File::findFiles, false, "*.part;*.layer;*.mid")) if (juce::Time::getCurrentTime() - f.getLastModificationTime() > juce::RelativeTime::days (1)) f.deleteFile();
@@ -33,11 +33,13 @@ void clearTemporary()
 
 String toolPath (const String& name)
 {
-    const auto exe = name + (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::Windows ? ".exe" : ""), beside = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile (exe).getFullPathName();
+    const auto exe = programFile (name), beside = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile (exe).getFullPathName();
     if (juce::File (beside).existsAsFile()) return beside; if (const auto own = Folders::home().getChildFile ("ffmpeg").getChildFile (exe); own.existsAsFile()) return own.getFullPathName(); // where the setup puts the version that Yosegi is tested with
-    for (auto& dir : juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("PATH", {}), ";", "\"")) if (juce::File::isAbsolutePath (dir)) if (auto f = juce::File (dir).getChildFile (exe); f.existsAsFile()) return f.getFullPathName();
+    for (auto& dir : juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("PATH", {}) + (onMac ? ":/opt/homebrew/bin:/usr/local/bin" /* programs from the Dock are not told about these */ : ""), onWindows ? ";" : ":", "\"")) if (juce::File::isAbsolutePath (dir)) if (auto f = juce::File (dir).getChildFile (exe); f.existsAsFile()) return f.getFullPathName();
     // Where winget puts it. Programs that were already running do not see it on PATH yet.
+   #if JUCE_WINDOWS
     if (const auto f = juce::File::getSpecialLocation (juce::File::windowsLocalAppData).getChildFile ("Microsoft\\WinGet\\Links").getChildFile (exe); f.existsAsFile()) return f.getFullPathName();
+   #endif
     fail (name + " was not found. Choose Set up extras in the File menu to install FFmpeg.");
 }
 
@@ -157,7 +159,7 @@ String runMedia (const juce::StringArray& args, const Job& job, const std::funct
             : "FFmpeg could not be shut off from your other files just now, so it was not started (" + trial.why + "). Try again in a moment", trial.why);
     // FFmpeg would only say that something is wrong. Opening the files first says what.
     Cage look; for (int i = 0; i + 1 < args.size(); ++i) if (args[i] == "-i" && juce::File::isAbsolutePath (args[i + 1])) if (const juce::File f (args[i + 1]); look.read (f) == 0) throw ToolFailure (ToolFailure::noFile, f.getFileName() + " cannot be read. " + fileProblem (lastFileError())); look.close();
-    if (const auto& last = args[args.size() - 1]; juce::File::isAbsolutePath (last) && args[args.size() - 2] != "-i") if (const juce::File f (last); ! f.getParentDirectory().isDirectory()) throw ToolFailure (ToolFailure::noFile, "Could not write " + last + ". " + fileProblem (3));
+    if (const auto& last = args[args.size() - 1]; juce::File::isAbsolutePath (last) && args[args.size() - 2] != "-i") if (const juce::File f (last); ! f.getParentDirectory().isDirectory()) throw ToolFailure (ToolFailure::noFile, "Could not write " + last + ". " + fileProblem (noSuchFolder));
     return runTool (args, job, onLine, limits);
 }
 
@@ -176,8 +178,8 @@ bool present (const Source& s) { const auto n = pcmBytes (s); return n && juce::
 bool ownCache (const Source& s) { return juce::File::isAbsolutePath (s.path) && ! s.path.contains ("..") && juce::File (s.path).isAChildOf (Folders::home().getChildFile ("cache")); }
 static juce::File placesFile() { return Folders::home().getChildFile ("places.txt"); }
 /** Server and folder of a network path, or nothing for a local one. */
-static String shareOf (const String& path) { const auto p = path.replaceCharacter ('/', '\\').toLowerCase(); if (! p.startsWith ("\\\\") || p.startsWith ("\\\\?\\") || p.startsWith ("\\\\.\\")) return {}; const auto a = juce::StringArray::fromTokens (p.substring (2), "\\", {}); return a.size() > 1 && a[0].isNotEmpty() ? a[0] + "\\" + a[1] : String(); }
-bool mayOpen (const String& path, const juce::File& project) { if (path.length() < 3) return false; if (path[1] == ':') return path[2] == '\\' || path[2] == '/'; const auto share = shareOf (path); return share.isNotEmpty() && (share == shareOf (project.getFullPathName()) || juce::StringArray::fromLines (placesFile().loadFileAsString()).contains (share)); }
+static String shareOf (const String& path) { if (! onWindows) return {}; /* elsewhere a network drive is a folder like any other, which somebody has connected */ const auto p = path.replaceCharacter ('/', '\\').toLowerCase(); if (! p.startsWith ("\\\\") || p.startsWith ("\\\\?\\") || p.startsWith ("\\\\.\\")) return {}; const auto a = juce::StringArray::fromTokens (p.substring (2), "\\", {}); return a.size() > 1 && a[0].isNotEmpty() ? a[0] + "\\" + a[1] : String(); }
+bool mayOpen (const String& path, const juce::File& project) { if (! onWindows) return path.startsWithChar ('/'); /* a place on another system is none here */ if (path.length() < 3) return false; if (path[1] == ':') return path[2] == '\\' || path[2] == '/'; const auto share = shareOf (path); return share.isNotEmpty() && (share == shareOf (project.getFullPathName()) || juce::StringArray::fromLines (placesFile().loadFileAsString()).contains (share)); }
 juce::File reachable (const String& path, const juce::File& project) { return mayOpen (path, project) ? juce::File (path) : juce::File(); }
 void allowPlace (const String& path) { const auto share = shareOf (path); if (share.isEmpty()) return; auto all = juce::StringArray::fromLines (placesFile().loadFileAsString()); all.removeEmptyStrings(); if (all.contains (share)) return; all.add (share); writeSafely (placesFile(), all.joinIntoString ("\n") + "\n"); }
 /** Everything in a project that names a file of the cache. */
@@ -295,7 +297,7 @@ Media importMedia (const juce::File& f, int rate, const Job& job, bool timed)
     if (! f.existsAsFile()) fail (notFound (f));
     const auto p = probe (f, job); job.update (0.02, "Reading"); Media m; m.id = newId(); m.name = f.getFileNameWithoutExtension(); m.originalPath = f.getFullPathName(); m.kind = p.video ? Media::Kind::video : Media::Kind::audio; m.info = p.info; m.timed = timed; m.hash = contentHash (f, job);
     m.sha = fingerprint (f, job); const auto out = pcmFile (m.hash, rate, timed); const int ch = std::min (2, p.info.channels); const auto recipe = pcmRecipe (m.sha, rate, ch, timed), made = fingerprint (recipe);
-    juce::InterProcessLock lock ("yosegi-cache-" + out.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check(); /* the same sound may be read twice at once */ auto there = lookAtCached (out, ch, job);
+    NamedLock lock ("yosegi-cache-" + out.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check(); /* the same sound may be read twice at once */ auto there = lookAtCached (out, ch, job);
     if (there.state != CachedSound::good || there.made != made)
     {
         const auto temp = out.getSiblingFile (out.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".part"); struct Clean { juce::File f; ~Clean() { f.deleteFile(); } } clean { temp }; const double length = timed ? std::max (p.info.duration, p.length) : p.info.duration; needRoom (temp.getParentDirectory(), (int64) (length * rate) * 4 * ch);
@@ -308,7 +310,7 @@ Media importMedia (const juce::File& f, int rate, const Job& job, bool timed)
 
 std::optional<Source> decoded (const Media& m, int rate, const Job& job, bool* damaged)
 {
-    if (m.hash.length() != 32 || ! m.hash.containsOnly ("0123456789abcdef")) return {}; const auto f = pcmFile (m.hash, rate, m.timed); const int ch = juce::jlimit (1, 2, m.info.channels > 0 ? m.info.channels : m.source.channels); juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check();
+    if (m.hash.length() != 32 || ! m.hash.containsOnly ("0123456789abcdef")) return {}; const auto f = pcmFile (m.hash, rate, m.timed); const int ch = juce::jlimit (1, 2, m.info.channels > 0 ? m.info.channels : m.source.channels); NamedLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check();
     auto c = lookAtCached (f, ch, job); if (c.state == CachedSound::unlisted) { publishCached (f, f, ch, {}, "Decoded by a version that made no lists", job, true); c = lookAtCached (f, ch, job); } // it gets a list as it is now, because the recording may not be there to decode it again
     const bool right = c.state == CachedSound::good && (c.legacy || m.sha.isEmpty() || c.made == fingerprint (pcmRecipe (m.sha, rate, ch, m.timed))); if (damaged) *damaged = c.state != CachedSound::missing && ! right; if (! right) return {}; if (! c.legacy && c.from.isEmpty() && juce::File::isAbsolutePath (m.originalPath)) noteOrigin (f, m.originalPath); /* older lists do not say it */ return Source { f.getFullPathName(), c.frames, ch };
 }

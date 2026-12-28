@@ -2,7 +2,15 @@
 #include "core/Encode.h"
 #include "core/System.h"
 #include <thread>
-#include <windows.h>
+
+#if JUCE_WINDOWS
+ #include <windows.h>
+#else
+ #include <cerrno>
+ #include <fcntl.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+#endif
 
 using namespace yosegi;
 using namespace yosegi::test;
@@ -14,37 +22,42 @@ namespace
 void that (bool ok, const String& what, const String& info, int line) { yosegi::test::check (ok, what.toRawUTF8(), __FILE__, line, info.toStdString()); }
 String whyNot (const std::function<void()>& f) { try { f(); } catch (const Cancelled&) { return "cancelled"; } catch (const std::exception& e) { return String::fromUTF8 (e.what()); } return {}; }
 File folder (const char* name) { auto d = tempDir().getChildFile (name); d.deleteRecursively(); d.createDirectory(); return d; }
-String windows (const char* path) { return File::getSpecialLocation (File::windowsSystemDirectory).getChildFile (path).getFullPathName(); }
-String shell() { return windows ("cmd.exe"); } String power() { return windows ("WindowsPowerShell\\v1.0\\powershell.exe"); }
 void ff (juce::StringArray a) { a.insert (0, toolPath ("ffmpeg")); for (auto* x : { "-y", "error", "-v" }) a.insert (1, x); runTool (a, {}); }
-struct Patience { explicit Patience (const char* s) { _putenv_s ("YOSEGI_TOOL_PATIENCE", s); } ~Patience() { _putenv_s ("YOSEGI_TOOL_PATIENCE", ""); } };
+struct Patience { explicit Patience (const char* s) { setEnv ("YOSEGI_TOOL_PATIENCE", s); } ~Patience() { setEnv ("YOSEGI_TOOL_PATIENCE", ""); } };
 juce::uint32 now() { return juce::Time::getMillisecondCounter(); }
 }
 
 TEST ("files: programs end together with everything they started")
 {
-    Process p ({ shell(), "/c", "ping", "-n", "60", "127.0.0.1" }); CHECK (p.started()); const auto t = now(); while (p.members() < 2 && now() - t < 5000) juce::Thread::sleep (10); CHECK (p.members() >= 2);
-    // ping says something every second, unless it is held as well.
+    Process p (talker (60)); CHECK (p.started()); const auto t = now(); while (p.members() < 2 && now() - t < 5000) juce::Thread::sleep (10); CHECK (p.members() >= 2);
+    // it says something every second, unless it is held as well.
     char b[4096]; auto said = [&] (int ms) { int n = 0; const auto s = now(); while (now() - s < (juce::uint32) ms) if (const int k = p.read (b, sizeof (b), 50); k > 0) n += k; return n; }; CHECK (said (2500) > 0); p.hold (true); said (200); CHECK (said (2500) == 0); p.hold (false); CHECK (said (2500) > 0);
     p.hold (true); const auto k = now(); p.kill(); that (p.members() == 0 && now() - k < 2000, "ends while it is held", String (now() - k) + " ms", __LINE__); CHECK (p.exitCode (0) != 0);
-    { Process gone ({ shell(), "/c", "ping", "-n", "60", "127.0.0.1" }); } // must not wait for it
+    { Process gone (talker (60)); } // must not wait for it
     CHECK (! Process ({ "cmd.exe", "/c", "exit" }).started()); CHECK (! Process ({ "cmd", "/c", "exit" }).started()); CHECK (! Process ({ "C:\\nowhere\\x.exe" }).started()); CHECK (! Process (juce::StringArray()).started());
 }
 TEST ("files: programs get nothing they were not given")
 {
-    const auto f = folder ("given").getChildFile ("held.txt"); SECURITY_ATTRIBUTES open { sizeof (SECURITY_ATTRIBUTES), nullptr, TRUE }; HANDLE h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_WRITE, 0, &open, CREATE_ALWAYS, 0, nullptr); CHECK (h != INVALID_HANDLE_VALUE);
-    Process p ({ shell(), "/c", "ping", "-n", "20", "127.0.0.1" }); CHECK (p.started()); CloseHandle (h); CHECK (f.deleteFile()); // a program that had inherited the file would still hold it
+    const auto f = folder ("given").getChildFile ("held.txt"); f.replaceWithText ("x");
+   #if JUCE_WINDOWS
+    {
+        SECURITY_ATTRIBUTES open { sizeof (SECURITY_ATTRIBUTES), nullptr, TRUE }; HANDLE h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_WRITE, 0, &open, CREATE_ALWAYS, 0, nullptr); CHECK (h != INVALID_HANDLE_VALUE);
+        Process p (talker (20)); CHECK (p.started()); CloseHandle (h); CHECK (f.deleteFile()); // a program that had inherited the file would still hold it
+    }
+   #else
+    { const int fd = ::open (f.getFullPathName().toRawUTF8(), O_RDONLY); CHECK (fd > 2); const auto said = runTool (shell ({}, "(true <&" + String (fd) + ") 2>/dev/null && echo has it || echo has nothing"), {}); ::close (fd); that (said.trim() == "has nothing", "a file that is open here", said, __LINE__); }
+   #endif
     // Arguments arrive as they were given. No shell looks at them.
     const auto odd = String::fromUTF8 ("a b\"c\\ %PATH% & echo x > y | \xe0\xa4\xa4\xe0\xa4\xac\xe0\xa4\xb2\xe0\xa4\xbe \\"); const auto d = folder ("odd names & %TEMP% (1)"); const auto wav = d.getChildFile (String::fromUTF8 ("\xe0\xa4\xa4\xe0\xa4\xac\xe0\xa4\xb2\xe0\xa4\xbe ^& $x 'y' .wav")); ff ({ "-f", "lavfi", "-i", "sine=duration=0.2", "-metadata", "title=" + odd, wav.getFullPathName() }); CHECK (probe (wav).tags["title"] == odd);
 }
 TEST ("files: programs that stop saying anything are given up")
 {
-    const Patience one ("1"); ToolFailure::Kind kind = ToolFailure::failed; auto t = now(); try { runTool ({ power(), "-NoProfile", "-Command", "Start-Sleep 30" }, {}); } catch (const ToolFailure& e) { kind = e.kind; } that (kind == ToolFailure::silent && now() - t < 5000, "silence", String (now() - t) + " ms", __LINE__);
+    const Patience one ("1"); ToolFailure::Kind kind = ToolFailure::failed; auto t = now(); try { runTool (sleeper (30), {}); } catch (const ToolFailure& e) { kind = e.kind; } that (kind == ToolFailure::silent && now() - t < 5000, "silence", String (now() - t) + " ms", __LINE__);
     // Reports that say the same thing over and over are no progress, and time in which the job is paused does not count.
-    kind = ToolFailure::failed; t = now(); try { runTool ({ shell(), "/c", "for /l %i in (1,1,60) do @(echo out_time_us=5& echo progress=continue& ping -n 2 127.0.0.1 >nul)" }, {}); } catch (const ToolFailure& e) { kind = e.kind; } that (kind == ToolFailure::silent && now() - t < 8000, "the same again", String (now() - t) + " ms", __LINE__);
-    { const auto start = now(); Job j; j.paused = [start] { const auto ms = now() - start; return ms > 300 && ms < 2600; }; const auto text = runTool ({ shell(), "/c", "for /l %i in (1,1,4) do @(echo line %i& ping -n 1 -w 400 127.0.0.1 >nul)" }, j); CHECK (text.contains ("line 4")); }
-    CHECK (whyNot ([] { Job j; const auto s = now(); j.cancelled = [s] { return now() - s > 300; }; runTool ({ shell(), "/c", "ping", "-n", "60", "127.0.0.1" }, j); }) == "cancelled"); CHECK (whyNot ([] { runTool ({ shell(), "/c", "echo that went wrong& exit 3" }, {}); }) == "that went wrong"); CHECK (whyNot ([] { runTool ({ "ffmpeg", "-version" }, {}); }).contains ("Could not start"));
-    const auto was = std::exchange (mostToolOutput, (size_t) 100000); kind = ToolFailure::failed; try { runTool ({ shell(), "/c", "for /l %i in (1,1,1000000) do @echo a line that comes again and again" }, {}); } catch (const ToolFailure& e) { kind = e.kind; } mostToolOutput = was; CHECK (kind == ToolFailure::tooMuch);
+    kind = ToolFailure::failed; t = now(); try { runTool (shell ("for /l %i in (1,1,60) do @(echo out_time_us=5& echo progress=continue& ping -n 2 127.0.0.1 >nul)", "for i in $(seq 60); do echo out_time_us=5; echo progress=continue; sleep 1; done"), {}); } catch (const ToolFailure& e) { kind = e.kind; } that (kind == ToolFailure::silent && now() - t < 8000, "the same again", String (now() - t) + " ms", __LINE__);
+    { const auto start = now(); Job j; j.paused = [start] { const auto ms = now() - start; return ms > 300 && ms < 2600; }; const auto text = runTool (shell ("for /l %i in (1,1,4) do @(echo line %i& ping -n 1 -w 400 127.0.0.1 >nul)", "for i in 1 2 3 4; do echo line $i; sleep 0.01; done"), j); CHECK (text.contains ("line 4")); }
+    CHECK (whyNot ([] { Job j; const auto s = now(); j.cancelled = [s] { return now() - s > 300; }; runTool (talker (60), j); }) == "cancelled"); CHECK (whyNot ([] { runTool (shell ("echo that went wrong& exit 3", "echo that went wrong; exit 3"), {}); }) == "that went wrong"); CHECK (whyNot ([] { runTool ({ "ffmpeg", "-version" }, {}); }).contains ("Could not start"));
+    const auto was = std::exchange (mostToolOutput, (size_t) 100000); kind = ToolFailure::failed; try { runTool (shell ("for /l %i in (1,1,1000000) do @echo a line that comes again and again", "while :; do echo a line that comes again and again; done"), {}); } catch (const ToolFailure& e) { kind = e.kind; } mostToolOutput = was; CHECK (kind == ToolFailure::tooMuch);
 }
 TEST ("files: a list of other files is no recording")
 {
@@ -57,13 +70,21 @@ TEST ("files: saving leaves a whole file, whatever happens")
 {
     const auto d = folder ("saving"); const auto f = d.getChildFile ("song.yosegi"), bak = d.getChildFile ("song.yosegi.bak"), theirs = d.getChildFile ("song.yosegi.part"); theirs.replaceWithText ("somebody else's"); auto only = [&] (int n) { return d.getNumberOfChildFiles (File::findFiles) == n; };
     CHECK (writeSafely (f, "one", bak).ok && ! bak.exists()); { const auto r = writeSafely (f, "two", bak); CHECK (r.ok && r.backup); } CHECK (f.loadFileAsString() == "two" && bak.loadFileAsString() == "one"); CHECK (theirs.loadFileAsString() == "somebody else's" && only (3));
-    { HANDLE h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); const auto r = writeSafely (f, "three", bak, 2); that (! r.ok && r.problem.contains ("Another program"), "a file somebody holds", r.problem, __LINE__); CloseHandle (h); } CHECK (f.loadFileAsString() == "two" && only (3));
+    if (onWindows) /* nobody can hold a file like that elsewhere */ { const Held h (f); const auto r = writeSafely (f, "three", bak, 2); that (! r.ok && r.problem.contains ("Another program"), "a file somebody holds", r.problem, __LINE__); } CHECK (f.loadFileAsString() == "two" && only (3));
     { CHECK (f.setReadOnly (true)); const auto r = writeSafely (f, "three", bak, 1); that (! r.ok && r.problem.contains ("read-only"), "a file that is read-only", r.problem, __LINE__); f.setReadOnly (false); } CHECK (f.loadFileAsString() == "two" && bak.loadFileAsString() == "one" && bak.hasWriteAccess()); // a save that failed costs nothing
-    { HANDLE h = CreateFileW (bak.getFullPathName().toWideCharPointer(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); const auto r = writeSafely (f, "three", bak, 1); CHECK (r.ok && ! r.backup); CloseHandle (h); } CHECK (f.loadFileAsString() == "three" && bak.loadFileAsString() == "one");
-    // Without a backup the version before gets a name of its own. That is one more file, and nothing else is left over.
-    const auto kept = d.getChildFile ("song (version before).yosegi"); CHECK (kept.loadFileAsString() == "two" && only (4)); kept.deleteFile();
-    { HANDLE h = CreateFileW (bak.getFullPathName().toWideCharPointer(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); const auto r = writeSafely (f, "four", bak, 1, { Expected::content, contentHash (f, {}) }); that (r.ok && ! r.backup, "a project whose backup is held", r.problem, __LINE__); CloseHandle (h); } CHECK (f.loadFileAsString() == "four" && bak.loadFileAsString() == "one" && kept.loadFileAsString() == "three" && only (4)); kept.deleteFile(); f.replaceWithText ("three");
-    { const auto r = writeSafely (d.getChildFile ("gone/song.yosegi"), "x"); that (! r.ok && r.problem.isNotEmpty(), "no folder", r.problem, __LINE__); } CHECK (fileProblem (ERROR_DISK_FULL) == "The disk is full" && fileProblem (ERROR_BAD_NETPATH).contains ("network") && fileProblem (362).contains ("cloud"));
+    if (onWindows)
+    {
+        { const Held h (bak); const auto r = writeSafely (f, "three", bak, 1); CHECK (r.ok && ! r.backup); } CHECK (f.loadFileAsString() == "three" && bak.loadFileAsString() == "one");
+        // Without a backup the version before gets a name of its own. That is one more file, and nothing else is left over.
+        const auto kept = d.getChildFile ("song (version before).yosegi"); CHECK (kept.loadFileAsString() == "two" && only (4)); kept.deleteFile();
+        { const Held h (bak); const auto r = writeSafely (f, "four", bak, 1, { Expected::content, contentHash (f, {}) }); that (r.ok && ! r.backup, "a project whose backup is held", r.problem, __LINE__); } CHECK (f.loadFileAsString() == "four" && bak.loadFileAsString() == "one" && kept.loadFileAsString() == "three" && only (4)); kept.deleteFile(); f.replaceWithText ("three");
+    }
+    { const auto r = writeSafely (d.getChildFile ("gone/song.yosegi"), "x"); that (! r.ok && r.problem.isNotEmpty(), "no folder", r.problem, __LINE__); } 
+   #if JUCE_WINDOWS
+    CHECK (fileProblem (ERROR_DISK_FULL) == "The disk is full" && fileProblem (ERROR_BAD_NETPATH).contains ("network") && fileProblem (362).contains ("cloud"));
+   #else
+    CHECK (fileProblem (ENOSPC) == "The disk is full" && fileProblem (EHOSTUNREACH).contains ("network") && fileProblem (nameIsTaken).contains ("this name") && fileProblem (4095).contains (systemName));
+   #endif
     { const auto t = now(); for (int i = 0; i < 5; ++i) writeSafely (f, String::repeatedString ("x", 1000000), bak); printf ("     one save of 1 MB takes %u ms\n", (now() - t) / 5); }
     // Many at once: one of the texts is there in the end, whole, and nobody was told a lie.
     std::vector<String> texts; for (int i = 0; i < 8; ++i) texts.push_back (String::repeatedString (String (i), 200000 + i)); std::vector<std::thread> all; std::atomic<int> good { 0 }; for (int i = 0; i < 8; ++i) all.emplace_back ([&, i, f = File (f), bak = File (bak)] { for (int k = 0; k < 5; ++k) good += writeSafely (f, texts[(size_t) i], bak).ok; }); for (auto& t : all) t.join(); const auto end = f.loadFileAsString(), before = bak.loadFileAsString(); that (good == 40, "all were written", String (good.load()), __LINE__); auto whole = [&] (const String& t) { return std::find (texts.begin(), texts.end(), t) != texts.end(); }; that (whole (end) && whole (before), "the file and the one before are whole", String (end.length()) + " and " + String (before.length()), __LINE__); juce::StringArray left; for (auto& x : d.findChildFiles (File::findFiles, false)) left.add (x.getFileName()); that (only (3), "nothing is left over", left.joinIntoString (", "), __LINE__);
@@ -93,9 +114,15 @@ TEST ("files: settings nobody can have chosen")
 }
 TEST ("files: a file that is replaced keeps its age and its rights")
 {
-    const auto d = folder ("rights"); const auto f = d.getChildFile ("a.txt"), other = d.getChildFile ("b.txt"); f.replaceWithText ("one"); const auto made = juce::Time (2020, 3, 4, 5, 6); f.setCreationTime (made); const auto icacls = [&] (juce::StringArray a) { a.insert (0, windows ("icacls.exe")); return runTool (a, {}); }; icacls ({ f.getFullPathName(), "/grant", "*S-1-5-32-546:(R)" }); // guests may read it, which the folder does not say
-    other.replaceWithText ("x"); auto rights = [&] (const File& x) { return icacls ({ x.getFullPathName() }).replace (x.getFullPathName(), {}).removeCharacters (" \r\n"); }; const auto own = rights (f), usual = rights (other); CHECK (own.contains ("(R)") && own != usual);
-    CHECK (writeSafely (f, "two").ok && f.loadFileAsString() == "two" && std::abs ((f.getCreationTime() - made).inSeconds()) < 3); that (rights (f) == own, "rights of its own", own + " and then " + rights (f), __LINE__); CHECK (writeSafely (other, "y").ok); that (rights (other) == usual, "rights of the folder", usual + " and then " + rights (other), __LINE__);
+    const auto d = folder ("rights"); const auto f = d.getChildFile ("a.txt"), other = d.getChildFile ("b.txt"); f.replaceWithText ("one"); const auto made = juce::Time (2020, 3, 4, 5, 6); if (onWindows) f.setCreationTime (made); other.replaceWithText ("x");
+   #if JUCE_WINDOWS
+    const auto icacls = [&] (juce::StringArray a) { a.insert (0, File::getSpecialLocation (File::windowsSystemDirectory).getChildFile ("icacls.exe").getFullPathName()); return runTool (a, {}); }; icacls ({ f.getFullPathName(), "/grant", "*S-1-5-32-546:(R)" }); // guests may read it, which the folder does not say
+    auto rights = [&] (const File& x) { return icacls ({ x.getFullPathName() }).replace (x.getFullPathName(), {}).removeCharacters (" \r\n"); };
+   #else
+    ::chmod (f.getFullPathName().toRawUTF8(), 0604); auto rights = [] (const File& x) { struct stat s {}; ::stat (x.getFullPathName().toRawUTF8(), &s); return "(R)" + String ((int) (s.st_mode & 07777)); }; // everybody may read it, but not its group
+   #endif
+    const auto own = rights (f), usual = rights (other); CHECK (own.contains ("(R)") && own != usual);
+    CHECK (writeSafely (f, "two").ok && f.loadFileAsString() == "two" && (! onWindows || std::abs ((f.getCreationTime() - made).inSeconds()) < 3)); that (rights (f) == own, "rights of its own", own + " and then " + rights (f), __LINE__); CHECK (writeSafely (other, "y").ok); that (rights (other) == usual, "rights of the folder", usual + " and then " + rights (other), __LINE__);
 }
 TEST ("files: a copy of a long recording stops at once, and is whole or not there")
 {

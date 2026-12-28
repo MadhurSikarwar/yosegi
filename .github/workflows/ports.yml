@@ -1,0 +1,59 @@
+name: Linux and macOS
+
+on:
+  push:
+    branches: [main, "linux-mac*", "release-*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ports-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, on: ubuntu-24.04, more: "" }
+          - { name: macOS, on: macos-15, more: "" }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What it needs to be built
+        run: |
+          # The libraries are for JUCE: sound, windows and fonts. FFmpeg is only for the tests here.
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y ninja-build ffmpeg xvfb libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev
+          else bash scripts/ci-run.sh brew.log brew install ninja ffmpeg; fi
+          ffmpeg -hide_banner -version | head -1
+      - name: Configure
+        run: bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.more }}
+      - name: Build the engine and its tests
+        run: bash scripts/ci-run.sh build-engine.log cmake --build build --target yosegi_tests
+      - name: Build Yosegi
+        if: always()
+        run: bash scripts/ci-run.sh build-app.log cmake --build build --target Yosegi -- -k 0
+      - name: Engine
+        if: always()
+        run: |
+          exe=$(ls build/yosegi_tests_artefacts/Release/yosegi_tests build/yosegi_tests_artefacts/yosegi_tests 2>/dev/null | head -1); [ -n "$exe" ] || exit 1; parts=4; all=""
+          for i in $(seq $parts); do bash scripts/ci-run.sh "engine-$i.log" "$exe" "$i/$parts" > "said-$i.txt" & all="$all $!"; done; bad=0; for p in $all; do wait "$p" || bad=1; done; cat said-*.txt; exit $bad
+      - name: Keep what was seen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.name }}
+          path: "*.log"
+          retention-days: 30

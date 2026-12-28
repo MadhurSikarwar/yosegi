@@ -1,6 +1,10 @@
 #pragma once
 #include <chrono>
-#include <process.h>
+#if defined (_WIN32)
+ #include <process.h>
+#else
+ #include <unistd.h>
+#endif
 #include <string>
 #include <utility>
 
@@ -28,6 +32,11 @@ inline bool limit (bool kept)
 /** A part of a name that no other program has at the same time. The clock alone is not enough: two test programs that were started together have read the same time, worked in the same folder, and the first one to end took it away from the other. */
 inline std::string ownName()
 {
-    return std::to_string (_getpid()) + "-" + std::to_string (std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count());
+   #if defined (_WIN32)
+    const auto id = _getpid();
+   #else
+    const auto id = getpid();
+   #endif
+    return std::to_string (id) + "-" + std::to_string (std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 } // namespace yosegi::test

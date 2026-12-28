@@ -4,8 +4,6 @@
 #include "core/Spectral.h"
 #include <atomic>
 #include <thread>
-#include <windows.h>
-#include <psapi.h>
 
 using namespace yosegi;
 using namespace yosegi::test;
@@ -15,8 +13,8 @@ using juce::File;
 namespace
 {
 int minutes() { const int m = juce::SystemStats::getEnvironmentVariable ("YOSEGI_STRESS_MINUTES", {}).getIntValue(); return m > 0 ? m : 60; }
-double cpu() { FILETIME a, b, k, u; GetProcessTimes (GetCurrentProcess(), &a, &b, &k, &u); auto s = [] (FILETIME f) { return (double) ((juce::uint64) f.dwHighDateTime << 32 | f.dwLowDateTime) / 1e7; }; return s (k) + s (u); }
-int64 taken() { PROCESS_MEMORY_COUNTERS_EX c {}; c.cb = sizeof (c); GetProcessMemoryInfo (GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*> (&c), sizeof (c)); return (int64) c.PrivateUsage; }
+double cpu() { return workOfProgram(); }
+int64 taken() { return memoryTaken(); }
 int64 held() { int64 n = 0; for (auto& f : tempDir().findChildFiles (File::findFiles, true)) n += f.getSize(); return n; }
 
 /** Runs a step, and says what it took. FFmpeg's own memory and time are not in these figures. Returns the most memory it used in MB. */
@@ -44,5 +42,5 @@ TEST ("stress: a long recording from the first step to the last")
     // Playing: eight tracks with effects, in blocks of 128 samples that have to be ready every 2.7 ms.
     Project p; for (int i = 0; i < 8; ++i) { auto t = trackOf (m.source, i * 1000); t.effects = { makeEffect (FxType::eq), makeEffect (FxType::compressor), makeEffect (FxType::reverb) }; p.add (t); } p.edit ("master")->effects = { makeEffect (FxType::limiter) }; Engine e (SR); e.setProject (p); std::vector<double> ms; float L[kBlock], R[kBlock]; const int blocks = std::min (minutes(), 10) * 60 * SR / kBlock; ms.reserve ((size_t) blocks);
     // The sound card asks with a high priority, so this does as well.
-    SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); CHECK (step ("playing ten minutes of eight tracks", [&] { for (int i = 0; i < blocks; ++i) { if (i % (SR / kBlock) == 0) e.prefetch ((int64) i * kBlock, SR * 3); /* in Yosegi a thread reads ahead like this. Without it the disk is measured, once the conversion has pushed the recording out of memory */ const auto t = std::chrono::steady_clock::now(); e.process ((int64) i * kBlock, kBlock, L, R); ms.push_back (std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t).count()); } }) < 100); SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_NORMAL); std::sort (ms.begin(), ms.end()); const double block = 1000.0 * kBlock / SR; const auto late = (int) (ms.end() - std::upper_bound (ms.begin(), ms.end(), block)); printf ("     a block takes %.2f ms, 99.9 %% less than %.2f, and %d of %d longer than its %.1f ms\n", ms[ms.size() / 2], ms[(size_t) ((double) ms.size() * 0.999)], late, blocks, block); CHECK (late <= blocks / 10000);
+    goFirst(); CHECK (step ("playing ten minutes of eight tracks", [&] { for (int i = 0; i < blocks; ++i) { if (i % (SR / kBlock) == 0) e.prefetch ((int64) i * kBlock, SR * 3); /* in Yosegi a thread reads ahead like this. Without it the disk is measured, once the conversion has pushed the recording out of memory */ const auto t = std::chrono::steady_clock::now(); e.process ((int64) i * kBlock, kBlock, L, R); ms.push_back (std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t).count()); } }) < 100); goFirst (false); std::sort (ms.begin(), ms.end()); const double block = 1000.0 * kBlock / SR; const auto late = (int) (ms.end() - std::upper_bound (ms.begin(), ms.end(), block)); printf ("     a block takes %.2f ms, 99.9 %% less than %.2f, and %d of %d longer than its %.1f ms\n", ms[ms.size() / 2], ms[(size_t) ((double) ms.size() * 0.999)], late, blocks, block); CHECK (late <= blocks / 10000);
 }

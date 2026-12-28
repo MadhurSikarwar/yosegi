@@ -39,7 +39,7 @@ void noteOrigin (const File& f, const String& from) { try { auto v = readJson (l
 
 Source cachedSound (const char* kind, const String& recipe, int channels, int64 frames, const std::function<void (const File&)>& make, const Job& job)
 {
-    const auto made = fingerprint (recipe); const auto f = Folders::cache (kind).getChildFile (made.substring (0, 40) + ".f32"); const Source r { f.getFullPathName(), frames, channels }; juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check();
+    const auto made = fingerprint (recipe); const auto f = Folders::cache (kind).getChildFile (made.substring (0, 40) + ".f32"); const Source r { f.getFullPathName(), frames, channels }; NamedLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); while (! lock.enter (100)) job.check();
     if (const auto c = lookAtCached (f, channels, job); c.state == CachedSound::good && c.made == made && c.frames == frames) return r;
     const auto part = f.getSiblingFile (f.getFileNameWithoutExtension() + "." + newId().substring (0, 6) + ".part"); struct Clean { File f; ~Clean() { f.deleteFile(); } } clean { part }; needRoom (part.getParentDirectory(), frames * 4 * channels); make (part); if (part.getSize() != frames * 4 * channels) fail ("The edited clip is incomplete"); publishCached (part, f, channels, made, recipe, job); return r;
 }
@@ -51,7 +51,7 @@ bool dropFolder (const File& d)
 {
     const auto away = d.getSiblingFile (droppedFolder + newId());
     // A virus scanner that looks at one of the files for a moment keeps the folder from being moved, as somebody who plays it does.
-    if (patiently (5, [&] (juce::uint32& why) { if (moveToNew (d, away)) return true; why = lastFileError(); return false; }) != 0) return false;
+    if (patiently (5, [&] (juce::uint32& why) { if (unused (d) && moveToNew (d, away)) return true; why = lastFileError(); return false; }) != 0) return false;
     away.deleteRecursively(); return true; // what cannot be deleted yet goes with the next trimCache
 }
 
@@ -66,7 +66,7 @@ void trimCache (int64 mostBytes, const std::set<String>& keep)
     {
         if (sum <= mostBytes) break; if (now - e.used < juce::RelativeTime::hours (12)) continue; if (e.f.isDirectory()) { if (dropFolder (e.f)) sum -= e.bytes; continue; }
         // Whoever is making or looking at it right now keeps it, and so does whoever has it open.
-        juce::InterProcessLock lock ("yosegi-cache-" + e.f.getFileNameWithoutExtension()); if (lock.enter (0) && e.f.deleteFile()) { sum -= e.bytes; listOf (e.f).deleteFile(); }
+        NamedLock lock ("yosegi-cache-" + e.f.getFileNameWithoutExtension()); if (lock.enter (0) && removeUnused (e.f)) { sum -= e.bytes; listOf (e.f).deleteFile(); }
     }
     for (auto* kind : { "clips", "pcm" }) for (auto& l : Folders::cache (kind).findChildFiles (File::findFiles, false, "*.json")) if (now - l.getLastModificationTime() > juce::RelativeTime::days (1) && ! l.withFileExtension ("f32").existsAsFile()) l.deleteFile();
     // What a program was still writing when it ended. Nothing that is being written stays untouched for a day.
@@ -91,8 +91,8 @@ CacheCheck checkCache (const Job& job)
     {
         const auto bytes = f.getSize(); tell (f, bytes); const bool decoded_ = f.getParentDirectory().getFileName() == "pcm"; CachedSound c; String mend;
         {
-            juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (500)) { ++r.busy; continue; } /* somebody may be looking at it for a moment */ if (! f.existsAsFile()) continue; c = lookAtCached (f, channelsOf (f), job, true); if (c.state == CachedSound::good) { ++r.whole; continue; } if (c.state == CachedSound::unlisted) { ++r.unlisted; continue; }
-            if (! decoded_) { if (f.deleteFile()) { listOf (f).deleteFile(); ++r.dropped; } else ++r.busy; continue; } if (sameRecording (c, f, job)) mend = c.from;
+            NamedLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (500)) { ++r.busy; continue; } /* somebody may be looking at it for a moment */ if (! f.existsAsFile()) continue; c = lookAtCached (f, channelsOf (f), job, true); if (c.state == CachedSound::good) { ++r.whole; continue; } if (c.state == CachedSound::unlisted) { ++r.unlisted; continue; }
+            if (! decoded_) { if (removeUnused (f)) { listOf (f).deleteFile(); ++r.dropped; } else ++r.busy; continue; } if (sameRecording (c, f, job)) mend = c.from;
         }
         // Decoding it takes the same lock.
         if (mend.isEmpty()) r.lost.add (c.from.isEmpty() ? f.getFileName() : File (c.from).getFileName()); else try { importMedia (File (mend), rateOf (f), job.part (0, 0), timedOf (f)); ++r.mended; } catch (const Cancelled&) { throw; } catch (const std::exception&) { ++r.busy; }
@@ -100,7 +100,7 @@ CacheCheck checkCache (const Job& job)
     for (auto& d : stems)
     {
         if (d.getFileName().startsWithChar ('.')) continue; bool whole = false; int n = 0; try { const auto v = readJson (d.getChildFile ("stems.json"), 1 << 20); whole = true; const bool old = (int) v["version"] == 1; if (auto* o = v["stems"].getDynamicObject()) for (auto& p : o->getProperties()) { const auto f = d.getChildFile (p.name.toString() + ".f32"); tell (f, f.getSize()); ++n; whole = whole && f.existsAsFile() && p.value.toString() == (old ? contentHash (f, job) : fingerprint (f, job, true)); } whole = whole && n > 0; } catch (const Cancelled&) { throw; } catch (const std::exception&) { whole = false; }
-        if (whole) r.whole += n; else { juce::InterProcessLock lock ("yosegi-separation"); /* whoever makes stems replaces these folders */ if (lock.enter (0) && dropFolder (d)) ++r.dropped; else ++r.busy; }
+        if (whole) r.whole += n; else { NamedLock lock ("yosegi-separation"); /* whoever makes stems replaces these folders */ if (lock.enter (0) && dropFolder (d)) ++r.dropped; else ++r.busy; }
     }
     return r;
 }
@@ -108,8 +108,8 @@ int64 dropDecoded (const std::set<String>& keep, const Job& job)
 {
     int64 freed = 0; const auto all = Folders::cache ("pcm").findChildFiles (File::findFiles, false, "*.f32"); int k = 0; for (auto& f : all)
     {
-        job.update ((double) k++ / all.size(), f.getFileName()); job.check(); if (keep.contains (f.getFullPathName())) continue; juce::InterProcessLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (500)) continue; CachedSound c; try { const auto v = readJson (listOf (f), 1 << 20); c.made = v["made"].toString(); c.from = v["from"].toString(); } catch (const std::exception&) { continue; }
-        const auto bytes = f.getSize(); if (sameRecording (c, f, job) && f.deleteFile()) { listOf (f).deleteFile(); freed += bytes; }
+        job.update ((double) k++ / all.size(), f.getFileName()); job.check(); if (keep.contains (f.getFullPathName())) continue; NamedLock lock ("yosegi-cache-" + f.getFileNameWithoutExtension()); if (! lock.enter (500)) continue; CachedSound c; try { const auto v = readJson (listOf (f), 1 << 20); c.made = v["made"].toString(); c.from = v["from"].toString(); } catch (const std::exception&) { continue; }
+        const auto bytes = f.getSize(); if (sameRecording (c, f, job) && removeUnused (f)) { listOf (f).deleteFile(); freed += bytes; }
     } return freed;
 }
 

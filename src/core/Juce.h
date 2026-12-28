@@ -1,6 +1,6 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
-#if defined (_WIN32) // the engine is also built without a window, to look for races
+#if ! defined (YOSEGI_ENGINE_ONLY) // the engine is also built without a window, to look for races
  #include <juce_audio_processors/juce_audio_processors.h>
 #endif
 #include <juce_core/juce_core.h>

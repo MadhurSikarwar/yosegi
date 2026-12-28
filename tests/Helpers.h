@@ -1,5 +1,6 @@
 #pragma once
 #include "Test.h"
+#include "Machine.h"
 #include "Watched.h"
 #include "core/Engine.h"
 #include "core/Render.h"

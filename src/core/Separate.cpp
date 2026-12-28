@@ -20,14 +20,19 @@ juce::File separationPython()
     const auto env = juce::SystemStats::getEnvironmentVariable ("YOSEGI_PYTHON", {}).unquoted().trim(); if (env.isNotEmpty()) return juce::File::isAbsolutePath (env) ? juce::File (env) : juce::File();
     // Earlier versions had it in Scripts. The second folder is shared with test runs, which have a home of their own.
     const juce::File homes[] { Folders::home(), juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".yosegi") };
-    for (auto& h : homes) for (auto* n : { "python/python.exe", "python/Scripts/python.exe" }) if (const auto f = h.getChildFile (n); f.existsAsFile()) return f;
-    return homes[0].getChildFile ("python/python.exe");
+    for (auto& h : homes) for (auto* n : { onWindows ? "python/python.exe" : "python/bin/python3", "python/Scripts/python.exe" }) if (const auto f = h.getChildFile (n); f.existsAsFile()) return f;
+    return homes[0].getChildFile (onWindows ? "python/python.exe" : "python/bin/python3");
 }
 static juce::File python() { return separationPython(); }
+juce::File besideProgram (const String& name)
+{
+    // An app on macOS is a folder, in which everything that is no program has a place of its own.
+    const auto program = juce::File::getSpecialLocation (juce::File::currentExecutableFile); const auto folder = program.getParentDirectory(); if (onMac && folder.getFileName() == "MacOS") return folder.getSiblingFile ("Resources").getChildFile (name); return folder.getChildFile (name);
+}
 juce::File helperFile (const String& name)
 {
     // Beside the program and nowhere else. Another place could belong to somebody who puts another script there.
-    return juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile ("helper").getChildFile (name);
+    return besideProgram ("helper").getChildFile (name);
 }
 static juce::File script() { return helperFile ("separate.py"); }
 
@@ -72,7 +77,7 @@ Separation separate (const Source& src, int rate, const String& model, Device de
     Separation r; auto load = [&] { auto v = readStems (dir, want, it->stems, job); if (! v) return false; dir.getChildFile (listName).setLastModificationTime (juce::Time::getCurrentTime()); r.stems = std::move (*v); return true; };
     if (load()) { r.cached = true; return r; }
     // One at a time on the whole computer. Two would not fit on a graphics card, and whoever waited for the same song finds it done.
-    juce::InterProcessLock lock ("yosegi-separation"); for (int n = 0; ! lock.enter (n ? 100 : 0); ++n) job.update (0, "Waiting for another separation"); if (load()) { r.cached = true; return r; }
+    NamedLock lock ("yosegi-separation"); for (int n = 0; ! lock.enter (n ? 100 : 0); ++n) job.update (0, "Waiting for another separation"); if (load()) { r.cached = true; return r; }
     for (auto& d : stemsFolder().findChildFiles (juce::File::findDirectories, false, ".*")) d.deleteRecursively(); // nobody else can be working in here now, so these were left behind
     needRoom (stemsFolder(), src.frames * 8 * (int64) it->stems.size()); const auto stage = stemsFolder().getChildFile (".new-" + newId()); struct Clean { juce::File f; ~Clean() { if (f.exists()) f.deleteRecursively(); } } clean { stage }; if (stage.createDirectory().failed()) throw std::runtime_error (("Could not write to " + stage.getParentDirectory().getFullPathName()).toStdString()); job.update (0.01, "Starting Demucs"); const char* names[] { "auto", "cuda", "cpu" }; auto* list = new juce::DynamicObject(); const var made (list);
     runTool ({ python().getFullPathName(), "-I", "-u", script().getFullPathName(), src.path, String (src.channels), String (rate), model, names[juce::jlimit (0, 2, (int) device)], String (passes), stage.getFullPathName() }, job.part (0, 0.96), [&] (const String& l)

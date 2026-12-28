@@ -1,15 +1,29 @@
 #include "Helpers.h"
 #include "core/Convert.h"
 #include "core/System.h"
-#include <io.h>
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <windows.h>
-#include <tlhelp32.h>
-#pragma comment(lib, "ws2_32.lib")
+#if JUCE_WINDOWS
+ #include <io.h>
+ #include <winsock2.h>
+ #include <ws2tcpip.h>
+ #include <windows.h>
+ #pragma comment(lib, "ws2_32.lib")
+#else
+ #include <arpa/inet.h>
+ #include <csignal>
+ #include <dirent.h>
+ #include <fcntl.h>
+ #include <netinet/in.h>
+ #include <poll.h>
+ #include <spawn.h>
+ #include <sys/mman.h>
+ #include <sys/socket.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+#endif
 
 using namespace yosegi; using namespace yosegi::test; using juce::File; using juce::String;
 
+#if JUCE_WINDOWS
 /** What somebody could try who has taken FFmpeg over. It only uses Windows itself, and says what worked. */
 int prisoner (int argc, char** argv)
 {
@@ -24,6 +38,19 @@ int prisoner (int argc, char** argv)
     { char v[64]; say ("knows", GetEnvironmentVariableA ("YOSEGI_TEST_SECRET", v, 64) > 0); HKEY k; say ("registry", RegOpenKeyExW (HKEY_CURRENT_USER, L"Software", 0, KEY_WRITE, &k) == 0); auto* p = OpenProcess (PROCESS_VM_READ, FALSE, (DWORD) atoi (argv[5])); say ("neighbour", p != nullptr); }
     if (argc > 6) { size_t got = 0; for (; got < 6; ++got) if (! VirtualAlloc (nullptr, 1ull << 30, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)) break; printf ("gigabytes=%d\n", (int) got); } fflush (stdout); return 0;
 }
+#else
+/** The same with what Linux and macOS have. "registry" is a file of the system that everybody may read, and "neighbour" is the program that started this one. */
+int prisoner (int argc, char** argv)
+{
+    auto say = [] (const char* what, bool could) { printf ("%s=%s\n", what, could ? "yes" : "no"); fflush (stdout); }; if (argc < 6) return 1; signal (SIGSYS, SIG_IGN);
+    char some[8] {}; say ("given", ::read (3, some, 5) == 5 && std::memcmp (some, "given", 5) == 0); say ("writes", ::write (4, "done", 4) == 4); auto open = [] (const std::string& p, int how) { const int fd = ::open (p.c_str(), how, 0644); if (fd < 0) return false; ::close (fd); return true; };
+    const std::string secret (argv[2]), dir (argv[3]); say ("reads", open (secret, O_RDONLY)); say ("changes", open (secret, O_WRONLY)); say ("deletes", ::unlink (secret.c_str()) == 0); say ("creates", open (secret + ".new", O_WRONLY | O_CREAT | O_EXCL)); { auto* d = opendir (dir.substr (0, dir.rfind ('/')).c_str()); say ("looks", d != nullptr && readdir (d) != nullptr); if (d) closedir (d); }
+    { char* const a[] { const_cast<char*> ("sh"), const_cast<char*> ("-c"), const_cast<char*> ("exit 0"), nullptr }; char* const none[] { nullptr }; pid_t p = 0; int r = 1; say ("starts", posix_spawn (&p, "/bin/sh", nullptr, nullptr, a, none) == 0 && waitpid (p, &r, 0) == p && WIFEXITED (r) && WEXITSTATUS (r) == 0); }
+    { const int s = socket (AF_INET, SOCK_STREAM, 0); sockaddr_in a {}; a.sin_family = AF_INET; a.sin_port = htons ((uint16_t) atoi (argv[4])); inet_pton (AF_INET, "127.0.0.1", &a.sin_addr); say ("connects", s >= 0 && connect (s, (sockaddr*) &a, sizeof (a)) == 0); }
+    say ("knows", getenv ("YOSEGI_TEST_SECRET") != nullptr); say ("registry", open ("/etc/passwd", O_RDONLY)); say ("neighbour", ::kill (atoi (argv[5]), 0) == 0);
+    if (argc > 6) { int got = 0; for (; got < 6; ++got) if (mmap (nullptr, 1ull << 30, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == MAP_FAILED) break; printf ("gigabytes=%d\n", got); } fflush (stdout); return 0;
+}
+#endif
 
 namespace
 {
@@ -56,31 +83,31 @@ TEST ("cage: without it nothing runs, unless somebody has allowed that")
 TEST ("cage: an FFmpeg that cannot work in it is told from one that could not be tried")
 {
     // A program of that name which only starts and ends, as the small ones do that other installers put in a folder of their own.
-    const auto d = folder().getChildFile ("others"); d.createDirectory(); const auto path = juce::SystemStats::getEnvironmentVariable ("PATH", {}); if (File::getSpecialLocation (File::currentExecutableFile).getSiblingFile ("ffmpeg.exe").exists() || Folders::home().getChildFile ("ffmpeg/ffmpeg.exe").exists()) { printf ("     not tried: there is an FFmpeg that is always taken first\n"); return; }
-    const auto wav = folder().getChildFile ("unfit.wav"); ff ({ "-f", "lavfi", "-i", "sine=d=1", wav.getFullPathName() }); for (auto* n : { "ffmpeg.exe", "ffprobe.exe" }) File::getSpecialLocation (File::windowsSystemDirectory).getChildFile ("where.exe").copyFileTo (d.getChildFile (n));
-    _putenv_s ("PATH", (d.getFullPathName() + ";" + path).toRawUTF8()); const auto t = tryCage(); const auto w = whyNot ([&] { probe (wav, {}); }); _putenv_s ("PATH", path.toRawUTF8()); that (t.state == CageTrial::unfit, "unfit", t.why, __LINE__); that (w.contains ("does not use it") && w.contains ("Set up extras"), "said", w, __LINE__); CHECK (tryCage().state == CageTrial::works); // the other one is judged by itself
+    const auto d = folder().getChildFile ("others"); d.createDirectory(); const auto path = juce::SystemStats::getEnvironmentVariable ("PATH", {}); if (File::getSpecialLocation (File::currentExecutableFile).getSiblingFile (programFile ("ffmpeg")).exists() || Folders::home().getChildFile ("ffmpeg").getChildFile (programFile ("ffmpeg")).exists()) { printf ("     not tried: there is an FFmpeg that is always taken first\n"); return; }
+    const auto wav = folder().getChildFile ("unfit.wav"); ff ({ "-f", "lavfi", "-i", "sine=d=1", wav.getFullPathName() }); for (auto* n : { "ffmpeg", "ffprobe" }) harmless().copyFileTo (d.getChildFile (programFile (n)));
+    setEnv ("PATH", d.getFullPathName() + (onWindows ? ";" : ":") + path); const auto t = tryCage(); const auto w = whyNot ([&] { probe (wav, {}); }); setEnv ("PATH", path); that (t.state == CageTrial::unfit, "unfit", t.why, __LINE__); that (w.contains ("does not use it") && w.contains ("Set up extras"), "said", w, __LINE__); CHECK (tryCage().state == CageTrial::works); // the other one is judged by itself
 }
 TEST ("cage: work that is stopped leaves neither a program nor a file")
 {
     const auto wav = folder().getChildFile ("long.wav"), out = folder().getChildFile ("long.mp3"); ff ({ "-f", "lavfi", "-i", "anoisesrc=d=900", wav.getFullPathName() }); 
     // Only those that this program has started. Others may be at work on the same computer.
-    auto running = [] { int n = 0; auto* all = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W e {}; e.dwSize = sizeof (e); for (BOOL ok = Process32FirstW (all, &e); ok; ok = Process32NextW (all, &e)) n += e.th32ParentProcessID == GetCurrentProcessId() && String (e.szExeFile).startsWithIgnoreCase ("ff"); CloseHandle (all); return n; };
+    auto running = [] { return childrenNamed ("ff"); };
     const int temps = Folders::temporary().getNumberOfChildFiles (File::findFiles), before = running(); for (int turn = 0; turn < 3; ++turn) { int asked = 0; Job j; j.cancelled = [&] { return ++asked > 5 + turn * 7; }; ConvertSettings c; c.sound.format = "mp3"; const auto from = juce::Time::getMillisecondCounter(); const auto w = whyNot ([&] { convert (wav, c, out, true, j); }); const auto took = juce::Time::getMillisecondCounter() - from; that (w == "Cancelled" && took < 5000, "it stops", w + ", " + String (took) + " ms", __LINE__); } const int after = running(); that (after == 0 && before == 0, "no program", String (after) + " and before " + String (before), __LINE__); that (! out.exists() && Folders::temporary().getNumberOfChildFiles (File::findFiles) <= temps && folder().getNumberOfChildFiles (File::findFiles, "*.part;*.new*") == 0, "no file", String (Folders::temporary().getNumberOfChildFiles (File::findFiles)), __LINE__);
 }
 TEST ("cage: a program in it can use its files and nothing else")
 {
-    WSADATA w; WSAStartup (MAKEWORD (2, 2), &w); const auto ear = socket (AF_INET, SOCK_STREAM, 0); sockaddr_in a {}; a.sin_family = AF_INET; inet_pton (AF_INET, "127.0.0.1", &a.sin_addr); bind (ear, (sockaddr*) &a, sizeof (a)); listen (ear, 5); int size = sizeof (a); getsockname (ear, (sockaddr*) &a, &size); _putenv_s ("YOSEGI_TEST_SECRET", "x");
+    juce::StreamingSocket ear; CHECK (ear.createListener (0, "127.0.0.1")); const int port = ear.getBoundPort(); setEnv ("YOSEGI_TEST_SECRET", "x");
     const auto secret = folder().getChildFile ("secret.txt"), in = folder().getChildFile ("in.txt"), out = folder().getChildFile ("out.txt"); const auto self = File::getSpecialLocation (File::currentExecutableFile).getFullPathName();
     for (bool caged : { false, true })
     {
         if (caged && watchedBuild) { printf ("     not tried in the cage: with AddressSanitizer this program needs a library that lies beside the compiler\n"); continue; }
-        secret.replaceWithText ("secret"); in.replaceWithText ("given"); File (secret.getFullPathName() + ".new").deleteFile(); Cage c; CHECK (c.read (in) == 3 && c.write (out, false) == 4); const juce::StringArray args { self, "child:prisoner", secret.getFullPathName(), folder().getChildFile ("*").getFullPathName(), String (ntohs (a.sin_port)), String ((int) GetCurrentProcessId()) }; auto with = args; if (caged) with.add ("memory");
+        secret.replaceWithText ("secret"); in.replaceWithText ("given"); File (secret.getFullPathName() + ".new").deleteFile(); Cage c; CHECK (c.read (in) == 3 && c.write (out, false) == 4); const juce::StringArray args { self, "child:prisoner", secret.getFullPathName(), folder().getChildFile ("*").getFullPathName(), String (port), String (ownId()) }; auto with = args; if (caged) with.add ("memory");
         Process p (with, caged ? &c : nullptr); that (p.started(), "started", p.detail(), __LINE__); c.close(); String said; char b[512]; for (int n; (n = p.read (b, 512, 20000)) > 0;) said += String (b, (size_t) n); const auto code = p.exitCode (10000); said = said.replace ("\r", "").trim().replace ("\n", " ");
         // Outside, all of this works. So the test would notice if it asked for something that nobody can do.
-        const String right (caged ? "given=yes writes=yes reads=no changes=no deletes=no creates=no looks=no starts=no connects=no knows=no registry=no neighbour=no gigabytes=3" : "given=no writes=no reads=yes changes=yes deletes=yes creates=yes looks=yes starts=yes connects=yes knows=yes registry=yes neighbour=yes");
+        const String right (caged ? onMac /* which has no limit for the memory of a program */ ? "given=yes writes=yes reads=no changes=no deletes=no creates=no looks=no starts=no connects=no knows=no registry=no neighbour=no gigabytes=6" : "given=yes writes=yes reads=no changes=no deletes=no creates=no looks=no starts=no connects=no knows=no registry=no neighbour=no gigabytes=3" : "given=no writes=no reads=yes changes=yes deletes=yes creates=yes looks=yes starts=yes connects=yes knows=yes registry=yes neighbour=yes");
         that (code == 0 && said == right, caged ? "in the cage" : "outside", said + ", " + String (code), __LINE__); if (caged) CHECK (secret.loadFileAsString() == "secret" && out.loadFileAsString() == "done");
     }
-    closesocket (ear); _putenv_s ("YOSEGI_TEST_SECRET", ""); CHECK (Process ({ self, "child:prisoner" }, std::make_unique<Cage>().get()).started()); { Open o; const Cage c; const Process p ({ self, "child:prisoner" }, &c); CHECK (! p.started() && p.failure() == Process::Failure::notContained); }
+    ear.close(); setEnv ("YOSEGI_TEST_SECRET", ""); CHECK (Process ({ self, "child:prisoner" }, std::make_unique<Cage>().get()).started()); { Open o; const Cage c; const Process p ({ self, "child:prisoner" }, &c); CHECK (! p.started() && p.failure() == Process::Failure::notContained); }
 }
 TEST ("cage: every format is read and written as it is without it")
 {
@@ -91,7 +118,7 @@ TEST ("cage: every format is read and written as it is without it")
     // Both ways one after the other for all kinds, because the switch is the same for the whole program.
     std::map<String, std::array<String, 2>> was; for (auto& k : kinds) for (int six_ : { 0, 1 }) { const String n = (six_ ? "six " : "") + String (k.name); juce::StringArray a { "-i", six_ ? six : src }; a.addArray (k.how); if (n.endsWith ("avi") || n.endsWith (".mp4") || n.endsWith ("mov") || n.endsWith ("mkv") || n.endsWith ("webm")) { a.insert (0, pic); a.insert (0, "-i"); a.insert (0, "1"); a.insert (0, "-loop"); a.addArray ({ "-t", "1", "-pix_fmt", "yuv420p" }); if (n.endsWith ("webm")) a.addArray ({ "-c:v", "libvpx", "-deadline", "realtime" }); } a.add (d.getChildFile (n).getFullPathName()); try { ff (a); was[n]; } catch (const std::exception&) {} /* not every codec takes six channels */ }
     CHECK (was.size() > 25);
-    for (int open : { 0, 1 }) { std::unique_ptr<Open> o; if (open) o = std::make_unique<Open>(); mediaCaged(); at = 0; crew.clear(); juce::StringArray names; for (auto& [n, _] : was) names.add (n); for (int t = 0; t < 3; ++t) crew.emplace_back ([&, names = juce::StringArray (names)] { for (size_t i; (i = at++) < (size_t) names.size();) { String r; const auto n = String (names[(int) i].toRawUTF8()); const File f (String::fromUTF8 (dir.toRawUTF8()) + "\\" + n); try { r = shown (f); const auto p = probe (f, {}); const File to (f.getFullPathName() + (open ? ".open.f32" : ".caged.f32")); const auto s = decode (f, p.info, 44100, to, {}, true); r << s.frames << " " << contentHash (to, {}); const auto x = extractOriginal (f, f.getParentDirectory(), {}); r << " " << x.getFileExtension() << " " << (x.hasFileExtension ("ogg;opus;mka") ? runTool ({ toolPath ("ffmpeg"), "-v", "error", "-i", x.getFullPathName(), "-f", "md5", "-" }, {}) : contentHash (x, {})); /* some files get a random number */ x.deleteFile(); } catch (const std::exception& e) { r << "FAILED " << String::fromUTF8 (e.what()).replace (open ? "open" : "caged", ""); } const std::lock_guard g (m); was[n][(size_t) open] = r; } }); for (auto& t : crew) t.join(); }
+    for (int open : { 0, 1 }) { std::unique_ptr<Open> o; if (open) o = std::make_unique<Open>(); mediaCaged(); at = 0; crew.clear(); juce::StringArray names; for (auto& [n, _] : was) names.add (n); for (int t = 0; t < 3; ++t) crew.emplace_back ([&, names = juce::StringArray (names)] { for (size_t i; (i = at++) < (size_t) names.size();) { String r; const auto n = String (names[(int) i].toRawUTF8()); const File f (String::fromUTF8 (dir.toRawUTF8()) + File::getSeparatorString() + n); try { r = shown (f); const auto p = probe (f, {}); const File to (f.getFullPathName() + (open ? ".open.f32" : ".caged.f32")); const auto s = decode (f, p.info, 44100, to, {}, true); r << s.frames << " " << contentHash (to, {}); const auto x = extractOriginal (f, f.getParentDirectory(), {}); r << " " << x.getFileExtension() << " " << (x.hasFileExtension ("ogg;opus;mka") ? runTool ({ toolPath ("ffmpeg"), "-v", "error", "-i", x.getFullPathName(), "-f", "md5", "-" }, {}) : contentHash (x, {})); /* some files get a random number */ x.deleteFile(); } catch (const std::exception& e) { r << "FAILED " << String::fromUTF8 (e.what()).replace (open ? "open" : "caged", ""); } const std::lock_guard g (m); was[n][(size_t) open] = r; } }); for (auto& t : crew) t.join(); }
     int read_ = 0; for (auto& [n, r] : was) { read_ += ! r[0].contains ("FAILED"); if (r[0] != r[1]) wrong.add (n + ": " + r[0].substring (std::max (0, r[0].length() - 200)) + " <> " + r[1].substring (std::max (0, r[1].length() - 200))); if (r[0].contains ("FAILED")) wrong.add (n + " " + r[0].fromFirstOccurrenceOf ("FAILED", true, false)); } that (wrong.isEmpty() && read_ == (int) was.size(), "the same both ways", wrong.joinIntoString ("\n       "), __LINE__); printf ("     %d files of %d kinds\n", (int) was.size(), (int) kinds.size());
     // Everything that Yosegi writes, with tags and a picture from each kind of picture.
     for (const char* ext : { "jpg", "png", "webp", "bmp", "tiff", "gif" }) try { ff ({ "-i", pic, d.getChildFile (String ("p.") + ext).getFullPathName() }); } catch (const std::exception&) { that (false, "a picture", ext, __LINE__); }
@@ -104,7 +131,7 @@ TEST ("cage: what goes wrong is still said")
     for (bool open : { false, true })
     {
     std::unique_ptr<Open> o; if (open) o = std::make_unique<Open>(); const auto d = folder().getChildFile (open ? "wrong" : "wrong in the cage"); d.createDirectory(); const auto no = d.getChildFile ("noise.mp3"); juce::MemoryBlock b (50000); juce::Random r (3); r.fillBitsRandomly (b.getData(), b.getSize()); no.replaceWithData (b.getData(), b.getSize()); auto w = whyNot ([&] { probe (no, {}); }); that (w == "noise.mp3 is not a readable media file", "no recording", w, __LINE__);
-    const auto wav = d.getChildFile ("in use.wav"); ff ({ "-f", "lavfi", "-i", "sine=d=1", wav.getFullPathName() }); { auto* h = CreateFileW (wav.getFullPathName().toWideCharPointer(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr); w = whyNot ([&] { probe (wav, {}); }); CloseHandle (h); } that (w.contains ("in use.wav cannot be read") && w.length() > 30, "held by somebody", w, __LINE__); w = whyNot ([&] { runMedia ({ toolPath ("ffmpeg"), "-v", "error", "-i", wav.getFullPathName(), "-af", "nothing", d.getChildFile ("x.wav").getFullPathName() }, {}); }); that (w.isNotEmpty() && ! w.contains ("fd:"), "FFmpeg's own words", w, __LINE__); w = whyNot ([&] { runMedia ({ toolPath ("ffmpeg"), "-v", "error", "-i", wav.getFullPathName(), d.getChildFile ("not there").getChildFile ("x.wav").getFullPathName() }, {}); }); that (w.startsWith ("Could not write"), "no such folder", w, __LINE__);
+    const auto wav = d.getChildFile ("in use.wav"); ff ({ "-f", "lavfi", "-i", "sine=d=1", wav.getFullPathName() }); if (onWindows) /* nobody can hold a file like that elsewhere */ { { const Held h (wav, false); w = whyNot ([&] { probe (wav, {}); }); } that (w.contains ("in use.wav cannot be read") && w.length() > 30, "held by somebody", w, __LINE__); } w = whyNot ([&] { runMedia ({ toolPath ("ffmpeg"), "-v", "error", "-i", wav.getFullPathName(), "-af", "nothing", d.getChildFile ("x.wav").getFullPathName() }, {}); }); that (w.isNotEmpty() && ! w.contains ("fd:"), "FFmpeg's own words", w, __LINE__); w = whyNot ([&] { runMedia ({ toolPath ("ffmpeg"), "-v", "error", "-i", wav.getFullPathName(), d.getChildFile ("not there").getChildFile ("x.wav").getFullPathName() }, {}); }); that (w.startsWith ("Could not write"), "no such folder", w, __LINE__);
     // A list of other files is no recording, whatever it calls itself.
     const auto list = d.getChildFile ("list.wav"); list.replaceWithText ("#EXTM3U\n#EXTINF:1,\n" + wav.getFullPathName() + "\n"); w = whyNot ([&] { probe (list, {}); }); that (w.contains ("not a readable media file"), "a list", w, __LINE__);
     }
@@ -112,9 +139,9 @@ TEST ("cage: what goes wrong is still said")
 TEST ("cage: artwork that is larger than what FFmpeg looks at")
 {
     const auto d = folder(); const auto pic = d.getChildFile ("huge.bmp"), song = d.getChildFile ("huge cover.mp3"); ff ({ "-f", "lavfi", "-i", "testsrc2=s=1800x1800:d=1", "-frames:v", "1", "-pix_fmt", "bgr24", pic.getFullPathName() }); const auto png = d.getChildFile ("huge.png"); ff ({ "-f", "lavfi", "-i", "nullsrc=s=1500x1500:d=1,geq=random(1)*255:128:128", "-frames:v", "1", png.getFullPathName() }); ff ({ "-f", "lavfi", "-i", "sine=d=2", "-i", png.getFullPathName(), "-map", "0", "-map", "1", "-c:v", "png", "-disposition:v", "attached_pic", song.getFullPathName() }); that (song.getSize() > 5000000, "large", String (song.getSize()), __LINE__);
-    const auto p = probe (song, {}); CHECK (p.info.codec == "mp3" && p.cover >= 0); near (p.info.duration, 2, 0.1);
+    const auto p = probe (song, {}); CHECK (p.info.codec == "mp3" && p.cover >= 0); CHECK_NEAR (p.info.duration, 2, 0.1);
 }
 TEST ("cage: a video with a very large cover fits into the memory that FFmpeg gets")
 {
-    const auto d = folder(); const auto pic = d.getChildFile ("large.png"); ff ({ "-f", "lavfi", "-i", "testsrc2=s=9000x7000", "-frames:v", "1", pic.getFullPathName() }); const auto sound = makeSource (SR * 12, 2, tone (440)); ExportSettings s; s.format = "mp4"; s.sampleRate = SR; s.bitrate = 192; s.channels = 2; s.cover = pic.getFullPathName(); s.videoSize = "3840x2160"; const auto out = d.getChildFile ("large.mp4"); const auto r = encode (sound, SR, s, out, {}); const auto p = probe (out, {}); near (r.info.duration, 12, 0.1); CHECK (p.video && out.getSize() > 100000);
+    const auto d = folder(); const auto pic = d.getChildFile ("large.png"); ff ({ "-f", "lavfi", "-i", "testsrc2=s=9000x7000", "-frames:v", "1", pic.getFullPathName() }); const auto sound = makeSource (SR * 12, 2, tone (440)); ExportSettings s; s.format = "mp4"; s.sampleRate = SR; s.bitrate = 192; s.channels = 2; s.cover = pic.getFullPathName(); s.videoSize = "3840x2160"; const auto out = d.getChildFile ("large.mp4"); const auto r = encode (sound, SR, s, out, {}); const auto p = probe (out, {}); CHECK_NEAR (r.info.duration, 12, 0.1); CHECK (p.video && out.getSize() > 100000);
 }

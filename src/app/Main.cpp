@@ -2,8 +2,8 @@
 #include "Remote.h"
 #include "Shell.h"
 #include "core/Cache.h"
+#include "core/System.h"
 #include <BinaryData.h>
-#include <windows.h>
 
 #if JUCE_WINDOWS
  #pragma comment(lib, "dwmapi.lib")
@@ -44,7 +44,7 @@ public:
     bool moreThanOneInstanceAllowed() override { return looks() || hosts(); } // the one that only looks at a plugin, or runs one, is nobody's window
     void initialise (const String& args) override
     {
-        if (looks()) { juce::MessageManager::callAsync ([q = juce::File (args.fromFirstOccurrenceOf (lookAtPluginSwitch, false, false).trim().unquoted())] { TerminateProcess (GetCurrentProcess(), (UINT) lookAtPlugin (q)); }); return; }
+        if (looks()) { juce::MessageManager::callAsync ([q = juce::File (args.fromFirstOccurrenceOf (lookAtPluginSwitch, false, false).trim().unquoted())] { os::endNow (lookAtPlugin (q)); }); return; }
         if (hosts()) { hostPlugin (args.fromFirstOccurrenceOf (pluginHostSwitch, false, false).trim()); return; }
         juce::LookAndFeel::setDefaultLookAndFeel (&look); clearTemporary(); // left over only after a crash
         session = std::make_unique<Session>(); window = std::make_unique<MainWindow> (*session); if (const auto e = session->audio.open(); e.isNotEmpty()) session->say (e, true, "Audio settings", [this] { session->openDialog ("audio", {}); });
@@ -53,7 +53,7 @@ public:
     }
     void anotherInstanceStarted (const String& args) override { if (window) window->toFront (true); if (const juce::File f (args.unquoted()); args.isNotEmpty() && f.existsAsFile()) window->shell->open (f); }
     void systemRequestedQuit() override { if (window) window->closeButtonPressed(); else quit(); }
-    void shutdown() override { power.reset(); if (session && session->plugins.stuck()) TerminateProcess (GetCurrentProcess(), 0); /* a plugin holds the sound, and waiting for it would take forever */ window.reset(); session.reset(); juce::LookAndFeel::setDefaultLookAndFeel (nullptr); }
+    void shutdown() override { power.reset(); if (session && session->plugins.stuck()) os::endNow (0); /* a plugin holds the sound, and waiting for it would take forever */ window.reset(); session.reset(); juce::LookAndFeel::setDefaultLookAndFeel (nullptr); }
 
 private:
     static bool looks() { return getCommandLineParameters().startsWith (lookAtPluginSwitch); } static bool hosts() { return getCommandLineParameters().startsWith (pluginHostSwitch); }

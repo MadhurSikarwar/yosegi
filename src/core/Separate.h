@@ -9,6 +9,8 @@ const std::vector<SeparationModel>& separationModels();
 /** Whether Demucs can run here, and on what. Slow the first time, so call it from a job. */
 struct SeparationSupport { bool ready = false; String gpu, problem, torch; bool old = false; /* the setup would install a newer version */ };
 SeparationSupport separationSupport();
+/** A file or folder that comes with the program: beside it, or on macOS where an app keeps such things. */
+juce::File besideProgram (const String& name);
 /** A script that comes with the program. */
 juce::File helperFile (const String& name);
 

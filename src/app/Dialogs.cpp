@@ -281,7 +281,7 @@ public:
         text.add ("VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.");
         setDescription (name + ". " + text.joinIntoString (" ")); // for those who have it read to them
         button ("Close", [this] { close(); }, ui::Button::Style::primary); button ("Source code", [page, version] { juce::URL (page + "/tree/v" + version).launchInDefaultBrowser(); });
-        button ("Licences", [page] { const auto f = File::getSpecialLocation (File::currentExecutableFile).getSiblingFile ("Licences.txt"); if (f.existsAsFile()) f.startAsProcess(); else juce::URL (page + "/blob/main/docs/LICENCES.txt").launchInDefaultBrowser(); });
+        button ("Licences", [page] { const auto f = besideProgram ("Licences.txt"); if (f.existsAsFile()) f.startAsProcess(); else juce::URL (page + "/blob/main/docs/LICENCES.txt").launchInDefaultBrowser(); });
     }
     void paint (Graphics& g) override
     {

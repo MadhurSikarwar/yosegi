@@ -1,7 +1,9 @@
 #include "Helpers.h"
 #include "core/Media.h"
 #include "core/System.h"
-#include <windows.h>
+#if JUCE_WINDOWS
+ #include <windows.h>
+#endif
 
 using namespace yosegi;
 using namespace yosegi::test;
@@ -32,21 +34,10 @@ struct AtStep
     ~AtStep() { testAtStep = nullptr; }
 };
 
-/** Takes away the right to make files in a folder, as when a drive or a share becomes read-only. Files that are there can still be changed and deleted, which is the worst case: what cannot be put back can still be thrown away. */
-class NoNewFiles
-{
-public:
-    explicit NoNewFiles (const File& f) : d (f) { change ("/deny", ":(WD,AD)"); }
-    ~NoNewFiles() { end(); }
-    void end() { if (! std::exchange (over, true)) change ("/remove:d", ""); }
-    /** False for an account that may do everything anyway. */
-    bool works() const { const auto t = d.getChildFile ("try.txt"); if (! t.replaceWithText ("x")) return true; t.deleteFile(); return false; }
+/** Takes away the right to make files in a folder, as when a drive or a share becomes read-only. On Windows files that are there can still be changed and deleted, which is the worst case: what cannot be put back can still be thrown away. */
+struct NoNewFiles : Locked { explicit NoNewFiles (const File& f) : Locked (f, newOnes) {} };
 
-private:
-    void change (const char* how, const char* rights) const { runTool ({ File::getSpecialLocation (File::windowsSystemDirectory).getChildFile ("icacls.exe").getFullPathName(), d.getFullPathName(), how, juce::SystemStats::getEnvironmentVariable ("USERNAME", {}) + rights }, {}); }
-    const File d; bool over = false;
-};
-
+#if JUCE_WINDOWS
 /** A drive with a letter of its own that can be pulled out and put back in, without the rights that a real one would take: Windows forgets the letter, so every name on it stops leading anywhere, while files that are open stay open. */
 class Drive
 {
@@ -66,13 +57,25 @@ private:
     String name() const { return String::charToString ((juce::juce_wchar) letter) + ":"; }
     const String place; wchar_t letter = 0; bool in = false;
 };
+#else
+/** The same with a link to a folder: when it is gone, every name on the drive stops leading anywhere, while files that are open stay open. */
+class Drive
+{
+public:
+    explicit Drive (const File& f) : place (f), link (f.getSiblingFile (f.getFileName() + " drive")) { plugIn(); } ~Drive() { pullOut(); }
+    bool there() const { return in; } File root() const { return link; } void plugIn() { if (! in) in = place.createSymbolicLink (link, true); } void pullOut() { if (std::exchange (in, false)) link.deleteFile(); }
+
+private:
+    const File place, link; bool in = false;
+};
+#endif
 }
 
 TEST ("recovery: a version that cannot be put back is not thrown away")
 {
     // The program ended between the two renames of its last save, and the project had not been saved for three hours before that.
     const auto d = folder ("cannot"), f = d.getChildFile ("song.yosegi"), aside = asideOf (f, "1a2b3c4d"); const auto only = version ("the only one"); put (aside, only);
-    put (d.getChildFile ("~song.yosegi.lock"), ""); // left behind as well, so that saving gets as far as cleaning up
+    put (d.getChildFile (onWindows ? "~song.yosegi.lock" : ".~song.yosegi.lock"), ""); // left behind as well, so that saving gets as far as cleaning up
     age (d); NoNewFiles locked (d); if (! locked.works()) { printf ("     not tried: this account may write anywhere\n"); return; }
     const auto r = writeSafely (f, version ("new"), {}, 1); that (! r.ok, "saving gives up", r.problem, __LINE__);
     that (holding (d, only).size() == 1, "the only version is still there", names (d).joinIntoString (", "), __LINE__);
@@ -99,9 +102,9 @@ TEST ("recovery: a backup that cannot be made costs no version")
 {
     const auto old = version ("old"), next = version ("next"), older = version ("older"); for (bool seen : { false, true }) for (int how : { 0, 1, 2 })
     {
-        const auto where = String (how == 0 ? "no folder for it" : how == 1 ? "somebody holds it" : "a folder has its name") + (seen ? ", two steps" : ", one step"); const auto d = folder ("backup"), f = d.getChildFile ("song.yosegi"), bak = how == 0 ? d.getChildFile ("gone/song.yosegi.bak") : f.getSiblingFile ("song.yosegi.bak"); put (f, old); HANDLE h = INVALID_HANDLE_VALUE;
-        if (how == 1) { put (bak, older); h = CreateFileW (bak.getFullPathName().toWideCharPointer(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); } if (how == 2) bak.createDirectory();
-        const auto r = writeSafely (f, next, bak, 1, seen ? as (old) : Expected()); if (h != INVALID_HANDLE_VALUE) CloseHandle (h);
+        const auto where = String (how == 0 ? "no folder for it" : how == 1 ? "somebody holds it" : "a folder has its name") + (seen ? ", two steps" : ", one step"); const auto d = folder ("backup"), f = d.getChildFile ("song.yosegi"), bak = how == 0 ? d.getChildFile ("gone/song.yosegi.bak") : f.getSiblingFile ("song.yosegi.bak"); put (f, old); std::unique_ptr<Held> h; if (how == 1 && ! onWindows) continue; // nobody can hold a file like that elsewhere
+        if (how == 1) { put (bak, older); h = std::make_unique<Held> (bak); } if (how == 2) bak.createDirectory();
+        const auto r = writeSafely (f, next, bak, 1, seen ? as (old) : Expected()); h.reset();
         that (r.ok && ! r.backup && f.loadFileAsString() == next, "it is saved, and said", where + ": " + r.problem, __LINE__); that (holding (d, old).size() == 1, "the version before is still there", where + ": " + names (d).joinIntoString (", "), __LINE__); that (! bool (putBack (f)) && leftBeside (f, ".before").empty(), "and would not come back by itself", where, __LINE__);
     }
 }

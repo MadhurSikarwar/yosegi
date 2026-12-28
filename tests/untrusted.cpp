@@ -65,6 +65,12 @@ TEST ("untrusted: sound files that are not what the project says")
 }
 TEST ("untrusted: a project does not reach into the network or other folders by itself")
 {
+    if (! onWindows)
+    {
+        // A place on a computer with Windows is none here. A network drive is a folder that somebody has connected, so nothing has to be asked.
+        const File song ("/music/song.yosegi"); for (auto* p : { "C:\\x\\a.wav", "\\\\evil\\share\\a.wav", "a.wav", "", "~/a.wav" }) { that (! mayOpen (p, song), "not from another system", p, __LINE__); CHECK (reachable (p, song) == File()); } CHECK (mayOpen ("/takes/a.wav", song) && reachable ("/takes/a.wav", song) == File ("/takes/a.wav"));
+        CHECK (! ownCache ({ "/etc/passwd", 1, 1 }) && ! ownCache ({ Folders::home().getFullPathName() + "/cache/../prefs.json", 1, 1 }) && ownCache ({ Folders::cache ("pcm").getChildFile ("x.f32").getFullPathName(), 1, 1 })); return;
+    }
     const File here ("C:\\music\\song.yosegi"), nas ("\\\\nas\\music\\song.yosegi"); for (auto* p : { "\\\\evil\\share\\a.wav", "//evil/share/a.wav", "\\\\?\\UNC\\evil\\share\\a.wav", "\\\\.\\pipe\\x", "a.wav", "" }) that (! mayOpen (p, here), "not without being asked", p, __LINE__); CHECK (mayOpen ("D:\\takes\\a.wav", here) && mayOpen ("\\\\nas\\music\\a.wav", nas) && mayOpen ("\\\\NAS\\music\\sub\\a.wav", nas) && ! mayOpen ("\\\\nas\\other\\a.wav", nas) && ! mayOpen ("\\\\evil\\music\\a.wav", nas)); 
     CHECK (reachable ("\\\\evil\\share\\a.wav", here) == File() && reachable ("D:\\takes\\a.wav", here) == File ("D:\\takes\\a.wav")); Project p; Media m; m.id = "m"; m.originalPath = "\\\\Studio\\Takes\\a.wav"; m.source = { "C:\\elsewhere\\a.f32", 1000, 2 }; p.media["m"] = m; p.exporting.cover = "//studio/takes/cover.jpg"; CHECK (strangePlaces (p, here).joinIntoString (";") == "\\\\studio\\takes"); CHECK (strangePlaces (p, File ("\\\\studio\\takes\\x.yosegi")).isEmpty());
     allowPlace ("C:\\music\\a.wav"); allowPlace ("\\\\studio\\takes\\b.wav"); allowPlace ("\\\\STUDIO\\takes\\c.wav"); CHECK (mayOpen (m.originalPath, here) && strangePlaces (p, here).isEmpty() && ! mayOpen ("\\\\studio\\other\\a.wav", here)); CHECK (Folders::home().getChildFile ("places.txt").loadFileAsString().trim() == "studio\\takes"); Folders::home().getChildFile ("places.txt").deleteFile(); keepOwnCache (p); CHECK (p.media["m"].source.path.isEmpty() && p.media["m"].source.frames == 1000);

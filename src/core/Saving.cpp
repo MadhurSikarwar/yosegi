@@ -77,7 +77,7 @@ public:
     Written run()
     {
         // Whoever writes the same file at the same time waits for the other to finish: a lock of Windows for this computer, and a file beside it for others that share the folder.
-        juce::InterProcessLock here ("yosegi-" + cacheKey (target.getFullPathName().toLowerCase()));
+        NamedLock here ("yosegi-" + cacheKey (target.getFullPathName().toLowerCase()));
         if (! here.enter (tries * 1000)) { fail ("Another program is saving the same file"); return r; }
         const SaveLock everywhere (target, tries * 1000);
         if (! everywhere.handle) { fail (fileProblem (everywhere.error)); return r; }

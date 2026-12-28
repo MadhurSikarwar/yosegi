@@ -1,12 +1,49 @@
 #include "System.h"
+#if defined (_WIN32)
 #include <set>
 #include <windows.h>
 #include <aclapi.h>
+#include <avrt.h>
 #include <bcrypt.h>
 #include <userenv.h>
 
 namespace yosegi
 {
+/* ---------- what two processes talk through ---------- */
+namespace os
+{
+/** A copy for the other program, with no more rights than these. */
+static HANDLE forOther (HANDLE h, DWORD rights) { HANDLE r = nullptr; auto* me = GetCurrentProcess(); return h && DuplicateHandle (me, h, me, &r, rights, TRUE, 0) ? r : nullptr; }
+static Ends both (HANDLE here, DWORD rights) { Ends e { here, forOther (here, rights) }; if (here && ! e.there) { CloseHandle (here); e.here = nullptr; } return e; }
+void close (Handle h) { if (h) CloseHandle (h); }
+Ends memory (size_t bytes) { return both (CreateFileMappingW (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, (DWORD) bytes, nullptr), FILE_MAP_READ | FILE_MAP_WRITE); }
+void* look (Handle h, size_t bytes) { return h ? MapViewOfFile (h, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, bytes) : nullptr; } void lookAway (void* p, size_t) { if (p) UnmapViewOfFile (p); }
+Handle signal() { return CreateEventW (nullptr, FALSE, FALSE, nullptr); } void give (Handle h) { SetEvent (h); }
+Ends signalFromHere() { return both (signal(), SYNCHRONIZE); } Ends signalFromThere() { return both (signal(), EVENT_MODIFY_STATE); }
+static Ends pipe (int room, bool fromHere)
+{
+    HANDLE out = nullptr, in = nullptr; if (! CreatePipe (&out, &in, nullptr, (DWORD) room)) return {}; const auto mine = fromHere ? in : out, theirs = fromHere ? out : in;
+    const Ends e { mine, forOther (theirs, fromHere ? GENERIC_READ : GENERIC_WRITE) }; CloseHandle (theirs); if (e.there) return e; CloseHandle (mine); return {};
+}
+Ends pipeFromHere (int room) { return pipe (room, true); } Ends pipeFromThere (int room) { return pipe (room, false); }
+bool put (Handle to, const void* data, size_t size) { auto* p = static_cast<const char*> (data); while (size > 0) { DWORD n = 0; if (! WriteFile (to, p, (DWORD) std::min<size_t> (size, 1 << 20), &n, nullptr) || n == 0) return false; p += n; size -= n; } return true; }
+int get (Handle from, void* to, int most) { DWORD n = 0; return ReadFile (from, to, (DWORD) most, &n, nullptr) ? (int) n : 0; }
+int getNow (Handle from, void* to, int most) { DWORD there = 0; return PeekNamedPipe (from, nullptr, 0, nullptr, &there, nullptr) && there > 0 ? get (from, to, (int) std::min ((DWORD) most, there)) : 0; }
+Handle clock() { return CreateWaitableTimerExW (nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); }
+bool ring (Handle h, double after) { LARGE_INTEGER due; due.QuadPart = -std::max (1LL, (LONGLONG) (after * 1e7)); return SetWaitableTimer (h, &due, 0, nullptr, nullptr, FALSE) != FALSE; }
+int wait (const Handle* all, int count, int ms) { const auto r = WaitForMultipleObjects ((DWORD) count, all, FALSE, ms < 0 ? INFINITE : (DWORD) ms); return r < WAIT_OBJECT_0 + (DWORD) count ? (int) (r - WAIT_OBJECT_0) : -1; }
+juce::String nameOf (Handle h) { return juce::String ((juce::int64) reinterpret_cast<uintptr_t> (h)); } Handle named (const juce::String& s) { return reinterpret_cast<Handle> ((uintptr_t) s.getLargeIntValue()); }
+int idOf (Handle p) { return p ? (int) GetProcessId (p) : 0; }
+void letToFront (Handle p) { AllowSetForegroundWindow (GetProcessId (p)); }
+void endNow (int code) { TerminateProcess (GetCurrentProcess(), (UINT) code); std::abort(); }
+void crashQuietly() { SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); }
+void thisThreadPlays() { DWORD i = 0; if (auto* h = AvSetMmThreadCharacteristicsW (L"Pro Audio", &i)) AvSetMmThreadPriority (h, AVRT_PRIORITY_CRITICAL); }
+void breathe() { YieldProcessor(); }
+static int judge (unsigned long code) { return code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_BREAKPOINT || code == EXCEPTION_SINGLE_STEP ? 0 /* not one to go on after */ : 1; }
+bool guarded (void (*f) (void*), void* with) { __try { f (with); return true; } __except (judge (GetExceptionCode())) { return false; } }
+} // namespace os
+
+const juce::uint32 noSuchFolder = ERROR_PATH_NOT_FOUND;
 /** Quotes one argument the way Windows programs take their command line apart again. */
 static juce::String quoted (const juce::String& a)
 {
@@ -124,10 +161,13 @@ juce::String Sha256::text() { std::array<UCHAR, 32> d {}; sound (BCryptFinishHas
 
 FileGuard::FileGuard (const juce::File& f, bool mayBeReplaced) { auto* h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_READ, FILE_SHARE_READ | (mayBeReplaced ? FILE_SHARE_DELETE : 0u), nullptr, OPEN_EXISTING, 0, nullptr); if (h == INVALID_HANDLE_VALUE) error = std::max (1u, (juce::uint32) GetLastError()); else handle = h; }
 FileGuard::~FileGuard() { if (handle) CloseHandle (handle); }
+bool removeUnused (const juce::File& f) { return f.deleteFile(); } bool unused (const juce::File&) { return true; }
+struct NamedLock::Inside { juce::InterProcessLock lock; explicit Inside (const juce::String& n) : lock (n) {} };
+NamedLock::NamedLock (const juce::String& n) : in (std::make_unique<Inside> (n)) {} NamedLock::~NamedLock() = default; bool NamedLock::enter (int ms) { return in->lock.enter (ms); }
 SaveLock::SaveLock (const juce::File& target, int ms)
 {
     // Nobody else can open it while it is open here. That is also true on a network drive, and it goes away with the program, so one that was left behind keeps nobody out.
-    const auto f = target.getSiblingFile ("~" + target.getFileName() + ".lock").getFullPathName(); for (const auto start = juce::Time::getMillisecondCounter();;)
+    name = target.getSiblingFile ("~" + target.getFileName() + ".lock"); const auto f = name.getFullPathName(); for (const auto start = juce::Time::getMillisecondCounter();;)
     {
         auto* h = CreateFileW (f.toWideCharPointer(), GENERIC_WRITE | DELETE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr); if (h != INVALID_HANDLE_VALUE) { handle = h; error = 0; return; }
         error = std::max (1u, (juce::uint32) GetLastError()); if (error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED /* also while the last one is being removed */) return; if (juce::Time::getMillisecondCounter() - start >= (juce::uint32) ms) return; Sleep (10);
@@ -208,3 +248,4 @@ juce::String fileProblem (juce::uint32 e)
     if (e >= 358 && e <= 404) return "The cloud folder does not let go of the file"; /* ERROR_CLOUD_FILE_... */ return e > 1 ? "Windows reports error " + juce::String ((int) e) : juce::String ("The file could not be written");
 }
 } // namespace yosegi
+#endif

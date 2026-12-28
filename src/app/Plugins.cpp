@@ -5,24 +5,13 @@
 #include "core/Crossing.h"
 #include "core/System.h"
 #include <thread>
-#if JUCE_WINDOWS
- #include <windows.h>
-#endif
 
 namespace yosegi
 {
 namespace
 {
 /** Calls into a plugin. A fault in there ends in false instead of the end of Yosegi. What the plugin was doing stays half done, so it may not be called again. */
-template <typename F> bool guarded (F&& f)
-{
-   #if JUCE_WINDOWS
-    struct Call { static int judge (unsigned long code) { return code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_BREAKPOINT || code == EXCEPTION_SINGLE_STEP ? 0 /* not one to go on after */ : 1; } static void run (void* p) { (*static_cast<std::remove_reference_t<F>*> (p))(); } static bool safely (void* p) { __try { run (p); return true; } __except (judge (GetExceptionCode())) { return false; } } };
-    return Call::safely (&f);
-   #else
-    try { f(); return true; } catch (...) { return false; }
-   #endif
-}
+template <typename F> bool guarded (F&& f) { return os::guarded ([] (void* p) { (*static_cast<std::remove_reference_t<F>*> (p))(); }, &f); }
 
 /** The window of a plugin, in whichever process that runs. */
 struct PluginWindow : juce::DocumentWindow
@@ -120,9 +109,7 @@ Plugins::~Plugins() { closeAll(); begun.clear(); waitForLeaving (2500); }
 /* ---------- the second Yosegi ---------- */
 int lookAtPlugin (const juce::File& question)
 {
-   #if JUCE_WINDOWS
-    SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); // nobody is there to read a message
-   #endif
+    os::crashQuietly();
     const auto q = juce::parseXML (question); if (! q) return 2; juce::AudioPluginFormatManager formats; formats.addFormat (std::make_unique<juce::VST3PluginFormat>()); juce::XmlElement answer ("ANSWER");
     if (q->hasTagName ("FIND")) { juce::OwnedArray<juce::PluginDescription> found; formats.getFormat (0)->findAllTypesForFile (found, q->getStringAttribute ("file")); for (auto* d : found) if (auto x = d->createXml()) answer.addChildElement (x.release()); }
     else
@@ -168,7 +155,7 @@ int Plugins::scan (const Job& job, juce::StringArray* refused, const juce::FileS
 /** Names a plugin as it is now, and the settings that it is to get. */
 static String trialOf (const juce::PluginDescription& d, const String& state)
 {
-    juce::File f (d.fileOrIdentifier); if (f.isDirectory()) if (const auto in = f.getChildFile ("Contents/x86_64-win").getChildFile (f.getFileName()); in.existsAsFile()) f = in; return fingerprint (d.createIdentifierString() + "|" + f.getFullPathName() + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds()) + "|" + state);
+    juce::File f (d.fileOrIdentifier); if (f.isDirectory()) for (const auto& in : { f.getChildFile ("Contents/x86_64-win").getChildFile (f.getFileName()), f.getChildFile ("Contents/x86_64-linux").getChildFile (f.getFileNameWithoutExtension() + ".so"), f.getChildFile ("Contents/aarch64-linux").getChildFile (f.getFileNameWithoutExtension() + ".so"), f.getChildFile ("Contents/MacOS").getChildFile (f.getFileNameWithoutExtension()) }) if (in.existsAsFile()) { f = in; break; } return fingerprint (d.createIdentifierString() + "|" + f.getFullPathName() + "|" + String (f.getSize()) + "|" + String (f.getLastModificationTime().toMilliseconds()) + "|" + state);
 }
 void Plugins::remember (const String& key) const { const juce::ScopedLock sl (lock); if (tried.contains (key)) return; tried.add (key); if (tried.size() > 2000) tried.removeRange (0, tried.size() - 2000); triedFile().replaceWithText (tried.joinIntoString ("\n")); }
 bool Plugins::survives (const juce::PluginDescription& d, const Effect& e, double sr, String& why_, const Job& job)

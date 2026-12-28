@@ -5,8 +5,6 @@
 #include "core/System.h"
 #include <atomic>
 #include <thread>
-#include <windows.h>
-#include <psapi.h>
 
 using namespace yosegi;
 using namespace yosegi::test;
@@ -18,7 +16,6 @@ namespace
 void that (bool ok, const String& what, const String& info, int line) { yosegi::test::check (ok, what.toRawUTF8(), __FILE__, line, info.toStdString()); }
 String whyNot (const std::function<void()>& f) { try { f(); } catch (const Cancelled&) { return "cancelled"; } catch (const std::exception& e) { return String::fromUTF8 (e.what()); } return {}; }
 File folder (const char* name) { auto d = tempDir().getChildFile ("hard").getChildFile (name); d.createDirectory(); return d; }
-File windows (const char* name) { return File::getSpecialLocation (File::windowsSystemDirectory).getChildFile (name); }
 File wavOf (const File& f, const Source& s) { runTool ({ toolPath ("ffmpeg"), "-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", String (s.channels), "-i", s.path, "-c:a", "pcm_s24le", f.getFullPathName() }, {}); return f; }
 String names (const File& d) { juce::StringArray r; for (auto& f : d.findChildFiles (File::findFilesAndDirectories, false)) r.add (f.getFileName()); r.sort (true); return r.joinIntoString (", "); }
 bool whole (const File& f, int64 frames) { const auto p = probe (f).info; return std::abs (p.duration * p.sampleRate - (double) frames) < 3000; }
@@ -33,9 +30,9 @@ TEST ("hard: several that write one file at once")
 }
 TEST ("hard: folders that may only be read")
 {
-    const auto d = folder ("locked"); const auto from = wavOf (folder ("free").getChildFile ("in.wav"), makeSource (SR, 2, tone (300))), project = d.getChildFile ("song.yosegi"); project.replaceWithText ("the project"); struct Lock { File d; void set (const char* how) const { runTool ({ windows ("icacls.exe").getFullPathName(), d.getFullPathName(), how, juce::SystemStats::getEnvironmentVariable ("USERNAME", {}) + (String (how) == "/deny" ? ":(OI)(CI)(WD,AD,WEA,WA,DE,DC)" : "") }, {}); } explicit Lock (const File& f) : d (f) { set ("/deny"); } ~Lock() { set ("/remove:d"); } };
+    const auto d = folder ("locked"); const auto from = wavOf (folder ("free").getChildFile ("in.wav"), makeSource (SR, 2, tone (300))), project = d.getChildFile ("song.yosegi"); project.replaceWithText ("the project");
     {
-        const Lock lock (d); if (d.getChildFile ("try.txt").replaceWithText ("x")) { printf ("     this account may write anywhere, so this cannot be tried\n"); return; }
+        const Locked lock (d, Locked::everything); if (! lock.works()) { printf ("     this account may write anywhere, so this cannot be tried\n"); return; }
         ConvertSettings c; c.sound.format = "mp3"; const auto w = whyNot ([&] { convert (from, c, d.getChildFile ("out.mp3"), true, {}); }); that (w.isNotEmpty() && ! d.getChildFile ("out.mp3").exists(), "converting says so", w, __LINE__); const auto s = writeSafely (project, "a new one", {}, 1); that (! s.ok && s.problem.isNotEmpty(), "saving says so", s.problem, __LINE__); CHECK (project.loadFileAsString() == "the project"); ExportSettings e; const auto x = whyNot ([&] { encode (makeSource (SR, 2, tone (300)), SR, e, d.getChildFile ("out.wav"), {}); }); that (x.isNotEmpty(), "exporting says so", x, __LINE__);
     }
     that (names (d) == "song.yosegi", "nothing is left behind", names (d), __LINE__); CHECK (writeSafely (project, "a new one").ok);
@@ -58,13 +55,13 @@ TEST ("hard: a disk that is full")
     fill.deleteFile(); CHECK (writeSafely (project, text).ok && project.loadFileAsString() == text);
     // The cache of somebody who has little room. The recording is not taken for whole.
     // A program keeps its first home folder, so this takes one of its own.
-    const auto home = juce::SystemStats::getEnvironmentVariable ("YOSEGI_HOME", {}); const auto cache = d.getChildFile ("home/cache/pcm"); auto import = [&] { _putenv_s ("YOSEGI_HOME", d.getChildFile ("home").getFullPathName().toRawUTF8()); runTool ({ File::getSpecialLocation (File::currentExecutableFile).getFullPathName(), "child:import", wav.getFullPathName(), "0", "0" }, {}); _putenv_s ("YOSEGI_HOME", home.toRawUTF8()); return wav.getSiblingFile ("import said.txt").loadFileAsString(); };
+    const auto home = juce::SystemStats::getEnvironmentVariable ("YOSEGI_HOME", {}); const auto cache = d.getChildFile ("home/cache/pcm"); auto import = [&] { setEnv ("YOSEGI_HOME", d.getChildFile ("home").getFullPathName().toRawUTF8()); runTool ({ File::getSpecialLocation (File::currentExecutableFile).getFullPathName(), "child:import", wav.getFullPathName(), "0", "0" }, {}); setEnv ("YOSEGI_HOME", home.toRawUTF8()); return wav.getSiblingFile ("import said.txt").loadFileAsString(); };
     const auto y = import(); that (y.isNotEmpty() && y != "nothing" && cache.getNumberOfChildFiles (File::findFiles, "*.f32") == 0, "importing says so", y + ", left: " + names (cache), __LINE__); wavOf (wav, makeSource (SR * 5, 2, noise (0.3))); const auto z = import(); that (z == "nothing" && cache.getNumberOfChildFiles (File::findFiles, "*.f32") == 1, "a short one still fits", z + ", " + names (cache), __LINE__);
 }
 TEST ("hard: over and over again")
 {
     // What grows with every round shows after a few. The first rounds fill what is kept on purpose.
-    const auto d = folder ("rounds"), wav = wavOf (d.getChildFile ("in.wav"), makeSource (SR * 2, 2, noise (0.3))); auto handles = [] { DWORD n = 0; GetProcessHandleCount (GetCurrentProcess(), &n); return (int) n; }; auto memory = [] { PROCESS_MEMORY_COUNTERS_EX c {}; c.cb = sizeof (c); GetProcessMemoryInfo (GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*> (&c), sizeof (c)); return (int64) c.PrivateUsage; }; int h = 0; int64 m = 0; const int temps = Folders::temporary().getNumberOfChildFiles (File::findFiles);
+    const auto d = folder ("rounds"), wav = wavOf (d.getChildFile ("in.wav"), makeSource (SR * 2, 2, noise (0.3))); auto handles = openThings; auto memory = memoryTaken; int h = 0; int64 m = 0; const int temps = Folders::temporary().getNumberOfChildFiles (File::findFiles);
     for (int i = 0; i < 24; ++i) { if (i == 8) { h = handles(); m = memory(); } const auto media = importMedia (wav, SR, {}); Project p; auto t = trackOf (media.source); t.effects = { makeEffect (FxType::reverb), makeEffect (FxType::compressor) }; p.add (t); { Render r (p, "master", nullptr); bounceToFile (r, 0, SR * 2, d.getChildFile ("mix.f32"), std::pair { -14.0, -1.0 }, {}); } ConvertSettings c; c.sound.format = i % 2 ? "mp3" : "flac"; convert (wav, c, d.getChildFile (i % 2 ? "out.mp3" : "out.flac"), true, {}); }
     const int moreHandles = handles() - h; const auto moreMemory = (memory() - m) >> 20; printf ("     16 rounds: %d more handles, %lld MB more memory\n", moreHandles, (long long) moreMemory); that (moreHandles <= 4, "handles", String (moreHandles), __LINE__); that (moreMemory < 12 || watchedBuild, "memory", String (moreMemory) + " MB", __LINE__); that (Folders::temporary().getNumberOfChildFiles (File::findFiles) <= temps, "temporary files", names (Folders::temporary()), __LINE__);
 }
@@ -74,6 +71,6 @@ TEST ("hard: old versions are known as such")
 }
 TEST ("hard: without FFmpeg or Python")
 {
-    const auto path = juce::SystemStats::getEnvironmentVariable ("PATH", {}), local = juce::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {}); const auto wav = wavOf (folder ("free").getChildFile ("tool.wav"), makeSource (SR, 2, tone (300))); if (File::getSpecialLocation (File::windowsLocalAppData).getChildFile ("Microsoft/WinGet/Links/ffmpeg.exe").existsAsFile()) { printf ("     not tried: winget has put an FFmpeg where Yosegi always finds it\n"); return; }
-    _putenv_s ("PATH", "C:\\Windows"); CHECK (! ffmpegSupport().works); const auto w = whyNot ([&] { importMedia (wav, SR, {}); }); _putenv_s ("PATH", path.toRawUTF8()); that (w.contains ("was not found") && w.contains ("Set up extras"), "it says what to do", w, __LINE__); CHECK (ffmpegSupport().works);
+    const auto path = juce::SystemStats::getEnvironmentVariable ("PATH", {}), local = juce::SystemStats::getEnvironmentVariable ("LOCALAPPDATA", {}); const auto wav = wavOf (folder ("free").getChildFile ("tool.wav"), makeSource (SR, 2, tone (300))); if (onWindows && File (local).getChildFile ("Microsoft/WinGet/Links/ffmpeg.exe").existsAsFile()) { printf ("     not tried: winget has put an FFmpeg where Yosegi always finds it\n"); return; }
+    if (onMac && (File ("/opt/homebrew/bin/ffmpeg").existsAsFile() || File ("/usr/local/bin/ffmpeg").existsAsFile())) { printf ("     not tried: Homebrew has put an FFmpeg where Yosegi always finds it\n"); return; } setEnv ("PATH", onWindows ? "C:\\Windows" : "/nowhere"); CHECK (! ffmpegSupport().works); const auto w = whyNot ([&] { importMedia (wav, SR, {}); }); setEnv ("PATH", path.toRawUTF8()); that (w.contains ("was not found") && w.contains ("Set up extras"), "it says what to do", w, __LINE__); CHECK (ffmpegSupport().works);
 }

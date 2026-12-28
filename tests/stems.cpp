@@ -6,8 +6,6 @@
 #include "core/Spectral.h"
 #include <atomic>
 #include <thread>
-#include <windows.h>
-#include <psapi.h>
 
 using namespace yosegi;
 using namespace yosegi::test;
@@ -22,8 +20,8 @@ File stems() { return Folders::cache ("stems"); }
 /** The stand-in for Python, and how often it has run. */
 struct Fake
 {
-    File log = tempDir().getChildFile ("runs.txt"); Fake() { log.deleteFile(); stems().deleteRecursively(); how (""); _putenv_s ("YOSEGI_PYTHON", YOSEGI_FAKE_PYTHON); _putenv_s ("YOSEGI_FAKE_LOG", log.getFullPathName().toRawUTF8()); } ~Fake() { how (""); _putenv_s ("YOSEGI_PYTHON", ""); _putenv_s ("YOSEGI_FAKE_LOG", ""); }
-    void how (const char* h) { _putenv_s ("YOSEGI_FAKE", h); } int runs() const { auto l = juce::StringArray::fromLines (log.loadFileAsString()); l.removeEmptyStrings(); return l.size(); }
+    File log = tempDir().getChildFile ("runs.txt"); Fake() { log.deleteFile(); stems().deleteRecursively(); how (""); setEnv ("YOSEGI_PYTHON", YOSEGI_FAKE_PYTHON); setEnv ("YOSEGI_FAKE_LOG", log.getFullPathName().toRawUTF8()); } ~Fake() { how (""); setEnv ("YOSEGI_PYTHON", ""); setEnv ("YOSEGI_FAKE_LOG", ""); }
+    void how (const char* h) { setEnv ("YOSEGI_FAKE", h); } int runs() const { auto l = juce::StringArray::fromLines (log.loadFileAsString()); l.removeEmptyStrings(); return l.size(); }
     juce::StringArray folders() const { juce::StringArray r; for (auto& f : stems().findChildFiles (File::findDirectories, false)) r.add (f.getFileName()); return r; }
 };
 Separation split (const Source& s, const char* model = "htdemucs", int passes = 1, const Job& j = {}) { return separate (s, 48000, model, Device::automatic, passes, j); }
@@ -48,12 +46,12 @@ TEST ("stems: a run that fails leaves nothing behind")
     Fake py; const auto s = song (4); py.how ("crash"); CHECK (whyNot ([&] { split (s); }) == "The model went wrong"); CHECK (py.folders().isEmpty()); py.how ("short"); CHECK (whyNot ([&] { split (s); }).contains ("incomplete")); CHECK (py.folders().isEmpty()); py.how ("slow"); const auto t = juce::Time::getMillisecondCounter(); CHECK (whyNot ([&] { Job j; j.cancelled = [t] { return juce::Time::getMillisecondCounter() - t > 500; }; split (s, "htdemucs", 1, j); }) == "cancelled"); that (juce::Time::getMillisecondCounter() - t < 3000, "stops soon", {}, __LINE__); CHECK (py.folders().isEmpty()); py.how ("");
     // One that Yosegi did not survive is cleared away by the next.
     stems().getChildFile (".new-dead/drums.f32").create(); stems().getChildFile (".old-dead").createDirectory(); CHECK (! split (s).cached); const auto left = py.folders(); that (left.size() == 1 && ! left[0].startsWithChar ('.'), "left over", left.joinIntoString (", "), __LINE__);
-    _putenv_s ("YOSEGI_PYTHON", "python.exe"); CHECK (separationPython() == File()); CHECK (separationSupport().problem.contains ("YOSEGI_PYTHON")); _putenv_s ("YOSEGI_PYTHON", "C:\\gone\\python.exe"); CHECK (separationSupport().problem.contains ("C:\\gone"));
+    setEnv ("YOSEGI_PYTHON", "python.exe"); CHECK (separationPython() == File()); CHECK (separationSupport().problem.contains ("YOSEGI_PYTHON")); setEnv ("YOSEGI_PYTHON", onWindows ? "C:\\gone\\python.exe" : "/gone/python"); CHECK (separationSupport().problem.contains ("gone"));
 }
 TEST ("stems: the Python of the setup is found, also one that an earlier version has installed")
 {
-    const auto was = juce::SystemStats::getEnvironmentVariable ("YOSEGI_PYTHON", {}); _putenv_s ("YOSEGI_PYTHON", ""); const auto d = Folders::home().getChildFile ("python"), now = d.getChildFile ("python.exe"), before = d.getChildFile ("Scripts/python.exe"); CHECK (! d.exists());
-    before.create(); CHECK (separationPython() == before); now.create(); CHECK (separationPython() == now); before.deleteFile(); CHECK (separationPython() == now); d.deleteRecursively(); CHECK (separationPython() != now || ! now.exists()); _putenv_s ("YOSEGI_PYTHON", was.toRawUTF8());
+    const auto was = juce::SystemStats::getEnvironmentVariable ("YOSEGI_PYTHON", {}); setEnv ("YOSEGI_PYTHON", ""); const auto d = Folders::home().getChildFile ("python"), now = d.getChildFile (onWindows ? "python.exe" : "bin/python3"), before = d.getChildFile ("Scripts/python.exe"); CHECK (! d.exists());
+    before.create(); CHECK (separationPython() == before); now.create(); CHECK (separationPython() == now); before.deleteFile(); CHECK (separationPython() == now); d.deleteRecursively(); CHECK (separationPython() != now || ! now.exists()); setEnv ("YOSEGI_PYTHON", was.toRawUTF8());
 }
 TEST ("stems: the same song twice at once is separated once")
 {
@@ -80,7 +78,7 @@ TEST ("stems: a long edit takes no more memory than a short one")
 {
     // Twenty minutes in a mapped file, as clips are edited. The whole of it used to be copied, and once more in double precision.
     const int64 frames = 48000LL * 60 * 20; const auto f = tempDir().getChildFile ("long.f32"); { juce::FileOutputStream o (f); std::vector<float> x (48000 * 2); for (size_t i = 0; i < x.size(); ++i) x[i] = 0.3f * (float) std::sin ((double) (i / 2) * 2 * pi * 1000 / 48000); for (int k = 0; k < 60 * 20; ++k) o.write (x.data(), x.size() * 4); }
-    auto taken = [] { PROCESS_MEMORY_COUNTERS_EX c {}; c.cb = sizeof (c); GetProcessMemoryInfo (GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*> (&c), sizeof (c)); return (int64) c.PrivateUsage; }; const auto before = taken(); std::atomic<bool> done { false }; std::atomic<int64> most { 0 }; std::thread watch ([&] { while (! done) { most = std::max (most.load(), taken() - before); juce::Thread::sleep (2); } });
+    auto taken = memoryTaken; const auto before = taken(); std::atomic<bool> done { false }; std::atomic<int64> most { 0 }; std::thread watch ([&] { while (! done) { most = std::max (most.load(), taken() - before); juce::Thread::sleep (2); } });
     SpectralEdit e; e.start = 0; e.end = frames; e.low = 500; e.high = 2000; e.gainDb = -120; e.fftSize = 2048; const auto t = juce::Time::getMillisecondCounter(); { juce::MemoryMappedFile m (f, juce::MemoryMappedFile::readWrite); auto* x = static_cast<float*> (m.getData()); applyEdit (x, 2, frames, 48000, e); double left = 0; for (int64 i = frames / 2; i < frames / 2 + 48000; ++i) left = std::max (left, (double) std::abs (x[i * 2])); that (left < 1e-4, "the tone is gone", String (left), __LINE__); } done = true; watch.join(); const auto ms = juce::Time::getMillisecondCounter() - t; that (most < 32 << 20 || watchedBuild, "memory", String (most / 1048576) + " MB", __LINE__); printf ("     20 minutes edited in %.1f s with %d MB\n", ms / 1000.0, (int) (most / 1048576));
     // Somebody who stops does not wait for the rest.
     { juce::MemoryMappedFile m (f, juce::MemoryMappedFile::readWrite); e.heal = true; const auto s = juce::Time::getMillisecondCounter(); applyEdit (static_cast<float*> (m.getData()), 2, frames, 48000, e, [s] { return juce::Time::getMillisecondCounter() - s > 200; }); that (juce::Time::getMillisecondCounter() - s < 400 || watchedBuild, "stops at once", String (juce::Time::getMillisecondCounter() - s) + " ms", __LINE__); } f.deleteFile();
@@ -90,7 +88,7 @@ TEST ("stems: temporary files belong to one run of the program")
     const auto mine = Folders::temporary(), all = mine.getParentDirectory(); CHECK (mine.isDirectory() && mine == Folders::temporary() && all == Folders::cache ("bounces")); File kept; { Temps t; kept = t (".f32"); kept.create(); CHECK (kept.getParentDirectory() == mine); } CHECK (! kept.exists());
     // What another run left, what one from before there were folders left, and what a run that is still going has.
     const auto dead = all.getChildFile ("run-dead/x.f32"), loose = all.getChildFile ("loose.f32"), own = mine.getChildFile ("own.f32"), notes = all.getChildFile ("run-other/live.f32"); for (auto& f : { dead, loose, own, notes }) f.create(); loose.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::days (2)); const auto young = all.getChildFile ("young.f32"); young.create();
-    std::atomic<bool> held { false }, go { false }; std::thread other ([&] { juce::InterProcessLock l (Folders::runLock ("run-other")); l.enter (0); held = true; while (! go) juce::Thread::sleep (5); }); while (! held) juce::Thread::sleep (5); clearTemporary(); CHECK (! dead.getParentDirectory().exists() && ! loose.exists() && young.exists() && own.exists() && notes.exists()); go = true; other.join(); clearTemporary(); CHECK (! notes.getParentDirectory().exists() && own.exists()); young.deleteFile(); own.deleteFile();
+    std::atomic<bool> held { false }, go { false }; std::thread other ([&] { NamedLock l (Folders::runLock ("run-other")); l.enter (0); held = true; while (! go) juce::Thread::sleep (5); }); while (! held) juce::Thread::sleep (5); clearTemporary(); CHECK (! dead.getParentDirectory().exists() && ! loose.exists() && young.exists() && own.exists() && notes.exists()); go = true; other.join(); clearTemporary(); CHECK (! notes.getParentDirectory().exists() && own.exists()); young.deleteFile(); own.deleteFile();
 }
 /* ---------- edited clips and decoded recordings ---------- */
 namespace
@@ -108,7 +106,7 @@ TEST ("cache: checksums are the ones everybody else gets")
 }
 TEST ("cache: an edited clip with a wrong bit is made again")
 {
-    Fake py; const auto a = song (21); const auto r = slower(); const auto x = renderRecipe (a, 48000, r, {}); const File f (x.first.path); const auto sha = fingerprint (f, {}); const auto time = [&] { return f.getLastModificationTime().toMilliseconds(); }; const auto made = time(); CHECK (listOf (f).existsAsFile()); juce::Thread::sleep (20); CHECK (renderRecipe (a, 48000, r, {}) == x && time() == made); // nothing was done twice
+    Fake py; const auto a = song (21); const auto r = slower(); const auto x = renderRecipe (a, 48000, r, {}); const File f (x.first.path); const auto sha = fingerprint (f, {}); const auto time = [&] { return f.getLastModificationTime().toMilliseconds(); }; f.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::hours (1)); const auto made = time(); /* long enough ago for systems that count in seconds */ CHECK (listOf (f).existsAsFile()); juce::Thread::sleep (20); CHECK (renderRecipe (a, 48000, r, {}) == x && time() == made); // nothing was done twice
     auto again = [&] (const char* what) { const auto y = renderRecipe (a, 48000, r, {}); that (y == x && fingerprint (f, {}) == sha && time() != made && lookAtCached (f, 2, {}).state == CachedSound::good, "made again", what, __LINE__); f.setLastModificationTime (juce::Time (made)); };
     flip (f, false); again ("another byte, the same length"); { juce::FileOutputStream o (f); o.setPosition (400); o.truncate(); } again ("cut off"); f.deleteFile(); again ("only the list is there"); listOf (f).deleteFile(); again ("no list"); listOf (f).replaceWithText ("{\"version\":1,"); again ("half a list");
     { const auto t = listOf (f).loadFileAsString(); listOf (f).replaceWithText (t.replace ("\"version\"", "\"version_\"")); again ("a list of another kind"); } { auto v = juce::JSON::parse (listOf (f)); v.getDynamicObject()->setProperty ("made", fingerprint (String ("something else"))); listOf (f).replaceWithText (juce::JSON::toString (v)); again ("a list for another recipe"); } { auto v = juce::JSON::parse (listOf (f)); v.getDynamicObject()->setProperty ("sha256", String::repeatedString ("0", 64)); listOf (f).replaceWithText (juce::JSON::toString (v)); again ("another checksum"); }
@@ -128,7 +126,7 @@ TEST ("cache: a decoded recording with a wrong bit is decoded again")
 TEST ("cache: what is open is neither deleted nor replaced, and one makes it for all")
 {
     Fake py; const auto clips = Folders::cache ("clips"); clips.deleteRecursively(); clips.createDirectory(); const auto a = song (23, 2, 48000 * 20); std::vector<std::thread> all; std::vector<Source> got (6); std::atomic<int> bad { 0 }; for (size_t i = 0; i < got.size(); ++i) all.emplace_back ([&, i] { try { got[i] = renderRecipe (a, 48000, slower(), {}).first; } catch (const std::exception&) { ++bad; } }); for (auto& t : all) t.join(); CHECK (bad == 0); for (auto& g : got) CHECK (g == got[0]); that (clips.getNumberOfChildFiles (File::findFiles) == 6, "three sounds with their lists", String (clips.getNumberOfChildFiles (File::findFiles)), __LINE__);
-    const File f (got[0].path); auto age = [&] { for (auto& x : clips.findChildFiles (File::findFiles, false)) x.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::days (3)); }; age(); { const auto open = PcmFile::open (got[0]); trimCache (0); CHECK (f.existsAsFile() && listOf (f).existsAsFile() && clips.getNumberOfChildFiles (File::findFiles) == 2); age(); flip (f, false); CHECK (f.getSize() > 0); float L[8], R[8]; open->read (0, 8, L, R); CHECK (! f.deleteFile()); }
+    const File f (got[0].path); auto age = [&] { for (auto& x : clips.findChildFiles (File::findFiles, false)) x.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::days (3)); }; age(); { const auto open = PcmFile::open (got[0]); trimCache (0); CHECK (f.existsAsFile() && listOf (f).existsAsFile() && clips.getNumberOfChildFiles (File::findFiles) == 2); age(); flip (f, false); CHECK (f.getSize() > 0); float L[8], R[8]; open->read (0, 8, L, R); if (onWindows) CHECK (! f.deleteFile()); CHECK (! removeUnused (f) && f.exists()); }
     renderRecipe (a, 48000, slower(), {}); age(); trimCache (0, { got[0].path }); CHECK (f.existsAsFile() && clips.getNumberOfChildFiles (File::findFiles) == 2); trimCache (0); CHECK (clips.getNumberOfChildFiles (File::findFiles) == 0);
 }
 TEST ("cache: stems with a wrong bit do not belong to a project any more")

@@ -2,7 +2,9 @@
 #include "core/Convert.h"
 #include "core/Encode.h"
 #include "core/System.h"
-#include <windows.h>
+#if JUCE_WINDOWS
+ #include <windows.h>
+#endif
 
 using namespace yosegi;
 using namespace yosegi::test;
@@ -48,9 +50,11 @@ TEST ("pipeline: names in every script, and folders that are very deep")
 {
     const auto tone = beep ("t.wav", 0, 1); juce::StringArray names; for (auto* n : { "\xe0\xa4\xa4\xe0\xa4\xac\xe0\xa4\xb2\xe0\xa4\xbe \xe0\xa4\x95\xe0\xa4\xbe\xe0\xa4\xaf\xe0\xa4\xa6\xe0\xa4\xbe", "\xe5\xaf\x84\xe6\x9c\xa8\xe7\xb4\xb0\xe5\xb7\xa5", "\xd8\xb7\xd8\xa8\xd9\x84\xd8\xa9", "na\xc3\xafve \xf0\x9f\xa5\x81", "100% & (a) ^b, c; d=e 'f' [g]" }) names.add (String::fromUTF8 (n));
     for (auto& n : names) { const auto f = folder().getChildFile (n + ".wav"); tone.copyFileTo (f); const auto w = whyNot ([&] { importMedia (f, SR, {}); ExportSettings e; e.format = "mp3"; encode (makeSource (SR, 2, [] (int64 i, int) { return 0.2f * (float) std::sin (0.05 * (double) i); }), SR, e, f.withFileExtension ("mp3"), {}, true); }); that (w.isEmpty() && f.withFileExtension ("mp3").existsAsFile(), "a name", n + ": " + w, __LINE__); }
+   #if JUCE_WINDOWS // elsewhere a path has thousands of letters
     // Longer than the 260 letters that programs for Windows used to have. The folder is made in a way that knows no such limit.
     auto deep = folder().getFullPathName(); CreateDirectoryW ((L"\\\\?\\" + std::wstring (deep.toWideCharPointer())).c_str(), nullptr); while (deep.length() < 300) { deep << "\\a folder with a rather long name"; CreateDirectoryW ((L"\\\\?\\" + std::wstring (deep.toWideCharPointer())).c_str(), nullptr); } const auto path = deep + "\\tone.wav"; const bool there = CopyFileW (tone.getFullPathName().toWideCharPointer(), (L"\\\\?\\" + std::wstring (path.toWideCharPointer())).c_str(), FALSE) != 0; CHECK (there);
     const File f (path); const auto w = whyNot ([&] { importMedia (f, SR, {}); }); ExportSettings e; const auto x = whyNot ([&] { encode (makeSource (SR, 2, [] (int64, int) { return 0.1f; }), SR, e, f.getSiblingFile ("out.wav"), {}, true); }); const auto s = writeSafely (f.getSiblingFile ("song.yosegi"), "{}", f.getSiblingFile ("song.yosegi.bak"), 1); printf ("     %d letters: reading %s; exporting %s; saving %s\n", path.length(), w.isEmpty() ? "works" : w.toRawUTF8(), x.isEmpty() ? "works" : x.toRawUTF8(), s.ok ? "works" : s.problem.toRawUTF8());
     that ((w.isEmpty() || w.contains ("too deep")) && (x.isEmpty() || x.length() > 20) && (s.ok || s.problem.length() > 10), "it works, or it is said why not", w + " | " + x + " | " + s.problem, __LINE__);
     auto away = deep; while (away.length() > folder().getFullPathName().length()) { const auto wide = L"\\\\?\\" + std::wstring (away.toWideCharPointer()); WIN32_FIND_DATAW q; auto* h = FindFirstFileW ((wide + L"\\*").c_str(), &q); if (h != INVALID_HANDLE_VALUE) { do if (! (q.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileW ((wide + L"\\" + q.cFileName).c_str()); while (FindNextFileW (h, &q)); FindClose (h); } RemoveDirectoryW (wide.c_str()); away = away.upToLastOccurrenceOf ("\\", false, false); }
+   #endif
 }

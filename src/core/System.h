@@ -4,6 +4,57 @@
 
 namespace yosegi
 {
+/** Everything that Yosegi asks of the system itself. System.cpp has it for Windows, and SystemPosix.cpp for Linux and macOS. Nothing else includes the headers of a system. */
+#if defined (_WIN32)
+inline constexpr bool onWindows = true, onMac = false;
+#elif defined (__APPLE__)
+inline constexpr bool onWindows = false, onMac = true;
+#else
+inline constexpr bool onWindows = false, onMac = false;
+#endif
+/** What people call the system that this runs on. */
+inline constexpr const char* systemName = onWindows ? "Windows" : onMac ? "macOS" : "Linux";
+/** How the file of a program is called: with .exe on Windows. */
+inline juce::String programFile (const juce::String& name) { return onWindows ? name + ".exe" : name; }
+
+/** What two processes talk through, and what a thread waits for. */
+namespace os
+{
+/** Belongs to the system: a HANDLE on Windows, and elsewhere the number of an open file with a note of what it is. */
+using Handle = void*;
+void close (Handle);
+/** Something with two ends: one for here, and one for the program that is started next. That one may do no more with it than it has to, and gets it through ProcessNeeds::handles. Both are null when the system has none. */
+struct Ends { Handle here = nullptr, there = nullptr; };
+/** Memory that both see. */
+Ends memory (size_t bytes); void* look (Handle, size_t bytes); void lookAway (void*, size_t bytes);
+/** Signals that are given from here, or from there. Each wakes one wait, and one that nobody waits for is kept. */
+Ends signalFromHere(); Ends signalFromThere(); /** One for the threads of this program. */ Handle signal(); void give (Handle);
+/** Pipes that are written from here, or from there. */
+Ends pipeFromHere (int room); Ends pipeFromThere (int room);
+/** Writes all of it, and waits for that. */
+bool put (Handle, const void*, size_t); /** Waits until there is something. Returns how much it was, and 0 at the end. */ int get (Handle, void*, int most); /** The same without waiting: 0 when there is nothing now. */ int getNow (Handle, void*, int most);
+/** An exact clock that rings once, or null if there is none. ring says after how many seconds, and returns false when it cannot be set. */
+Handle clock(); bool ring (Handle, double after);
+/** Waits until one of them has something to say: a signal, a clock that rings, a process that has ended. Says which one, or -1 when that takes longer. With less than nothing for the time it waits for ever. */
+int wait (const Handle*, int count, int ms); inline bool wait (Handle h, int ms) { return wait (&h, 1, ms) == 0; }
+/** How a handle is called on the command line of the program that gets it. */
+juce::String nameOf (Handle); Handle named (const juce::String&);
+/** The number that people see in a list of all processes. */
+int idOf (Handle process);
+/** Lets the window of another process come to the front. */
+void letToFront (Handle process);
+/** Ends this program at once. Nothing is put away. */
+[[noreturn]] void endNow (int code);
+/** From now on this program ends without a message when it crashes, because nobody is there to read one. */
+void crashQuietly();
+/** This thread makes sound that somebody listens to, so it goes before everything else. */
+void thisThreadPlays();
+/** Gives the processor a moment, for a loop that watches for something. */
+void breathe();
+/** Calls something that may crash. A fault in there ends in false instead of the end of the program. What it was doing stays half done. */
+bool guarded (void (*f) (void*), void* with);
+} // namespace os
+
 /** Where a program works that reads files of strangers. It gets the files it needs already open, and nothing else: it cannot open any by their names, reaches no network, starts no other program, and has only so much memory. So a file that takes the program over has won very little.
     Windows calls this an AppContainer. It needs no rights that a user does not have. */
 class Cage
@@ -53,11 +104,11 @@ public:
     std::vector<int> ids() const;
     /** Waits for the end. A program that does not come to one counts as failed. */
     juce::uint32 exitCode (int ms);
-    /** For waiting until it ends, together with other things. */
-    void* handle() const { return process; }
+    /** For os::wait: it speaks when the program has ended. */
+    os::Handle handle() const { return process; }
 
 private:
-    void start (const juce::StringArray&, const ProcessNeeds&, const Cage*); void* process = nullptr; void* pipe = nullptr; void* group = nullptr; std::vector<void*> held; Failure why = Failure::notStarted; juce::String step; juce::uint32 code = 0;
+    void start (const juce::StringArray&, const ProcessNeeds&, const Cage*); void* process = nullptr; void* pipe = nullptr; void* group = nullptr; std::vector<void*> held; Failure why = Failure::notStarted; juce::String step; juce::uint32 code = 0; int leader = 0, result = -1; /* only Linux and macOS: the number of the program, and how it ended */
     JUCE_DECLARE_NON_COPYABLE (Process)
 };
 
@@ -72,8 +123,23 @@ private:
 };
 /** Keeps a file as it is: others may read it, and it may be replaced or renamed, but nobody can write into it. */
 struct FileGuard { explicit FileGuard (const juce::File&, bool mayBeReplaced = true /* or renamed, or deleted */); ~FileGuard(); void* handle = nullptr; juce::uint32 error = 0; JUCE_DECLARE_NON_COPYABLE (FileGuard) };
+/** Removes a file that nobody has under a FileGuard, in this program or another. Windows sees to that by itself. Elsewhere a file can go while somebody plays it, so this asks first. */
+bool removeUnused (const juce::File&);
+/** The same question for all files of a folder. */
+bool unused (const juce::File& folder);
+/** A lock with a name, for all threads of all programs of this user. juce::InterProcessLock does not keep the threads of one program apart on Linux and macOS. */
+class NamedLock
+{
+public:
+    explicit NamedLock (const juce::String& name); ~NamedLock();
+    /** Waits so many milliseconds at most. */
+    bool enter (int ms);
+
+private:
+    struct Inside; std::unique_ptr<Inside> in; JUCE_DECLARE_NON_COPYABLE (NamedLock)
+};
 /** Held by whoever is saving a file, among all programs and computers that ask for it. */
-struct SaveLock { SaveLock (const juce::File& target, int ms); ~SaveLock(); void* handle = nullptr; juce::uint32 error = 0; JUCE_DECLARE_NON_COPYABLE (SaveLock) };
+struct SaveLock { SaveLock (const juce::File& target, int ms); ~SaveLock(); juce::File name; void* handle = nullptr; juce::uint32 error = 0; JUCE_DECLARE_NON_COPYABLE (SaveLock) };
 
 /** Puts a new file in the place of the one that is held. Returns 0, what Windows says is wrong, or `replacedMeanwhile` when another file has the name by now. Then nothing has changed.
     Windows cannot replace a certain file and no other. In one step, somebody who puts another file here right between looking and replacing loses it, unseen. So where that matters (`surely`), and on drives that know no other way, there are two: the file that is held is moved to `aside`, and the new one takes the free name. Whoever takes that first is not replaced: then this returns `nameIsTaken`, and the old file stays at `aside`. It also stays there when it could not get its name back for another reason, with that as the result. If the program ends between the two, putBack gives the file its name back. */
@@ -116,10 +182,10 @@ template <typename F> juce::uint32 patiently (int tries, F&& works)
 /** What to say about a file that is not there. One whose path is too long for Windows only looks as if it were not there. */
 inline juce::String notFound (const juce::File& f)
 {
-    const auto path = f.getFullPathName(); constexpr int most = 259; if (path.length() <= most) return "File not found: " + path;
+    const auto path = f.getFullPathName(); constexpr int most = 259; if (! onWindows || path.length() <= most) return "File not found: " + path;
     return f.getFileName() + " lies too deep. Its path has " + juce::String (path.length()) + " letters, and Windows opens files with up to " + juce::String (most) + ". Move it nearer to the drive, or give its folders shorter names.";
 }
 /** What an error of Windows about a file means, in words. */
 juce::String fileProblem (juce::uint32 error);
-juce::uint32 lastFileError();
+juce::uint32 lastFileError(); /** The error for a folder that is not there. */ extern const juce::uint32 noSuchFolder;
 } // namespace yosegi
