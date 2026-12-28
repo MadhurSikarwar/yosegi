@@ -7,30 +7,31 @@
 #include "core/Wire.h"
 #include "Watched.h"
 #include <iostream>
-#include <windows.h>
-#include <avrt.h>
-#include <tlhelp32.h>
-#include <psapi.h>
+#include "core/System.h"
+#include "../Machine.h"
+#if JUCE_WINDOWS
+ #include <windows.h>
+ #include <psapi.h>
+#endif
 
 using namespace yosegi;
 
 /** What every process with a test plugin looks at: the word that tells it what to do, or what to do wrong, the delay that it is to have, and what it was told about the song. The same as in tests/plugin/plugin.cpp. */
 struct Told { juce::int64 frame, bars; double seconds, bpm, beat, bar, loopStart, loopEnd; int perBar, known, plays, records, loops, offline, frames; float heard; };
 struct Room { char word[16]; std::atomic<int> delay, count; Told told[8192]; }; static Room* room = nullptr;
-void openFaults() { const auto name = "yosegi-test-" + String (test::ownName()); auto* h = CreateFileMappingA (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof (Room), name.toRawUTF8()); room = h ? static_cast<Room*> (MapViewOfFile (h, FILE_MAP_WRITE, 0, 0, sizeof (Room))) : nullptr; _putenv_s ("YOSEGI_TEST_PLUGIN_ROOM", name.toRawUTF8()); }
+void openFaults() { const auto name = "yosegi-test-" + String (test::ownName()); room = static_cast<Room*> (test::sharedRoom (name, sizeof (Room), true)); test::setEnv ("YOSEGI_TEST_PLUGIN_ROOM", name); }
 void setFault (const char* what) { char all[16] {}; std::memcpy (all, what, std::min<size_t> (15, std::strlen (what))); if (room) std::memcpy (room->word, all, 16); }
 static void setDelay (int samples) { if (room) room->delay = samples; }
 /** Opens a file so that nobody else can do anything with it, as some virus scanners do. */
-void* openAlone (const juce::File& f) { auto* h = CreateFileW (f.getFullPathName().toWideCharPointer(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr); return h == INVALID_HANDLE_VALUE ? nullptr : h; }
-void closeAlone (void* h) { CloseHandle (h); }
+void* openAlone (const juce::File& f) { return new test::HeldFile (f, false); } void closeAlone (void* h) { delete static_cast<test::HeldFile*> (h); }
 /** Takes the place of a plugin host when the word begins with "rogue", and breaks the rules. False when it does not. */
 bool rogueHost (const String& handles)
 {
-    if (room == nullptr) if (auto* h = OpenFileMappingA (FILE_MAP_READ, FALSE, juce::SystemStats::getEnvironmentVariable ("YOSEGI_TEST_PLUGIN_ROOM", {}).toRawUTF8())) room = static_cast<Room*> (MapViewOfFile (h, FILE_MAP_READ, 0, 0, sizeof (Room))); const String word (room ? room->word : ""); if (! word.startsWith ("rogue")) return false;
-    const auto n = juce::StringArray::fromTokens (handles, ",", {}); auto handle = [&] (int i) { return reinterpret_cast<HANDLE> ((uintptr_t) n[i].getLargeIntValue()); }; auto say = [&] (juce::uint32 mark, juce::uint32 what, juce::uint32 size, const juce::MemoryBlock& m) { DWORD k = 0; const juce::uint32 head[] { mark, what, 1, size }; WriteFile (handle (4), head, 16, &k, nullptr); if (m.getSize() > 0) WriteFile (handle (4), m.getData(), (DWORD) m.getSize(), &k, nullptr); }; auto about = [] (int delay, int count) { juce::MemoryOutputStream o; o.writeInt (delay); o.writeInt (count); o.flush(); return o.getMemoryBlock(); };
-    if (word == "rogue size") say (Head::sign, 2, 0xffffffffu, {}); if (word == "rogue mark") say (7, 2, 8, about (0, 0)); if (word == "rogue word") say (Head::sign, 99, 8, about (0, 0)); if (word == "rogue delay") say (Head::sign, 2, 8, about (-5, 0)); if (word == "rogue count") say (Head::sign, 2, 8, about (0, 0x7fffffff)); if (word == "rogue end") TerminateProcess (GetCurrentProcess(), 0);
-    if (word == "rogue block") { say (Head::sign, 2, 8, about (100, 0)); auto* c = static_cast<juce::uint32*> (MapViewOfFile (handle (0), FILE_MAP_WRITE, 0, 0, sizeof (Crossing))); for (juce::uint32 k = 1; c != nullptr; k = k * 1664525u + 1013904223u) { c[k % (sizeof (Crossing) / 4)] = k; c[(k >> 8) % 64] = k >> 3; SetEvent (handle (2)); } }
-    Sleep (60000); return true;
+    if (room == nullptr) room = static_cast<Room*> (test::sharedRoom (juce::SystemStats::getEnvironmentVariable ("YOSEGI_TEST_PLUGIN_ROOM", {}), sizeof (Room), false)); const String word (room ? room->word : ""); if (! word.startsWith ("rogue")) return false;
+    const auto n = juce::StringArray::fromTokens (handles, ",", {}); auto handle = [&] (int i) { return os::named (n[i]); }; auto say = [&] (juce::uint32 mark, juce::uint32 what, juce::uint32 size, const juce::MemoryBlock& m) { const juce::uint32 head[] { mark, what, 1, size }; os::put (handle (4), head, 16); if (m.getSize() > 0) os::put (handle (4), m.getData(), m.getSize()); }; auto about = [] (int delay, int count) { juce::MemoryOutputStream o; o.writeInt (delay); o.writeInt (count); o.flush(); return o.getMemoryBlock(); };
+    if (word == "rogue size") say (Head::sign, 2, 0xffffffffu, {}); if (word == "rogue mark") say (7, 2, 8, about (0, 0)); if (word == "rogue word") say (Head::sign, 99, 8, about (0, 0)); if (word == "rogue delay") say (Head::sign, 2, 8, about (-5, 0)); if (word == "rogue count") say (Head::sign, 2, 8, about (0, 0x7fffffff)); if (word == "rogue end") os::endNow (0);
+    if (word == "rogue block") { say (Head::sign, 2, 8, about (100, 0)); auto* c = static_cast<juce::uint32*> (os::look (handle (0), sizeof (Crossing))); for (juce::uint32 k = 1; c != nullptr; k = k * 1664525u + 1013904223u) { c[k % (sizeof (Crossing) / 4)] = k; c[(k >> 8) % 64] = k >> 3; os::give (handle (2)); } }
+    juce::Thread::sleep (60000); return true;
 }
 
 namespace
@@ -42,25 +43,29 @@ Source recording (const juce::File& f, const std::function<float (int64, int)>& 
 Clip clipOf (const Source& s, int64 at) { Clip c; c.id = newId(); c.source = c.dry = s; c.start = at; c.length = s.frames; return c; }
 
 /* ---------- other processes ---------- */
-struct Other { HANDLE h; explicit Other (int id, DWORD rights = PROCESS_ALL_ACCESS) : h (id > 0 ? OpenProcess (rights, FALSE, (DWORD) id) : nullptr) {} ~Other() { if (h) CloseHandle (h); } };
-bool runs (int id) { const Other p (id, SYNCHRONIZE); return p.h && WaitForSingleObject (p.h, 0) != WAIT_OBJECT_0; }
+bool runs (int id) { return test::alive (id); }
 /** Ends a process the hard way, and waits until it is gone. */
-bool endProcess (int id) { const Other p (id); return p.h && TerminateProcess (p.h, 9) && WaitForSingleObject (p.h, 5000) == WAIT_OBJECT_0; }
+bool endProcess (int id) { return test::endHard (id); }
 /** Lets it stand still, whatever it is doing. */
-void hold (int id, bool on) { using Call = LONG (NTAPI*) (HANDLE); const auto call = reinterpret_cast<Call> (reinterpret_cast<void*> (GetProcAddress (GetModuleHandleW (L"ntdll.dll"), on ? "NtSuspendProcess" : "NtResumeProcess"))); const Other p (id); if (p.h && call) call (p.h); }
+void hold (int id, bool on) { test::holdStill (id, on); }
 /** The hosts that this program has started and that still run. */
-int hosts() { int n = 0; auto* s = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W e {}; e.dwSize = sizeof (e); for (BOOL ok = Process32FirstW (s, &e); ok; ok = Process32NextW (s, &e)) n += e.th32ParentProcessID == GetCurrentProcessId() && String (e.szExeFile) == juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFileName(); CloseHandle (s); return n; }
+int hosts() { return test::childrenNamed (juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFileName().substring (0, 15)); }
+#if JUCE_WINDOWS
+struct Other { HANDLE h; explicit Other (int id, DWORD rights = PROCESS_ALL_ACCESS) : h (id > 0 ? OpenProcess (rights, FALSE, (DWORD) id) : nullptr) {} ~Other() { if (h) CloseHandle (h); } };
 HWND windowOf (int id) { struct Look { DWORD id; HWND h; } l { (DWORD) id, nullptr }; EnumWindows ([] (HWND h, LPARAM p) -> BOOL { auto& q = *reinterpret_cast<Look*> (p); DWORD owner = 0; GetWindowThreadProcessId (h, &owner); wchar_t t[80] {}; GetWindowTextW (h, t, 80); RECT r {}; GetClientRect (h, &r); if (owner == q.id && IsWindowVisible (h) && t[0] != 0 && r.right > 100) { q.h = h; return FALSE; } return TRUE; }, (LPARAM) &l); return l.h; }
 /** The colour in the middle of a window, asked of the window itself, so that it does not matter what lies over it. */
 COLORREF colourOf (HWND w) { RECT r {}; GetClientRect (w, &r); auto* screen = GetDC (nullptr); auto* dc = CreateCompatibleDC (screen); auto* b = CreateCompatibleBitmap (screen, r.right, r.bottom); auto* was = SelectObject (dc, b); PrintWindow (w, dc, 1 | 2); const auto c = GetPixel (dc, r.right / 2, r.bottom / 2); SelectObject (dc, was); DeleteObject (b); DeleteDC (dc); ReleaseDC (nullptr, screen); return c; }
 /** JUCE takes a click only when nothing lies over its window at that place, so the window goes on top first. It is not waited for, because one of these windows does not answer. */
 void clickIn (HWND w, double x) { SetWindowPos (w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS); RECT r {}; GetClientRect (w, &r); POINT p { (LONG) (r.right * x), r.bottom / 2 }; for (;;) { auto* c = ChildWindowFromPointEx (w, p, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED); if (c == nullptr || c == w) break; MapWindowPoints (w, c, &p, 1); w = c; } const auto at = MAKELPARAM (p.x, p.y); PostMessageW (w, WM_MOUSEMOVE, 0, at); PostMessageW (w, WM_LBUTTONDOWN, MK_LBUTTON, at); PostMessageW (w, WM_LBUTTONUP, 0, at); }
+#endif
 /** Waits for something that has to come. It ends as soon as it is there, so more patience in a watched build hides nothing. */
-template <typename F> bool soon (F f, int ms = 5000) { if (test::watchedBuild) ms *= 5; const auto from = juce::Time::getMillisecondCounter(); while (! f()) { if (juce::Time::getMillisecondCounter() - from > (juce::uint32) ms) return false; Sleep (10); } return true; }
+template <typename F> bool soon (F f, int ms = 5000) { if (test::watchedBuild) ms *= 5; const auto from = juce::Time::getMillisecondCounter(); while (! f()) { if (juce::Time::getMillisecondCounter() - from > (juce::uint32) ms) return false; juce::Thread::sleep (10); } return true; }
+#if JUCE_WINDOWS
 /** Clicks until it has done what it should, five times at most: another window may have come on top in just that moment. */
 template <typename F> bool clickUntil (HWND w, double x, F done) { for (int i = 0; i < 5; ++i) { clickIn (w, x); if (soon (done, 1000)) return true; } return false; }
 /** False once the thread that has this window does nothing any more. */
 bool answers (HWND w) { DWORD_PTR r = 0; return SendMessageTimeoutW (w, WM_NULL, 0, 0, SMTO_BLOCK, 200, &r) != 0; }
+#endif
 
 /** Plays a project the way a sound card has it played, or as fast as it goes, and looks after the plugins meanwhile, as the window does. */
 struct Card : juce::Timer
@@ -73,13 +78,13 @@ struct Card : juce::Timer
     /** Before each block, `before` gets its number. A sound card with longer blocks has several made `together`. Times are in milliseconds, for each block of the card. */
     Sound play (int blocks, bool inTime, const std::function<void (int)>& before = {}, std::vector<double>* times = nullptr, const std::function<int (int)>& sizes = {}, int together = 1, const MidiMessage* keys = nullptr)
     {
-        Sound out; out.reserve ((size_t) blocks * kBlock * 2); auto* timer = CreateWaitableTimerExW (nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); LARGE_INTEGER f, a, b; QueryPerformanceFrequency (&f); QueryPerformanceCounter (&a); auto next = a.QuadPart; if (inTime) deviceBlock = (double) (kBlock * together) / engine->sr; DWORD task = 0; auto* forSound = inTime ? AvSetMmThreadCharacteristicsW (L"Pro Audio", &task) : nullptr; if (forSound) AvSetMmThreadPriority (forSound, AVRT_PRIORITY_CRITICAL); // as the thread of a sound card
+        Sound out; out.reserve ((size_t) blocks * kBlock * 2); const auto timer = os::clock(); double next = Patience::now(); if (inTime) { deviceBlock = (double) (kBlock * together) / engine->sr; os::thisThreadPlays(); } // as the thread of a sound card
         for (int k = 0; k < blocks; ++k)
         {
-            const int n = sizes ? sizes (k) : kBlock; if (inTime && k % together == 0) { next += (LONGLONG) ((double) f.QuadPart * n * together / engine->sr); QueryPerformanceCounter (&a); if (a.QuadPart < next) { LARGE_INTEGER due; due.QuadPart = -((next - a.QuadPart) * 10000000 / f.QuadPart); SetWaitableTimer (timer, &due, 0, nullptr, nullptr, FALSE); WaitForSingleObject (timer, 100); } else next = a.QuadPart; }
-            if (before) before (k); if (inTime && k % together == 0) Patience::mine().begin (deviceBlock); float L[kBlock], R[kBlock]; EngineInput in; if (keys && k % 200 == 0) { in.midi = keys; in.midiCount = 1; } if (keys && k % 200 == 100) { in.midi = keys + 1; in.midiCount = 1; } QueryPerformanceCounter (&a); engine->process (at, n, L, R, true, in); QueryPerformanceCounter (&b); if (k % together == together - 1) Patience::mine().finish(); if (times) { if (k % together == 0) times->push_back (0); times->back() += (double) (b.QuadPart - a.QuadPart) * 1000 / (double) f.QuadPart; } at += n; for (int i = 0; i < n; ++i) { out.push_back (L[i]); out.push_back (R[i]); }
+            const int n = sizes ? sizes (k) : kBlock; if (inTime && k % together == 0) { next += (double) n * together / engine->sr; const double t = Patience::now(); if (t < next) { if (os::ring (timer, next - t)) os::wait (timer, 100); } else next = t; }
+            if (before) before (k); if (inTime && k % together == 0) Patience::mine().begin (deviceBlock); float L[kBlock], R[kBlock]; EngineInput in; if (keys && k % 200 == 0) { in.midi = keys; in.midiCount = 1; } if (keys && k % 200 == 100) { in.midi = keys + 1; in.midiCount = 1; } const double from = Patience::now(); engine->process (at, n, L, R, true, in); const double took = Patience::now() - from; if (k % together == together - 1) Patience::mine().finish(); if (times) { if (k % together == 0) times->push_back (0); times->back() += took * 1000; } at += n; for (int i = 0; i < n; ++i) { out.push_back (L[i]); out.push_back (R[i]); }
         }
-        if (forSound) AvRevertMmThreadCharacteristics (forSound); CloseHandle (timer); return out;
+        os::close (timer); return out;
     }
     Project project; std::unique_ptr<Plugins> host; std::unique_ptr<Engine> engine; juce::CriticalSection lock; juce::StringArray said; std::atomic<bool> edited { false }; std::atomic<int> plans { 0 }; double started = 0; int64 at = 0;
 };
@@ -150,14 +155,18 @@ struct Tests
     }
     void crashesAlways() { Card x (all, true, tone.p); auto* g = x.guest ("p"); { const Fault f ("play"); x.play (1500, true); } const auto said = x.heard(); check ("one that crashes each time stays off after three tries", g && g->stopped() && said.contains ("has crashed once more, and is switched off"), said); }
     void tooSlow() { std::vector<double> ms; Card x (all, true, tone.p); Sound s; { const Fault f ("slow"); s = x.play (1100, true, {}, &ms); } auto* g = x.guest ("p"); const auto said = x.heard(); check ("one that takes three blocks for each is given up", said.contains ("does not answer any more"), said + ", " + String (g ? g->late() : 0) + " late"); check ("and never holds the sound for longer than half a block", test::limit (within (ms, 2.2)) && finite (s), three (ms)); }
+   #if JUCE_WINDOWS
     void badSettings()
     {
         // Somebody turns a control to where the plugin does not survive it, and those settings were fetched before it crashed.
-        Card x (all, true, tone.p); auto* g = x.guest ("p"); String was; gui ([&] { was = Plugins::stateOf (g); g->showWindow ("Test"); }); HWND w = nullptr; check ("its window is there", soon ([&] { return (w = windowOf (g->processId())) != nullptr; })); Sleep (200);
+        Card x (all, true, tone.p); auto* g = x.guest ("p"); String was; gui ([&] { was = Plugins::stateOf (g); g->showWindow ("Test"); }); HWND w = nullptr; check ("its window is there", soon ([&] { return (w = windowOf (g->processId())) != nullptr; })); juce::Thread::sleep (200);
         check ("its control is turned all the way up", clickUntil (w, 0.99, [&] { return std::abs (g->paramValue (0) - 0.99) < 0.02; }), String (g->paramValue (0), 3));
         // Yosegi fetches settings by itself, but only once a second. So the plugin gets 1.6 s in which it survives them, and crashes 0.8 s after that.
         const Fault none (""); const auto s = x.play (2200, true, [] (int k) { if (k == 600) setFault ("loud"); }); String now; gui ([&] { now = Plugins::stateOf (g); }); const auto said = x.heard(); check ("it is started again with the settings that it worked with", said.contains ("with the settings that it worked with before") && g->usable() && now == was, said); check ("and sounds as it did then", firstDifference (Sound (s.end() - 200 * kBlock * 2, s.end()), Sound (tone.wet.begin() + 2000 * kBlock * 2, tone.wet.begin() + 2200 * kBlock * 2)) < 0);
     }
+   #else
+    void badSettings() {} // needs a click into the window of another program, which only Windows makes possible here
+   #endif
     void nonsense() { const Fault f ("nan"); Card x (all, false, tone.p), y (all, true, tone.p); const auto a = x.play (300, true), b = y.play (300, true); check ("values that are no sound are silenced, the same way outside as inside", finite (b) && a == b && steepest (b) > 0, String (firstDifference (a, b))); check ("and it is said once", soon ([&] { return y.said.size() > 0; }, 1000) && y.heard() == effect.name + " gives out values that are no sound. They are silenced."); }
     void delays()
     {
@@ -168,7 +177,7 @@ struct Tests
             auto at = [&] (int k, int delay) { const auto g = std::pow (10.0, -12 / 20.0); double worst = 0; for (int i = 0; i < 4 * kBlock; ++i) { const auto t = (int64) k * kBlock + i; worst = std::max (worst, std::abs ((double) s[(size_t) t * 2] - g * 0.5 * std::sin (2 * 3.14159265 * 220 * (double) (t - delay) / SR))); } return worst; }; const int more = how == 2 ? kBlock : 0, end = how == 0 ? 40 : 3000 + more;
             check ("a delay that becomes longer is made up for: " + name, before == 100 + more && at (195 - 4, before) < 1e-3 && at (700, 3000 + more) < 1e-3, String (before) + ", " + String (at (700, 3000 + more), 4)); check ("and one that becomes shorter: " + name, after == end && at (1500, end) < 1e-3, String (after) + ", " + String (at (1500, end), 4));
         }
-        setDelay (900); const auto right = mix (tone.p, false, nullptr, 8); setDelay (100); for (const bool apart : { false, true }) { Sound x; std::unique_ptr<Plugins> host; std::unique_ptr<Render> r; gui ([&] { host = std::make_unique<Plugins>(); for (auto& d : all.getTypes()) host->known.addType (d); host->apart = apart; r = std::make_unique<Render> (tone.p, "master", host.get()); }); int calls = 0, again = 0; r->run (0, SR * 8, [&] (const float* v, int64 n) { x.insert (x.end(), v, v + n); }, { [&] (double) { if (++calls == 5) { setDelay (900); Sleep (150); } }, {}, [&] { x.clear(); ++again; } }); check (String ("an export in which the delay grows is in time from its first sample: ") + (apart ? "outside" : "inside"), again == 1 && x == right, String (again) + " more, " + String (firstDifference (x, right))); gui ([&] { r.reset(); host.reset(); }); setDelay (100); } setDelay (0);
+        setDelay (900); const auto right = mix (tone.p, false, nullptr, 8); setDelay (100); for (const bool apart : { false, true }) { Sound x; std::unique_ptr<Plugins> host; std::unique_ptr<Render> r; gui ([&] { host = std::make_unique<Plugins>(); for (auto& d : all.getTypes()) host->known.addType (d); host->apart = apart; r = std::make_unique<Render> (tone.p, "master", host.get()); }); int calls = 0, again = 0; r->run (0, SR * 8, [&] (const float* v, int64 n) { x.insert (x.end(), v, v + n); }, { [&] (double) { if (++calls == 5) { setDelay (900); juce::Thread::sleep (150); } }, {}, [&] { x.clear(); ++again; } }); check (String ("an export in which the delay grows is in time from its first sample: ") + (apart ? "outside" : "inside"), again == 1 && x == right, String (again) + " more, " + String (firstDifference (x, right))); gui ([&] { r.reset(); host.reset(); }); setDelay (100); } setDelay (0);
     }
     /** Eight tracks with three plugins each. One process is ended and two stand still at the same moment. The rest of the song must not notice. */
     void many()
@@ -234,17 +243,17 @@ struct Tests
         Timing r; const double sr = c.engine->sr; r.block = 1000.0 * frames / sr; deviceBlock = frames / sr;
         std::thread ([&]
         {
-            DWORD i = 0; if (auto* h = AvSetMmThreadCharacteristicsW (L"Pro Audio", &i)) AvSetMmThreadPriority (h, AVRT_PRIORITY_CRITICAL);
-            auto* timer = CreateWaitableTimerExW (nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); float L[kBlock], R[kBlock]; double next = Patience::now();
+            os::thisThreadPlays();
+            const auto timer = os::clock(); float L[kBlock], R[kBlock]; double next = Patience::now();
             for (int k = 0; k < blocks; ++k)
             {
                 if (before) before (k); next += frames / sr; const double t = Patience::now();
-                if (t < next) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG) ((next - t) * 1e7); SetWaitableTimer (timer, &due, 0, nullptr, nullptr, FALSE); WaitForSingleObject (timer, 100); } else next = t;
+                if (t < next) { if (os::ring (timer, next - t)) os::wait (timer, 100); } else next = t;
                 const double from = Patience::now(); const PatienceBlock time (frames / sr); if (stall) for (const double until = from + stall (k) * frames / sr; Patience::now() < until;) YieldProcessor();
                 for (int done = 0; done < frames; done += kBlock) { const int n = std::min (kBlock, frames - done); c.engine->process (c.at, n, L, R); c.at += n; }
                 r.took.push_back ((Patience::now() - from) * 1000); r.waited.push_back ((Patience::mine().onAnswers() + Patience::mine().onSilence()) * 1000);
             }
-            CloseHandle (timer);
+            os::close (timer);
         }).join();
         deviceBlock = 0.01; return r;
     }
@@ -301,16 +310,34 @@ struct Tests
             stop = true; for (auto& c : crew) c.join();
         }
     }
+   #if JUCE_WINDOWS
     void window()
     {
         Card x (all, true, tone.p); auto* g = x.guest ("p"); const int id = g->processId(); check ("no window is open at first", windowOf (id) == nullptr && ! g->windowOpen()); bool shown = false; gui ([&] { shown = g->showWindow ("My plugin"); }); HWND w = nullptr; check ("its window opens in its own process", shown && soon ([&] { return (w = windowOf (id)) != nullptr && g->windowOpen(); })); wchar_t title[80] {}; GetWindowTextW (w, title, 80); check ("with its title", String (title) == "My plugin", title); COLORREF c = 0; const bool drawn = soon ([&] { c = colourOf (w); return c == RGB (0x22, 0x66, 0xcc); }); check ("and what the plugin draws", drawn, String::toHexString ((int) c));
         x.edited = false; const bool moved = clickUntil (w, 0.75, [&] { return std::abs (g->paramValue (0) - 0.75) < 0.02; }); check ("moving a control in it is heard of here", moved, String (g->paramValue (0), 3)); check ("and counts as a change", soon ([&] { return x.edited.load(); })); String s; gui ([&] { s = Plugins::stateOf (g); }); const auto loud = x.play (400, true); { Card y (all, true, one (plugin ("p", s), tone.p.track ("t")->clips[0].source)); const auto again = y.play (400, true); check ("a project has it in its settings", firstDifference (loud, again, 20) < 0 && firstDifference (again, tone.wet) >= 0, String (firstDifference (loud, again, 20)) + ", " + String (y.guest ("p")->paramValue (0), 3)); }
-        g->automate (0, 0.25); x.play (4, true); check ("a curve moves it as well", std::abs (g->paramValue (0) - 0.25) < 1e-6); gui ([&] { g->showWindow ("My plugin"); }); Sleep (150); { const auto now = windowOf (id); wchar_t t[80] {}; GetWindowTextW (now, t, 80); RECT q {}; GetClientRect (now, &q); check ("asking twice opens it once", now == w, String (t) + " " + String ((int) q.right) + ", " + String ((int) IsWindow (w)) + String ((int) IsWindowVisible (w))); } PostMessageW (w, WM_CLOSE, 0, 0); check ("somebody can close it", soon ([&] { return windowOf (id) == nullptr && ! g->windowOpen(); })); gui ([&] { g->showWindow ("My plugin"); }); soon ([&] { return g->windowOpen(); }); gui ([&] { x.host->closeWindow ("p"); }); check ("and so can Yosegi", soon ([&] { return windowOf (id) == nullptr && ! g->windowOpen(); })); check ("all that while it plays", g->usable() && g->processId() == id && x.heard().isEmpty());
+        g->automate (0, 0.25); x.play (4, true); check ("a curve moves it as well", std::abs (g->paramValue (0) - 0.25) < 1e-6); gui ([&] { g->showWindow ("My plugin"); }); juce::Thread::sleep (150); { const auto now = windowOf (id); wchar_t t[80] {}; GetWindowTextW (now, t, 80); RECT q {}; GetClientRect (now, &q); check ("asking twice opens it once", now == w, String (t) + " " + String ((int) q.right) + ", " + String ((int) IsWindow (w)) + String ((int) IsWindowVisible (w))); } PostMessageW (w, WM_CLOSE, 0, 0); check ("somebody can close it", soon ([&] { return windowOf (id) == nullptr && ! g->windowOpen(); })); gui ([&] { g->showWindow ("My plugin"); }); soon ([&] { return g->windowOpen(); }); gui ([&] { x.host->closeWindow ("p"); }); check ("and so can Yosegi", soon ([&] { return windowOf (id) == nullptr && ! g->windowOpen(); })); check ("all that while it plays", g->usable() && g->processId() == id && x.heard().isEmpty());
         // The thread with the window stands still. The sound does not depend on it.
-        gui ([&] { g->showWindow ("My plugin"); }); soon ([&] { return (w = windowOf (id)) != nullptr; }); Sleep (200); String kept, now; gui ([&] { kept = Plugins::stateOf (g); }); setFault ("deaf"); clickUntil (w, 0.5, [w] { return ! answers (w); }); const int late = g->late(); x.play (2300, true); const auto said = x.heard(); const auto from = juce::Time::getMillisecondCounter(); gui ([&] { now = Plugins::stateOf (g); }); check ("a window that does not answer is said, and saving does not wait for it", said.contains ("The window of " + effect.name + " does not answer") && now == kept && juce::Time::getMillisecondCounter() - from < 100, said); check ("the sound goes on", g->usable() && g->late() == late, String (g->late() - late) + " late"); setFault (""); check ("and it can come back", soon ([&] { bool ok = false; gui ([&] { ok = g->showWindow ("My plugin"); }); return ok; }));
+        gui ([&] { g->showWindow ("My plugin"); }); soon ([&] { return (w = windowOf (id)) != nullptr; }); juce::Thread::sleep (200); String kept, now; gui ([&] { kept = Plugins::stateOf (g); }); setFault ("deaf"); clickUntil (w, 0.5, [w] { return ! answers (w); }); const int late = g->late(); x.play (2300, true); const auto said = x.heard(); const auto from = juce::Time::getMillisecondCounter(); gui ([&] { now = Plugins::stateOf (g); }); check ("a window that does not answer is said, and saving does not wait for it", said.contains ("The window of " + effect.name + " does not answer") && now == kept && juce::Time::getMillisecondCounter() - from < 100, said); check ("the sound goes on", g->usable() && g->late() == late, String (g->late() - late) + " late"); setFault (""); check ("and it can come back", soon ([&] { bool ok = false; gui ([&] { ok = g->showWindow ("My plugin"); }); return ok; }));
         { const Fault f ("window"); gui ([&] { g->closeWindow(); }); soon ([&] { return ! g->windowOpen(); }); gui ([&] { g->showWindow ("My plugin"); }); check ("a window that crashes takes nothing else along", soon ([&] { return g->processId() != id && g->processId() > 0; }) && x.heard().contains ("is being started again")); }
     }
-    void leaves() { int id = 0; HANDLE p = nullptr; { Card x (all, true, tone.p); id = x.guest ("p")->processId(); p = OpenProcess (SYNCHRONIZE | PROCESS_QUERY_INFORMATION, FALSE, (DWORD) id); x.play (20, true); } DWORD code = 99; const bool gone = WaitForSingleObject (p, 1500) == WAIT_OBJECT_0; GetExitCodeProcess (p, &code); CloseHandle (p); check ("a process that is not needed any more ends in peace", gone && code == 0, String ((int) code)); check ("and none is left", soon ([] { return hosts() == 0; }), String (hosts())); }
+   #else
+    /** The window itself is not looked into here, only that it opens and closes in its own process, and that the sound goes on. */
+    void window()
+    {
+        Card x (all, true, tone.p); auto* g = x.guest ("p"); const int id = g->processId(); bool shown = false; gui ([&] { shown = g->showWindow ("My plugin"); }); check ("its window opens in its own process", shown && soon ([&] { return g->windowOpen(); })); x.play (400, true); gui ([&] { x.host->closeWindow ("p"); }); check ("and closes again", soon ([&] { return ! g->windowOpen(); })); check ("all that while it plays", g->usable() && g->processId() == id && x.heard().isEmpty());
+        { const Fault f ("window"); gui ([&] { g->showWindow ("My plugin"); }); check ("a window that crashes takes nothing else along", soon ([&] { return g->processId() != id && g->processId() > 0; }) && x.heard().contains ("is being started again")); }
+    }
+   #endif
+    void leaves()
+    {
+        int id = 0;
+       #if JUCE_WINDOWS
+        HANDLE p = nullptr; { Card x (all, true, tone.p); id = x.guest ("p")->processId(); p = OpenProcess (SYNCHRONIZE | PROCESS_QUERY_INFORMATION, FALSE, (DWORD) id); x.play (20, true); } DWORD code = 99; const bool gone = WaitForSingleObject (p, 1500) == WAIT_OBJECT_0; GetExitCodeProcess (p, &code); CloseHandle (p); check ("a process that is not needed any more ends in peace", gone && code == 0, String ((int) code));
+       #else
+        { Card x (all, true, tone.p); id = x.guest ("p")->processId(); x.play (20, true); } check ("a process that is not needed any more ends", soon ([id] { return ! runs (id); }, 1500), String (id));
+       #endif
+        check ("and none is left", soon ([] { return hosts() == 0; }), String (hosts()));
+    }
     /** Work that nobody listens to must not go on without the plugin. */
     /** The sound card changes to longer blocks, so what nobody waits for needs more time. */
     void longerBlocks() { deviceBlock = (double) kBlock / SR; oneBlockLater = true; Card x (all, true, tone.p, false); const int before = x.engine->latency(); auto look = [&] (double block) { deviceBlock = block; gui ([&] { if (x.engine->settle()) x.engine->setProject (x.project); }); x.play (20, false); return x.engine->latency(); }; const int a = look (480.0 / SR), b = look (512.0 / 44100), c = look (4096.0 / SR), d = look (64.0 / SR); oneBlockLater = false; const int e = look (0.01); check ("with other blocks of the sound card the delay follows", before == 228 && a == 612 && b == 740 && c == 100 && d == 228 && e == 100, String (before) + ", " + String (a) + ", " + String (b) + ", " + String (c) + ", " + String (d) + ", " + String (e)); }
@@ -319,7 +346,7 @@ struct Tests
         auto stopped = [&] (const std::function<void (Render&, int)>& during) { std::unique_ptr<Plugins> host; std::unique_ptr<Render> render; gui ([&] { host = std::make_unique<Plugins>(); for (auto& d : all.getTypes()) host->known.addType (d); host->apart = true; render = std::make_unique<Render> (tone.p, "master", host.get()); }); int calls = 0; const auto e = errorOf ([&] { render->run (0, SR * 10, [] (const float*, int64) {}, { [&] (double) { during (*render, calls++); }, {}, {} }); }); juce::StringArray said; gui ([&] { said = host->look().said; render.reset(); host.reset(); }); return e + (said.isEmpty() ? "" : " and " + said.joinIntoString ("|")); };
         const auto ended = stopped ([] (Render& x, int k) { if (k == 2) if (auto* g = dynamic_cast<Guest*> (x.engine.processor ("p"))) endProcess (g->processId()); }); check ("an export stops when its process ends", ended == effect.name + " has crashed, so this was stopped", ended);
         { const auto hung = stopped ([] (Render&, int k) { if (k == 2) setFault ("hang"); }); setFault (""); check ("and when it does not answer for ten seconds", hung == effect.name + " has not answered for 10 seconds, so this was stopped", hung); }
-        { const auto held = stopped ([] (Render&, int k) { if (k == 2) { setFault ("hang"); std::thread ([] { Sleep (700); setFault (""); }).detach(); } }); check ("but waits for one that is only slow", held.isEmpty(), held); }
+        { const auto held = stopped ([] (Render&, int k) { if (k == 2) { setFault ("hang"); std::thread ([] { juce::Thread::sleep (700); setFault (""); }).detach(); } }); check ("but waits for one that is only slow", held.isEmpty(), held); }
         { setFault ("load"); const auto absent = stopped ([] (Render&, int) {}); setFault (""); check ("and does not begin without one that does not start", absent == effect.name + " crashed while it was starting", absent); }
         // A single track is made without starting what it does not need.
         Project p = tone.p; auto t = *p.track ("t"); t.id = "u"; t.effects = { plugin ("q"), plugin ("r") }; for (auto& c : t.clips) c.id = newId(); p.add (t); std::unique_ptr<Plugins> host; std::unique_ptr<Render> r; gui ([&] { host = std::make_unique<Plugins>(); for (auto& d : all.getTypes()) host->known.addType (d); host->apart = true; r = std::make_unique<Render> (p, "t", host.get()); }); check ("one track needs only its own plugins", hosts() == 1, String (hosts())); gui ([&] { r.reset(); host.reset(); });
@@ -346,6 +373,9 @@ void apart (const juce::KnownPluginList& all, const juce::PluginDescription& eff
     Tests t { all, effect, synth, folder, report, {}, {} }; t.makeTone(); if (which == "sound") { t.sameSound(); t.rates(); t.instruments(); } if (which == "failing") { t.ends(); t.standsStill(); t.neverBack(); t.crashesAlways(); t.tooSlow(); t.nonsense(); t.many(); t.leaves(); } if (which == "window") { t.window(); t.badSettings(); } if (which == "work") { t.delays(); t.longerBlocks(); t.exports(); t.rogues(); } if (which == "song") t.song(); if (which == "deadlines") t.deadlines(); if (which == "matrix") t.matrix(); if (which == "others") for (auto& d : all.getTypes()) if (! d.isDuplicateOf (effect) && ! d.isDuplicateOf (synth)) t.other (d);
 }
 
+#if ! JUCE_WINDOWS
+void apartSpeed (const juce::KnownPluginList&, const juce::PluginDescription&, const juce::File&, const std::function<void (const String&, bool, const String&)>&, int) {} // measured on Windows only
+#else
 /** Inside, outside, and outside one block later, in turns of 25 blocks, so that whatever else the computer does meets all three alike. Prints milliseconds for one block of the sound card. */
 void apartSpeed (const juce::KnownPluginList& all, const juce::PluginDescription& effect, const juce::File& folder, const std::function<void (const String&, bool, const String&)>& report, int turns)
 {
@@ -354,17 +384,18 @@ void apartSpeed (const juce::KnownPluginList& all, const juce::PluginDescription
     {
         if (frames == 512 && l.each != 10) continue; Project p; for (int i = 0; i < l.tracks; ++i) { auto t = makeTrack ("t", i); t.id = "t" + String (i); t.clips = { clipOf (noise, 0) }; for (int k = 0; k < l.each; ++k) { auto e = Plugins::effectFor (effect); e.id = t.id + "p" + String (k); t.effects.push_back (e); } p.add (t); }
         deviceBlock = (double) frames / SR; std::array<std::unique_ptr<Card>, 3> cards; for (size_t w = 0; w < 3; ++w) { oneBlockLater = w == 2; cards[w] = std::make_unique<Card> (all, w > 0, p, false); deviceBlock = (double) frames / SR; } std::array<std::vector<double>, 3> ms; std::array<double, 3> busy {}; std::array<int, 3> late {};
-        auto work = [] (Card& c) { double s = 0; const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->owner == c.host.get()) if (const Other o (g->processId()); o.h) { ULONG64 n = 0; QueryProcessCycleTime (o.h, &n); s += (double) n; } return s; }; /* cycles, because the times of a process are only sampled */ static const double cycles = [] { ULONG64 a = __rdtsc(); const double t = Patience::now(); Sleep (100); return (double) (__rdtsc() - a) / (Patience::now() - t); }(); std::array<double, 3> idle {}; for (size_t w = 1; w < 3; ++w) { const double a = work (*cards[w]), t = Patience::now(); Sleep (1000); const double b = work (*cards[w]); idle[w] = (b - a) / (Patience::now() - t); busy[w] = -b; } const double began = Patience::now();
+        auto work = [] (Card& c) { double s = 0; const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->owner == c.host.get()) if (const Other o (g->processId()); o.h) { ULONG64 n = 0; QueryProcessCycleTime (o.h, &n); s += (double) n; } return s; }; /* cycles, because the times of a process are only sampled */ static const double cycles = [] { ULONG64 a = __rdtsc(); const double t = Patience::now(); juce::Thread::sleep (100); return (double) (__rdtsc() - a) / (Patience::now() - t); }(); std::array<double, 3> idle {}; for (size_t w = 1; w < 3; ++w) { const double a = work (*cards[w]), t = Patience::now(); juce::Thread::sleep (1000); const double b = work (*cards[w]); idle[w] = (b - a) / (Patience::now() - t); busy[w] = -b; } const double began = Patience::now();
         std::thread sound ([&]
         {
-            DWORD i = 0; if (auto* h = AvSetMmThreadCharacteristicsW (L"Pro Audio", &i)) AvSetMmThreadPriority (h, AVRT_PRIORITY_CRITICAL); auto* timer = CreateWaitableTimerExW (nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); double next = Patience::now(); int64 at = 0; float L[kBlock], R[kBlock];
+            os::thisThreadPlays(); const auto timer = os::clock(); double next = Patience::now(); int64 at = 0; float L[kBlock], R[kBlock];
             for (int k = 0; k < turns * 75; ++k)
             {
-                const auto w = (size_t) (k / 25) % 3; next += (double) frames / SR; const double t = Patience::now(); if (t < next) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG) ((next - t) * 1e7); SetWaitableTimer (timer, &due, 0, nullptr, nullptr, FALSE); WaitForSingleObject (timer, 100); } else next = t;
+                const auto w = (size_t) (k / 25) % 3; next += (double) frames / SR; const double t = Patience::now(); if (t < next) { if (os::ring (timer, next - t)) os::wait (timer, 100); } else next = t;
                 const double from = Patience::now(); const PatienceBlock time ((double) frames / SR); for (int done = 0; done < frames; done += kBlock) { const int n = std::min (kBlock, frames - done); cards[w]->engine->process (at, n, L, R); at += n; } const double took = (Patience::now() - from) * 1000; if (k % 25 >= 2) ms[w].push_back (took); if (at > SR * 55) at = 0;
-            } CloseHandle (timer);
+            } os::close (timer);
         }); sound.join(); oneBlockLater = false; const double wall = Patience::now() - began; for (size_t w = 1; w < 3; ++w) { busy[w] += work (*cards[w]) - idle[w] * std::max (0.0, wall - turns * 25.0 * frames / SR); /* while the others play it only waits */ const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->owner == cards[w]->host.get()) late[w] += g->late(); }
         const double block = 1000.0 * frames / SR, played = turns * 25 * block / 1000; for (size_t w = 0; w < 3; ++w) { auto& v = ms[w]; double own = 0; for (double x : v) own += x; std::sort (v.begin(), v.end()); auto q = [&] (double f) { return String (v[(size_t) (f * (double) (v.size() - 1))], 3); }; std::cout << "     " << l.name << "; " << frames << "; " << names[w] << "; " << q (0.5) << "; " << q (0.95) << "; " << q (0.99) << "; " << q (0.999) << "; " << String (v.back(), 3) << "; " << late[w] << "; " << String ((own / 1000 + busy[w] / cycles) / played * 100, 1) << std::endl; if (w == 2 && l.each == 10) report ("ten in a row, one block later, take less than a quarter of " + String (block, 2) + " ms", v[(size_t) (0.999 * (double) (v.size() - 1))] < block / 4, q (0.999)); }
         if (l.each == 10 && frames == 128) { double mb = 0; int n = 0; const juce::ScopedLock sl (Running::get().lock); for (auto* g : Running::get().all) if (g->owner == cards[1]->host.get()) if (const Other o (g->processId()); o.h) { PROCESS_MEMORY_COUNTERS_EX m {}; m.cb = sizeof (m); GetProcessMemoryInfo (o.h, reinterpret_cast<PROCESS_MEMORY_COUNTERS*> (&m), sizeof (m)); mb += (double) m.PrivateUsage / 1048576; ++n; } std::cout << "     each process takes " << String (mb / std::max (1, n), 1) << " MB of its own, and ten start in " << String (cards[1]->started, 0) << " ms, against " << String (cards[0]->started, 0) << " inside. One that only waits takes " << String (idle[1] / cycles / std::max (1, n) * 100, 2) << " % of a core" << std::endl; }
     }
 }
+#endif

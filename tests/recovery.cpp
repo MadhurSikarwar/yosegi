@@ -102,8 +102,8 @@ TEST ("recovery: a backup that cannot be made costs no version")
 {
     const auto old = version ("old"), next = version ("next"), older = version ("older"); for (bool seen : { false, true }) for (int how : { 0, 1, 2 })
     {
-        const auto where = String (how == 0 ? "no folder for it" : how == 1 ? "somebody holds it" : "a folder has its name") + (seen ? ", two steps" : ", one step"); const auto d = folder ("backup"), f = d.getChildFile ("song.yosegi"), bak = how == 0 ? d.getChildFile ("gone/song.yosegi.bak") : f.getSiblingFile ("song.yosegi.bak"); put (f, old); std::unique_ptr<Held> h; if (how == 1 && ! onWindows) continue; // nobody can hold a file like that elsewhere
-        if (how == 1) { put (bak, older); h = std::make_unique<Held> (bak); } if (how == 2) bak.createDirectory();
+        const auto where = String (how == 0 ? "no folder for it" : how == 1 ? "somebody holds it" : "a folder has its name") + (seen ? ", two steps" : ", one step"); const auto d = folder ("backup"), f = d.getChildFile ("song.yosegi"), bak = how == 0 ? d.getChildFile ("gone/song.yosegi.bak") : f.getSiblingFile ("song.yosegi.bak"); put (f, old); std::unique_ptr<HeldFile> h; if (how == 1 && ! onWindows) continue; // nobody can hold a file like that elsewhere
+        if (how == 1) { put (bak, older); h = std::make_unique<HeldFile> (bak); } if (how == 2) bak.createDirectory();
         const auto r = writeSafely (f, next, bak, 1, seen ? as (old) : Expected()); h.reset();
         that (r.ok && ! r.backup && f.loadFileAsString() == next, "it is saved, and said", where + ": " + r.problem, __LINE__); that (holding (d, old).size() == 1, "the version before is still there", where + ": " + names (d).joinIntoString (", "), __LINE__); that (! bool (putBack (f)) && leftBeside (f, ".before").empty(), "and would not come back by itself", where, __LINE__);
     }

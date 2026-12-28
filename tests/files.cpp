@@ -70,14 +70,14 @@ TEST ("files: saving leaves a whole file, whatever happens")
 {
     const auto d = folder ("saving"); const auto f = d.getChildFile ("song.yosegi"), bak = d.getChildFile ("song.yosegi.bak"), theirs = d.getChildFile ("song.yosegi.part"); theirs.replaceWithText ("somebody else's"); auto only = [&] (int n) { return d.getNumberOfChildFiles (File::findFiles) == n; };
     CHECK (writeSafely (f, "one", bak).ok && ! bak.exists()); { const auto r = writeSafely (f, "two", bak); CHECK (r.ok && r.backup); } CHECK (f.loadFileAsString() == "two" && bak.loadFileAsString() == "one"); CHECK (theirs.loadFileAsString() == "somebody else's" && only (3));
-    if (onWindows) /* nobody can hold a file like that elsewhere */ { const Held h (f); const auto r = writeSafely (f, "three", bak, 2); that (! r.ok && r.problem.contains ("Another program"), "a file somebody holds", r.problem, __LINE__); } CHECK (f.loadFileAsString() == "two" && only (3));
+    if (onWindows) /* nobody can hold a file like that elsewhere */ { const HeldFile h (f); const auto r = writeSafely (f, "three", bak, 2); that (! r.ok && r.problem.contains ("Another program"), "a file somebody holds", r.problem, __LINE__); } CHECK (f.loadFileAsString() == "two" && only (3));
     { CHECK (f.setReadOnly (true)); const auto r = writeSafely (f, "three", bak, 1); that (! r.ok && r.problem.contains ("read-only"), "a file that is read-only", r.problem, __LINE__); f.setReadOnly (false); } CHECK (f.loadFileAsString() == "two" && bak.loadFileAsString() == "one" && bak.hasWriteAccess()); // a save that failed costs nothing
     if (onWindows)
     {
-        { const Held h (bak); const auto r = writeSafely (f, "three", bak, 1); CHECK (r.ok && ! r.backup); } CHECK (f.loadFileAsString() == "three" && bak.loadFileAsString() == "one");
+        { const HeldFile h (bak); const auto r = writeSafely (f, "three", bak, 1); CHECK (r.ok && ! r.backup); } CHECK (f.loadFileAsString() == "three" && bak.loadFileAsString() == "one");
         // Without a backup the version before gets a name of its own. That is one more file, and nothing else is left over.
         const auto kept = d.getChildFile ("song (version before).yosegi"); CHECK (kept.loadFileAsString() == "two" && only (4)); kept.deleteFile();
-        { const Held h (bak); const auto r = writeSafely (f, "four", bak, 1, { Expected::content, contentHash (f, {}) }); that (r.ok && ! r.backup, "a project whose backup is held", r.problem, __LINE__); } CHECK (f.loadFileAsString() == "four" && bak.loadFileAsString() == "one" && kept.loadFileAsString() == "three" && only (4)); kept.deleteFile(); f.replaceWithText ("three");
+        { const HeldFile h (bak); const auto r = writeSafely (f, "four", bak, 1, { Expected::content, contentHash (f, {}) }); that (r.ok && ! r.backup, "a project whose backup is held", r.problem, __LINE__); } CHECK (f.loadFileAsString() == "four" && bak.loadFileAsString() == "one" && kept.loadFileAsString() == "three" && only (4)); kept.deleteFile(); f.replaceWithText ("three");
     }
     { const auto r = writeSafely (d.getChildFile ("gone/song.yosegi"), "x"); that (! r.ok && r.problem.isNotEmpty(), "no folder", r.problem, __LINE__); } 
    #if JUCE_WINDOWS

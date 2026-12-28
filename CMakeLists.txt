@@ -165,7 +165,7 @@ endif()
 
 # Drives the real interface in a window that stays off the screen.
 juce_add_console_app(yosegi_window_tests PRODUCT_NAME yosegi_window_tests)
-target_sources(yosegi_window_tests PRIVATE tests/window/window.cpp tests/window/apart.cpp tests/window/held.cpp tests/window/setup.cpp)
+target_sources(yosegi_window_tests PRIVATE tests/window/window.cpp tests/window/apart.cpp tests/window/held.cpp tests/machine.cpp $<$<PLATFORM_ID:Windows>:${CMAKE_SOURCE_DIR}/tests/window/setup.cpp>)
 target_include_directories(yosegi_window_tests PRIVATE tests)
 target_link_libraries(yosegi_window_tests PRIVATE yosegi_app)
 if(MSVC)

@@ -1,4 +1,6 @@
 #include "Held.h"
+#include "../Machine.h"
+#if defined (_WIN32)
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
@@ -30,9 +32,10 @@ Held held()
     CloseHandle (all); return h;
 }
 
-bool endProgram (int id)
+#else
+namespace yosegi::test
 {
-    const auto p = id > 0 ? OpenProcess (PROCESS_TERMINATE | SYNCHRONIZE, FALSE, (DWORD) id) : nullptr; if (p == nullptr) return false;
-    const bool gone = TerminateProcess (p, 9) && WaitForSingleObject (p, 5000) == WAIT_OBJECT_0; CloseHandle (p); return gone;
-}
+Held held() { Held h; h.memory = memoryTaken(); h.handles = openThings(); h.threads = threadsNow(); h.cpu = workOfProgram(); h.programs = childrenNamed ({}); return h; }
+#endif
+bool endProgram (int id) { return endHard (id); }
 } // namespace yosegi::test

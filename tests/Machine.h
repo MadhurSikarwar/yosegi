@@ -32,7 +32,7 @@ bool alive (int id);
 int childrenNamed (const juce::String& start);
 
 /** Has a file open so that nobody else can replace it. Only Windows knows such a thing. */
-struct Held { explicit Held (const juce::File&, bool others = true /* may still read it */); ~Held(); void* h = nullptr; };
+struct HeldFile { explicit HeldFile (const juce::File&, bool others = true /* may still read it */); ~HeldFile(); void* h = nullptr; };
 /** Has a file open for writing, and lets others do what they want. */
 struct Writing { explicit Writing (const juce::File&); ~Writing(); void* h = nullptr; };
 /** Writes into the file as it lies there, while others may read it. */
@@ -52,6 +52,15 @@ private:
 
 /** How many files and other things of the system this program has open, and how much memory it has for itself. */
 int openThings(); juce::int64 memoryTaken();
+/** Whether this program has loaded a file with this name as a part of itself, such as a plugin. */
+bool moduleLoaded (const juce::String& name);
+/** Another name for the same file: a second entry for it, or a link that leads to it. False without the right to that. */
+bool makeLink (const juce::File& name, const juce::File& to, bool hard);
+/** Ends a program the hard way and waits until it is gone, or lets it stand still. */
+bool endHard (int id); void holdStill (int id, bool);
+/** Memory with a name, which all programs see that know it. */
+void* sharedRoom (const juce::String& name, size_t bytes, bool make);
+/** How many threads this program has. */ int threadsNow();
 /** Seconds that the processors have worked for this program, or for this thread. */
 double workOfProgram(); double workOfThread();
 /** This thread goes before all others, or no longer does. */

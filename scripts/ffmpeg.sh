@@ -37,5 +37,5 @@ else build ""; for n in ffmpeg ffprobe; do cp "$work/here/ffmpeg-$ffmpeg/$n" "$o
 # It has to be able to do all that Yosegi asks of it.
 "$out/ffmpeg" -hide_banner -version | head -3; for x in "encoders libmp3lame" "encoders libopus" "encoders libx264" "protocols fd" "filters ebur128" "decoders dca" "decoders mp3float"; do set -- $x; "$out/ffmpeg" -hide_banner -$1 2>/dev/null | grep -qw "$2" || { echo "error: this FFmpeg has no $2"; exit 1; }; done
 "$out/ffmpeg" -v error -f lavfi -i sine=d=0.2 -af aresample=44100:resampler=soxr -f null -; "$out/ffmpeg" -hide_banner -protocols 2>/dev/null | grep -qwE 'tcp|http|https' && { echo "error: this FFmpeg can reach the network"; exit 1; }
-if [ "$mac" ]; then lipo -archs "$out/ffmpeg"; otool -L "$out/ffmpeg" | grep -vE '/usr/lib|/System|ffmpeg' && { echo "error: it needs something of this computer"; exit 1; }; else ldd "$out/ffmpeg" 2>&1 | grep -q 'not a dynamic' || { echo "error: it needs something of this computer"; exit 1; }; fi
+if [ "$mac" ]; then lipo -archs "$out/ffmpeg"; otool -L "$out/ffmpeg" | grep -vE '/usr/lib|/System|ffmpeg' && { echo "error: it needs something of this computer"; exit 1; }; else { ldd "$out/ffmpeg" 2>&1 || true; } | grep -qE 'not a dynamic|statically linked' || { echo "error: it needs something of this computer"; exit 1; }; fi
 ls -l "$out" | awk '{print $5, $9, $10, $11}'; echo DONE
