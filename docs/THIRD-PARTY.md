@@ -27,9 +27,23 @@ JUCE contains more than that, among it LV2, AAX, Oboe, QuickJS and Box2D. They a
 
 This software is based in part on the work of the Independent JPEG Group.
 
+## Inside the packages for Linux and macOS: FFmpeg
+
+The packages for Linux and macOS bring an FFmpeg along, as two programs of their own beside Yosegi. `scripts/ffmpeg.sh` builds it from the unchanged sources, without a network and with only what Yosegi uses. Ready-made ones for the Mac lack the SoX Resampler Library, which Yosegi needs to change sample rates.
+
+| Part | Version | Licence |
+|---|---|---|
+| FFmpeg, with the parts under the GPL | 9.1 | GPL-3.0-or-later |
+| x264 | b35605ac | GPL-2.0-or-later |
+| LAME | 4.1 | LGPL-2.0-or-later |
+| Opus | 1.6.1 | BSD-3-Clause |
+| The SoX Resampler Library | 0.1.3 | LGPL-2.1-or-later |
+
+**Whoever passes these packages on has to offer the source of this FFmpeg as well.** The script puts it into a folder `sources`, with itself. A release with these packages has to have that beside it. The texts of the licences are in the packages, as `Licence of FFmpeg.txt`.
+
 ## Not inside: optional downloads
 
-Yosegi does not contain or pass on any of these. They come from their makers straight to the computer of whoever installs Yosegi, and each runs as a program of its own: FFmpeg with the installer, which says so before it begins, and the rest only for those who tick separating songs there or choose it in Yosegi.
+Yosegi does not contain or pass on any of these, apart from the FFmpeg above. They come from their makers straight to the computer of whoever installs Yosegi, and each runs as a program of its own: FFmpeg with the installer, which says so before it begins, and the rest only for those who tick separating songs there or choose it in Yosegi.
 
 | Part | From | Licence | What for |
 |---|---|---|---|

@@ -181,6 +181,16 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 
 `scripts\install.ps1` copies a finished build to `Apps\Yosegi` in your user folder instead, and `install.ps1 -Remove` undoes it.
 
+### On Linux and macOS
+
+Neither is released yet, and the version for the Mac [may or may not work](#download). You need CMake, Ninja, and GCC 12 or Clang. The step "What it needs to be built" in [ports.yml](.github/workflows/ports.yml) names the libraries.
+
+```bash
+cmake -B build -G Ninja && cmake --build build --target Yosegi
+scripts/ffmpeg.sh ffmpeg
+scripts/package-linux.sh build ffmpeg out   # on a Mac: package-mac.sh
+```
+
 ## Architecture
 
 This is the overview. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details.
