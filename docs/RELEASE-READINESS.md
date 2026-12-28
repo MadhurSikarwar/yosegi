@@ -13,16 +13,17 @@ The record of the preparation of the first public release: what is done, what wa
 | A licence for Yosegi | COMPLETE | AGPL-3.0-only, Copyright (C) 2026 Madhur Sikarwar. Decided by the owner on 28 December 2026. In [LICENSE](../LICENSE), the program, the installer, the list of parts and all pages |
 | Licence texts, notices, list of parts | VERIFIED | In the installer and in the release. CI compares them with the source of JUCE |
 | Installer | VERIFIED | On clean computers on GitHub. [Below](#the-installer) |
-| First start with nothing there | VERIFIED | The same |
+| Works right after installing, with no second step | VERIFIED | The installer brings FFmpeg. The owner asked for that on 28 December 2026 |
+| Separating songs, if wanted | VERIFIED on the processor | A box in the installer, off by default. **Not tried with an NVIDIA card**, because GitHub has none. Test 14 asks for it |
 | Unsigned release, said clearly | COMPLETE | [Below](#signing) |
 | Signing | DEFERRED TO POST-BETA | Needs a certificate, which only the owner can get |
 | The whole way from a phone video to finished files | VERIFIED | [All 24 steps](#the-whole-way) |
 | README, changelog, contributing, security, forms for issues | COMPLETE | |
 | Release notes | COMPLETE | [releases/0.1.0.md](releases/0.1.0.md) |
-| Release workflow | VERIFIED but for three steps | Attesting where the installer comes from has worked. Attesting what is in it, and making the draft, need the tag once more. Signing needs a certificate |
+| Release workflow | VERIFIED but for signing | All five jobs have run for a tag, with both attestations and the draft. Signing needs a certificate |
 | CI for the final commit | VERIFIED for the commit on `main` | [Below](#ci) |
 | **Six tests by hand** | **REQUIRES MANUAL TESTING** | [MANUAL-TESTS.md](MANUAL-TESTS.md). None has been done |
-| The tag | COMPLETE once the workflow has run for it | The owner allowed it on 28 December 2026. It makes a draft that nobody else sees |
+| The tag | Moves only when the owner says so | `v0.1.0` stood on `3f088d8`, from before the installer brought FFmpeg along. Its draft must not be published |
 | **Publishing the draft** | **REQUIRES OWNER DECISION** | [The steps](#how-to-publish) |
 | Everything in [BACKLOG.md](BACKLOG.md) | DEFERRED TO POST-BETA | |
 
@@ -45,10 +46,14 @@ Less urgent:
 | In the program | **File, About Yosegi**: version, warranty, source, licences, and whose names VST and ASIO are. The licences and Steinberg ask for that, and nobody could see which version runs. One sentence in the dialog for separating, about the licence of the models | `9d17413` |
 | In the program | "Audio missing" is only written on clips that have room for it. With thousands of clips of a missing recording each redraw took 0.2 to 0.5 s, and the test of that failed now and then, which would have stopped a release | `5ab0db0` |
 | Corrected | The page about licences said that the models of Demucs are under the MIT licence. Their author says that it is not clear | `ceabb9c` |
-| List of parts | All 42 parts with version and licence. Before, it named only JUCE and the typeface of what is inside | `ceabb9c` |
+| List of parts | All parts with version and licence, 44 by now. Before, it named only JUCE and the typeface of what is inside | `ceabb9c` |
 | Release workflow | Refuses a tag without a `LICENSE`. That it is not signed stands at the top of the text. The licence texts are files of the release | `2cbe0f7` |
 | Check of the finished installer | A first start without FFmpeg, settings and sound card. No file may name a folder of the computer that built it | `2cbe0f7` |
 | Pages | README with pictures of the real program, changelog, contributing, security, forms, the six tests, release notes | `5eafdaa`, `5e48e0b`, `25742ae` |
+| Installer | It fetches FFmpeg by itself, shows how far it is, goes on where a connection broke off, and offers to try again. Without a connection Yosegi is installed all the same | `859326b`, `f60a452`, `56487af` |
+| Installer | A box for separating songs. Python comes as the archive of its makers instead of through winget, and the runtime of Visual C++, which a new Windows does not have, comes along | `0acce4f` |
+| Setup of the extras | It gave up after ten minutes on a slow line, found no way out behind the proxy of a company, waited forever without curl, and did not work when Yosegi was started from PowerShell 7 | The same |
+| In the program | About a dozen buttons told a screen reader their first text, also after it had changed | `12b4566` |
 | Licence | AGPL-3.0-only: `LICENSE` unchanged from gnu.org, the notice under **File, About Yosegi**, the copyright in both programs, `Licence of Yosegi.txt` in the installer, README, release notes, contributing, list of parts. A release without it is refused, also in the rehearsal | The commit with this page |
 | Tests | Seven checks that depended on the moment, see [CI](#ci) | `af543c6`, `cf65123`, `648fb6c`, `ff6d546`, `8d8b2eb`, `09dbe3e`, `10afb4d` |
 
@@ -68,7 +73,7 @@ This rests on reading the licences, and no lawyer has looked at it.
 
 ## The installer
 
-The finished file was tried in [rehearsal 5](https://github.com/MadhurSikarwar/yosegi/actions/runs/52124702752) for commit `25742ae`, and again for the commit with this page.
+The finished file is tried by every rehearsal, on a computer that has never seen it. What the table says about its window comes from [rehearsal 21](https://github.com/MadhurSikarwar/yosegi/actions/runs/52252218420) for commit `1c2243d`. It is tried again for the commit with this page.
 
 | | How it was checked | |
 |---|---|---|
@@ -77,7 +82,11 @@ The finished file was tried in [rehearsal 5](https://github.com/MadhurSikarwar/y
 | Needs nothing from the computer that built it | No file names a folder of a user or of a build. The runtime of Visual C++ is inside. It started on a computer without FFmpeg, sound card and settings | Passed |
 | Contains only what belongs there | Ten files: the program, the remover, five files of the helper, two with licences and the README. Compared one by one | Passed |
 | No secrets | Searched here in all nine files and in the whole history of the repository, for keys, tokens and personal folders | None found |
-| Offers FFmpeg on the first start, installs it, and does not ask again | Read from the real window | Passed |
+| The way of nearly everybody: **Install**, FFmpeg comes, **Open Yosegi**, and nothing is left to set up | The buttons of the real window are pressed. The download is skipped once and taken up again | Passed |
+| Without a way to GitHub | It says that FFmpeg is missing, and Yosegi is there. Without FFmpeg, Yosegi offers it on its first start, and does not ask again once it is installed | Passed |
+| Where curl finds no way out, as behind a proxy | .NET takes over | Passed |
+| Separating songs, ticked in the installer | Python, PyTorch and Demucs are installed with nothing but Windows on the PATH, 15 seconds of sound are separated, and together the stems are the song | Passed on the processor |
+| Needs no runtime of Visual C++ from the computer | Every file that PyTorch loads is listed. The runtime comes from Yosegi's folder and is signed by Microsoft | Passed |
 | Over an earlier version, broken off at 30 random moments, and back | A real earlier version | Passed |
 | Projects, recordings and settings after an upgrade and after removing | The same | Untouched |
 | Damaged on its way | One changed byte, and a file that is too short | Refused |
@@ -150,6 +159,11 @@ The video and the music are made by the test. No recording of the owner was used
 | [Release 14](https://github.com/MadhurSikarwar/yosegi/actions/runs/52184416981), the first one for a tag | `7641191` | **Stopped before the draft.** Nothing was published. GitHub attested where the installer comes from, but not what is in it, because the list of parts had no number of its own (`serialNumber`). It has one now, and every rehearsal looks for it (`5cd76d1`) |
 | [CI 57](https://github.com/MadhurSikarwar/yosegi/actions/runs/52185436879) | `6641b95` | Eight jobs green. **One of 863 window checks failed**: after three of 24 plugins had failed on purpose, 33 of 7200 answers came late, and fewer than 5 were allowed. The program was the same as in CI 55. The check goes by the sound now (`10afb4d`) |
 | [Rehearsal 15](https://github.com/MadhurSikarwar/yosegi/actions/runs/52185436934) | `6641b95` | Green |
+| [CI 58](https://github.com/MadhurSikarwar/yosegi/actions/runs/52227770182), [rehearsal 16](https://github.com/MadhurSikarwar/yosegi/actions/runs/52227770117) | `3f088d8` | **All nine jobs green**, and the rehearsal |
+| [Release 17](https://github.com/MadhurSikarwar/yosegi/actions/runs/52240161783) | `3f088d8`, the tag | Green, with both attestations. The draft was made, and not published |
+| [Rehearsal 18](https://github.com/MadhurSikarwar/yosegi/actions/runs/52246358529) | `f60a452`, the installer that brings FFmpeg | **Failed**, and rightly: the buttons of the installer told Windows their old names |
+| [Rehearsal 20](https://github.com/MadhurSikarwar/yosegi/actions/runs/52249191404) | `0acce4f`, with separating songs | **Failed** for the same reason. Separation was installed and worked |
+| [Rehearsal 21](https://github.com/MadhurSikarwar/yosegi/actions/runs/52252218420) | `1c2243d` | All buttons work. **One check failed**: it took a file of Windows Defender for something that separation needs. The check allows that one now |
 
 What failed in CI 47 was a limit of time: while the size of the blocks changes, eight plugins in processes of their own gave 25 of about 9800 answers too late, and fewer than 20 are allowed. That code has not changed. One moment of two milliseconds in which the computer stands still makes 24 late answers with blocks of 32 samples, so that is the likely reason, but it could not be shown for that run. Here it was 0 or 1 late in nearly all of 26 runs, and 13 once. A fault of Yosegi would come each time. So the test now goes through all sizes three times, the middle result counts, the limit is the same, and it says in how many blocks something was late (`af543c6`).
 
@@ -163,7 +177,7 @@ The second run of all groups with AddressSanitizer here showed 12 handles and 4 
 
 What failed in CI 51 looked like a matter of security: a program that Yosegi starts seemed to have a handle that it was not given. It did not. The test looked for the number of the handle, and something of the other program may have the same number. That was so in 5 of 60 runs here, and in none of them did a signal through it arrive. The test signals now, and checks as well that it does arrive when the handle is given (`09dbe3e`). 96 runs without a failure.
 
-**All of these were faults of tests, and none of the program.** No test was taken out. Four are measured in another way than before: whether all plugins are back (by the sound, and not by late answers), blocks that change their size (the middle of three runs), what is held at the end (the least of the last rounds), and stretching ten minutes, whose limit is now wider on slow computers.
+**Up to CI 57 all of these were faults of tests, and none of the program.** The names of the buttons were a fault of the program, which only the test of the real window could find. No test was taken out. Four are measured in another way than before: whether all plugins are back (by the sound, and not by late answers), blocks that change their size (the middle of three runs), what is held at the end (the least of the last rounds), and stretching ten minutes, whose limit is now wider on slow computers.
 
 **One thing could not be explained.** While that moment was delayed on purpose, the test of the brush failed once: Yosegi said "The region does not cover any audio" for a region that should have covered the clip. It did not come again in about 220 more runs, 180 of them with a line that would have shown why, and it was never seen without the delay. Nothing is lost when it happens, because Yosegi says so and the painted region can be drawn again. A wait that gives up in a test now says which clip and which region there were.
 
@@ -171,7 +185,7 @@ What failed in CI 51 looked like a matter of security: a program that Yosegi sta
 
 ## How to publish
 
-The owner allowed steps 1 to 5 on 28 December 2026. The rest is up to the owner.
+Each step is up to the owner. If there is a tag `v0.1.0` already, its draft and the tag have to go first, as described at the end of this part.
 
 1. **Look which commit it is.**
    ```powershell
@@ -214,7 +228,7 @@ They stand in the [release notes](releases/0.1.0.md#known-limitations), where pe
 | How bad | What |
 |---|---|
 | HIGH | Nothing has been tried by hand with real hardware. That is what the six tests are for |
-| MEDIUM | Not signed. A plugin inside Yosegi can take it down. No plugin that is sold was tried. Attesting and making the draft have never run |
+| MEDIUM | Not signed. A plugin inside Yosegi can take it down. No plugin that is sold was tried. Separating songs with an NVIDIA card was not tried with this installer |
 | LOW | Late sound of videos begins at once unless the setting is on. Stretched sound up to 0.9 LU quieter. Paths over 259 letters. 49 MB for the waveform of an hour. Short blocks with many plugins outside |
 
 No fault is known that loses work, spoils a recording or writes a wrong export. That is no proof that there is none.
