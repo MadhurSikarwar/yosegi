@@ -15,7 +15,8 @@ for m in h[: n.value // ctypes.sizeof(w.HMODULE)]:
     k.GetModuleFileNameW(m, b, 2000); print(b.value)"
 Check 'PyTorch and Demucs can be loaded' ($LASTEXITCODE -eq 0 -and @($loaded).Count -gt 20) $LASTEXITCODE; $runtime = @($loaded | Where-Object { (Split-Path $_ -Leaf) -match '^(msvcp|vcruntime|concrt|vcomp|vccorlib)\d+(_\d+|_atomic_wait|_codecvt_ids)?\.dll$' }); "     $($runtime -join "`n     ")"
 Check 'the runtime of Visual C++ is its own' ($runtime.Count -ge 3 -and -not ($runtime | Where-Object { $_ -notlike "$Data\*" })) "$runtime"; Check 'and comes from Microsoft' (-not ($runtime | Get-AuthenticodeSignature | Where-Object { $_.Status -ne 'Valid' -or $_.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation' }))
-$other = @($loaded | Where-Object { $_ -notlike "$Data\*" -and $_ -notlike "$env:SystemRoot\*" }); Check 'and nothing else comes from this computer' ($other.Count -eq 0) "$other"
+# Windows Defender looks into every program that runs, with a file of its own.
+$other = @($loaded | Where-Object { $_ -notlike "$Data\*" -and $_ -notlike "$env:SystemRoot\*" -and $_ -notlike "$env:ProgramData\Microsoft\Windows Defender\Platform\*" }); Check 'and nothing else comes from this computer' ($other.Count -eq 0) "$other"
 
 # Strokes, a drone and a voice, made up here, through the same command as in Yosegi.
 $work = Join-Path $env:RUNNER_TEMP ('separation-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory "$work\out" | Out-Null; & $python -I "$root\scripts\compare_stems.py" make "$work\in.f32" 15; Check 'there is something to separate' ($LASTEXITCODE -eq 0 -and (Test-Path "$work\in.f32"))
