@@ -59,7 +59,7 @@ No effect, no way of saving, no import and no export was touched. The source of 
 [THIRD-PARTY.md](THIRD-PARTY.md) has all of it. In short:
 
 - **JUCE 9.0.7 is under the AGPLv3**, and so has to be the program that contains it. The GPLv3 of the ASIO SDK may be joined with it, by section 13 of both. All other parts fit.
-- **FFmpeg, Demucs and PyTorch are not handed out.** They come from their makers straight to the computer of whoever installs Yosegi: FFmpeg with the installer, which says so before it begins, and the rest when somebody asks for it. Each runs as a program of its own.
+- **FFmpeg, Demucs and PyTorch are not handed out.** They come from their makers straight to the computer of whoever installs Yosegi: FFmpeg with the installer, which says so before it begins, and the rest for those who tick separating songs. Each runs as a program of its own.
 - **The source** of exactly the published version is the tag. JUCE is named by its commit.
 - All commits are by one author, so nobody else has to agree.
 - **Yosegi itself is under AGPL-3.0-only.** Whoever passes it on has to offer the source under the same licence. That covers the program, and not what people make with it.

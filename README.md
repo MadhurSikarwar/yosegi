@@ -114,11 +114,7 @@ You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
 
 If the connection is lost, the download goes on from where it was. Without a connection, Yosegi is installed all the same, and FFmpeg can come later: with **Try again**, or in Yosegi with **File, Set up extras**.
 
-On the same page of Yosegi there is one more thing, which most people do not need:
-
-| Extra | What for | Needed? |
-|---|---|---|
-| Demucs | Separating a song into its instruments | Only for that. It is a download of about 3 GB with an NVIDIA card and 400 MB without, and its models come from the internet when they are first used. Their makers [have not settled](docs/THIRD-PARTY.md#the-models-of-demucs) whether they may be used commercially |
+Do you want to separate songs into voice, drums, bass and the rest? Then tick **Also set up separating songs** before you choose Install, or do it later in Yosegi. It downloads 400 MB, or about 3 GB with an NVIDIA card, and needs 3 or 9 GB of free space. The model itself comes from the internet when you separate the first song. Its makers [have not settled](docs/THIRD-PARTY.md#the-models-of-demucs) whether it may be used commercially. Everything else works without this.
 
 What is downloaded is used only if it is, to the last bit, the file that Yosegi was tested with.
 
@@ -400,6 +396,6 @@ The version is 0.1.0.
 
 The licence covers the program, and not the recordings, projects and exports that you make with it.
 
-Yosegi uses [JUCE](https://juce.com) under the AGPLv3 and Steinberg's ASIO SDK under the GPLv3. FFmpeg and Demucs are separate programs under licences of their own. They are not part of Yosegi. The installer fetches FFmpeg from its maker, and Demucs comes only when you ask for it. [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists every part and what follows from its licence, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
+Yosegi uses [JUCE](https://juce.com) under the AGPLv3 and Steinberg's ASIO SDK under the GPLv3. FFmpeg and Demucs are separate programs under licences of their own. They are not part of Yosegi. The installer fetches FFmpeg from its maker, and Demucs only if you tick that. [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists every part and what follows from its licence, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
 
 VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.

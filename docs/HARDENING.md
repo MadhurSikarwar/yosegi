@@ -103,6 +103,7 @@ Separating an hour on the graphics card took 353 s and at most 2957 MB of commit
 ## What remains
 
 - **Plugins run inside Yosegi.** One that was found on this computer can still crash it, or do whatever a program can do. Running each in a process of its own would change how sound, settings and windows reach it, and is a project of its own. It should come with a limit on how long a block may take, and a window that belongs to the other process.
+- **CVE-2026-3087 of Python** is about `shutil.unpack_archive()`, which can write outside its folder when it unpacks a ZIP file. The Python that separation runs in is never asked to do that. Its own archive is unpacked by the setup, and checked against its SHA-512 before.
 - **PyTorch 2.6.0** has known problems. The serious one, running programs from a model file, is met by comparing the models with their SHA-256 before they are opened. The others need calls that Yosegi does not make. Moving to a newer version takes a download of 3 GB and a comparison of the stems, and `scripts/lock.py` is made for it.
 - **The installer is not signed.** Windows cannot tell who made it. `package.ps1` writes its SHA-256 beside it, which only helps if that is published somewhere else. Signing needs a certificate in the name of whoever publishes it.
 - **FFmpeg** is installed in whatever version winget offers, and reads files from anywhere with the rights of the user. It is kept to one file, but not in a sandbox.

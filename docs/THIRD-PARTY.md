@@ -29,11 +29,13 @@ This software is based in part on the work of the Independent JPEG Group.
 
 ## Not inside: optional downloads
 
-Yosegi does not contain or pass on any of these. They come from their makers straight to the computer of whoever installs Yosegi, and each runs as a program of its own: FFmpeg with the installer, which says so before it begins, and the rest with **Set up extras**, only when somebody asks for it.
+Yosegi does not contain or pass on any of these. They come from their makers straight to the computer of whoever installs Yosegi, and each runs as a program of its own: FFmpeg with the installer, which says so before it begins, and the rest only for those who tick separating songs there or choose it in Yosegi.
 
 | Part | From | Licence | What for |
 |---|---|---|---|
 | FFmpeg 9.1, the full build of gyan.dev | github.com/GyanD/codexffmpeg | GPL-3.0-or-later. Its source is at ffmpeg.org | Reading and writing files |
+| Python 3.13.17, the archive of its makers | nuget.org | PSF-2.0 | Runs Demucs. It lies in the folder of Yosegi, and nothing else uses it |
+| The runtime of Visual C++ (msvc-runtime 14.51) | pypi.org | Terms of Microsoft for the Visual C++ runtime | PyTorch needs it, and a new Windows does not have it |
 | Demucs 4.1.0, the code | pypi.org | MIT | Separation |
 | **The models of Demucs** | huggingface.co/adefossez | **Not settled**, see below | Separation |
 | PyTorch (torch) 2.14.1 | download.pytorch.org | BSD-3-Clause, with parts under Apache-2.0, BSD-2-Clause, BSL-1.0 and MIT. The version for NVIDIA cards also has libraries of NVIDIA under NVIDIA's terms | Separation |

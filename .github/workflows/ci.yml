@@ -58,7 +58,7 @@ jobs:
           $env:YOSEGI_OTHER_DRIVES = 'T:\;U:\'; scripts\ci-run.ps1 -Log drives.log build\yosegi_tests_artefacts\Release\yosegi_tests.exe "processes: drives"; $code = $LASTEXITCODE; Get-Content drives.log | Select-String 'saves of ours' | ForEach-Object { "::notice title=drives::$($_.Line.Trim())" }; exit $code
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: What becomes of a recording
         run: |
           # Strokes of a tabla, a drone and a voice, through every kind of processing, compared with what went in.
@@ -191,14 +191,14 @@ jobs:
 
   helper:
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Tests of the separation script
         run: |
           # Only the two packages that it needs without the network, still with their checksums.
@@ -215,6 +215,12 @@ jobs:
           $env:YOSEGI_HOME = "$env:RUNNER_TEMP\yosegi home"; New-Item -ItemType Directory $env:YOSEGI_HOME | Out-Null; [IO.File]::WriteAllBytes("$env:YOSEGI_HOME\ffmpeg-9.1.zip", [byte[]]::new(1000))
           scripts\ci-run.ps1 -Log ffmpeg.log powershell -NoProfile -ExecutionPolicy Bypass -File helper\setup.ps1 -Part ffmpeg; if ($LASTEXITCODE) { exit 1 }
           (& "$env:YOSEGI_HOME\ffmpeg\ffmpeg.exe" -hide_banner -version)[0]; if ((Get-ChildItem $env:YOSEGI_HOME).Name -ne 'ffmpeg') { throw 'Something was left behind' }
+      - name: The setup installs separation, and it separates
+        run: |
+          # For real, with nothing on the PATH but Windows, as on a computer without Python.
+          $data = "$env:RUNNER_TEMP\separation home"; $env:YOSEGI_HOME = $data; $path = $env:PATH; $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          scripts\ci-run.ps1 -Log separation.log "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File helper\setup.ps1 -Part separation; $code = $LASTEXITCODE; $env:PATH = $path; if ($code) { exit 1 }
+          scripts\ci-run.ps1 -Log separated.log pwsh -NoProfile -File tests\separation.ps1 $data "$PWD\helper"
       - name: Known problems of the packages
         run: |
           scripts\ci-run.ps1 -Log known.log python scripts/lock.py --check

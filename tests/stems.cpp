@@ -50,6 +50,11 @@ TEST ("stems: a run that fails leaves nothing behind")
     stems().getChildFile (".new-dead/drums.f32").create(); stems().getChildFile (".old-dead").createDirectory(); CHECK (! split (s).cached); const auto left = py.folders(); that (left.size() == 1 && ! left[0].startsWithChar ('.'), "left over", left.joinIntoString (", "), __LINE__);
     _putenv_s ("YOSEGI_PYTHON", "python.exe"); CHECK (separationPython() == File()); CHECK (separationSupport().problem.contains ("YOSEGI_PYTHON")); _putenv_s ("YOSEGI_PYTHON", "C:\\gone\\python.exe"); CHECK (separationSupport().problem.contains ("C:\\gone"));
 }
+TEST ("stems: the Python of the setup is found, also one that an earlier version has installed")
+{
+    const auto was = juce::SystemStats::getEnvironmentVariable ("YOSEGI_PYTHON", {}); _putenv_s ("YOSEGI_PYTHON", ""); const auto d = Folders::home().getChildFile ("python"), now = d.getChildFile ("python.exe"), before = d.getChildFile ("Scripts/python.exe"); CHECK (! d.exists());
+    before.create(); CHECK (separationPython() == before); now.create(); CHECK (separationPython() == now); before.deleteFile(); CHECK (separationPython() == now); d.deleteRecursively(); CHECK (separationPython() != now || ! now.exists()); _putenv_s ("YOSEGI_PYTHON", was.toRawUTF8());
+}
 TEST ("stems: the same song twice at once is separated once")
 {
     Fake py; const auto s = song (5), o = song (6); std::vector<std::thread> all; std::atomic<int> good { 0 }; for (int i = 0; i < 6; ++i) all.emplace_back ([&, i] { try { good += split (i % 2 ? s : o).stems.size() == 4; } catch (const std::exception&) {} }); for (auto& t : all) t.join(); CHECK (good == 6 && py.runs() == 2 && py.folders().size() == 2);

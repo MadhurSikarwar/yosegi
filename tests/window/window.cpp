@@ -573,7 +573,7 @@ void safety()
 /** What the installer shows. */
 void setupPage()
 {
-    gui ([] { for (auto& [name, picture] : setupPages()) { juce::FileOutputStream o (shots.getChildFile ("setup-" + name + ".png")); o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (picture, o); } }); check ("there is a picture of each stage of the installer", shots.findChildFiles (File::findFiles, false, "setup-*.png").size() == 5);
+    gui ([] { for (auto& [name, picture] : setupPages()) { juce::FileOutputStream o (shots.getChildFile ("setup-" + name + ".png")); o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (picture, o); } }); check ("there is a picture of each stage of the installer", shots.findChildFiles (File::findFiles, false, "setup-*.png").size() == 8);
     check ("it knows how far the download is", std::abs (setupPart ("Downloading FFmpeg, 66 of 264 MB") - 0.25) < 1e-9 && setupPart ("Unpacking FFmpeg...") == 1 && setupPart ("The connection was lost. Going on from there...") == 0 && setupPart ("Getting ready...") == 0);
 }
 /** Which project is there in the end, when several were asked for before the first one was ready. */

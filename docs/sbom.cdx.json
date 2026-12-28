@@ -1,7 +1,7 @@
 {
  "bomFormat": "CycloneDX",
  "specVersion": "1.6",
- "serialNumber": "urn:uuid:763f81b0-5b8f-539c-be2e-2479606c65ae",
+ "serialNumber": "urn:uuid:b80f977f-de3b-552f-b226-451982ff9da5",
  "version": 1,
  "metadata": {
   "component": {
@@ -319,6 +319,27 @@
    ]
   },
   {
+   "type": "application",
+   "name": "Python",
+   "version": "3.13.17",
+   "purl": "pkg:nuget/python@3.13.17",
+   "scope": "optional",
+   "licenses": [
+    {
+     "license": {
+      "id": "PSF-2.0"
+     }
+    }
+   ],
+   "description": "A program of its own, which only separation uses",
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "0e667928bb4f19573c6cd88f65133b2e07b243a5c716f335b56aa66bb9ec6f82328256d22c3a29e23a0276ac5c6a6d786211feab524890ad1e56629196c6b29c"
+    }
+   ]
+  },
+  {
    "type": "library",
    "name": "demucs",
    "version": "4.1.0",
@@ -392,15 +413,7 @@
    "properties": [
     {
      "name": "yosegi:sha256",
-     "value": "209fae046e62d0ce6435fcfe3b1a10537e858249b3d9b05829e2a05218296a85"
-    },
-    {
-     "name": "yosegi:sha256",
      "value": "7df2de1e4fba69a51c06c28f5a3de36731eb9639feb8e1cf7e4a7b0daf4cf622"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "b9c618d56a29c9cb1c4da979e9899be7578d2e0b3c24d52079c166324c9e8695"
     }
    ]
   },
@@ -418,10 +431,6 @@
     }
    ],
    "properties": [
-    {
-     "name": "yosegi:sha256",
-     "value": "68aa48ee12d58a7c45d16c7cf071f5b076b0515c49789f852177df0caf06524a"
-    },
     {
      "name": "yosegi:sha256",
      "value": "a1e43e0fef9b87e58eddf4b760b0b3d5c23a58e29bf2a16b72f6b0b8880ec02c"
@@ -504,15 +513,7 @@
    "properties": [
     {
      "name": "yosegi:sha256",
-     "value": "11935df9bf455ed0c04eb87bcd720f02b1fe5e02128a9430f23aed6f93336fc7"
-    },
-    {
-     "name": "yosegi:sha256",
      "value": "1f1f9477e174582b0a1b583d60b66e1f2cf5d3fe12cee985e4aedf44766600e5"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "fdb4ca07ab75ffadab4a8b135ad59cdbb3156b99310f3d565370da74a15d6bd3"
     }
    ]
   },
@@ -618,6 +619,26 @@
   },
   {
    "type": "library",
+   "name": "msvc-runtime",
+   "version": "14.51.36231",
+   "purl": "pkg:pypi/msvc-runtime@14.51.36231",
+   "scope": "optional",
+   "licenses": [
+    {
+     "license": {
+      "name": "Terms of Microsoft for the Visual C++ runtime"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "yosegi:sha256",
+     "value": "f3c3ac4f733a774f6ae209567e533bfde6f72dc1c10977733bfe09ce01e5b624"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "name": "torch",
    "version": "2.14.1",
    "purl": "pkg:pypi/torch@2.14.1",
@@ -634,23 +655,7 @@
     },
     {
      "name": "yosegi:sha256",
-     "value": "c52adc3bd526ff7fc5bdcc58fc4a76e6214d09951b646ffe5256ebd7ba60cef1"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "d14b0c8a66345b7ba43adfa86fc20d89087a0a92e440004755d49d2468ddc6e0"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "4cff57ddd28c8bdf8bf2fc473f149c1b5f0063b1a6bd57593288e0bf18459adb"
-    },
-    {
-     "name": "yosegi:sha256",
      "value": "92d0ae66f10ae9dfaaf85d684d6794a3d6ca4ed938dcfaa25e94c54cff3764eb"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "97e3bc87ea74367518b740d912a7f5259c25a3c8115bf5916abee1d53ff115a4"
     }
    ]
   },

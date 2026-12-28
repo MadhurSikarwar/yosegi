@@ -16,7 +16,10 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-PYTHONS = ("cp311", "cp312", "cp313")
+# The Python that separation runs in, as its makers put it on nuget.org, with the SHA-512 that nuget.org states.
+PYTHON, PYTHON_BYTES = "3.13.17", 14826465
+PYTHON_SHA = "0e667928bb4f19573c6cd88f65133b2e07b243a5c716f335b56aa66bb9ec6f82328256d22c3a29e23a0276ac5c6a6d786211feab524890ad1e56629196c6b29c"
+PYTHONS = ("cp313",)
 TORCH = {"torch": "2.14.1"}
 INDEX = {"cpu": "https://download.pytorch.org/whl/cpu", "cu126": "https://download.pytorch.org/whl/cu126"}
 # Demucs itself asks for more, to read and write files, to show progress and to download models. The helper does that on its own, so they are left out.
@@ -24,11 +27,12 @@ PACKAGES = {
     "demucs": "4.1.0", "einops": "0.8.2", "julius": "0.2.8", "numpy": "2.4.2", "soxr": "1.2.0",
     "filelock": "4.7.0", "fsspec": "2026.9.0", "jinja2": "3.1.6", "markupsafe": "3.0.4", "mpmath": "1.3.0", "networkx": "3.6.1", "setuptools": "84.2.1",
     "sympy": "1.14.0", "typing-extensions": "4.16.0",
+    "msvc-runtime": "14.51.36231",  # msvcp140.dll, which PyTorch needs and a new Windows does not have
 }
 # As PyPI states them for these versions. Whoever moves a version looks at its licence again.
 LICENCES = {
     "demucs": "MIT", "einops": "MIT", "julius": "MIT", "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0", "soxr": "LGPL-2.1-or-later", "filelock": "MIT", "fsspec": "BSD-3-Clause", "jinja2": "BSD-3-Clause",
-    "markupsafe": "BSD-3-Clause", "mpmath": "BSD-3-Clause", "networkx": "BSD-3-Clause", "setuptools": "MIT", "sympy": "BSD-3-Clause", "typing-extensions": "PSF-2.0",
+    "markupsafe": "BSD-3-Clause", "mpmath": "BSD-3-Clause", "networkx": "BSD-3-Clause", "setuptools": "MIT", "sympy": "BSD-3-Clause", "typing-extensions": "PSF-2.0", "msvc-runtime": "Terms of Microsoft for the Visual C++ runtime",
     "torch": "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT",
 }
 # What JUCE brings along and what ends up in Yosegi.exe, with the names, versions and licences of JUCE's own list (JUCE.spdx.json). Of two licences, the one that Yosegi uses.
@@ -38,7 +42,7 @@ WITH_JUCE = [
     ("libwebp", "1.6.0", "BSD-3-Clause"), ("LunaSVG", "3.5.0", "MIT"), ("PlutoVG", "1.3.2", "MIT"), ("HarfBuzz", "15.0.0", "MIT-Modern-Variant"), ("SheenBidi", "2.9.0", "Apache-2.0"),
     ("Chromium cubic_bezier", "3e1a26c44c024d97dc9a4c09bbc6a2365398ca2c", "BSD-3-Clause"),
 ]
-EXPLAINED: set[str] = set()  # advisories that do not matter here. Each has its reason in docs/HARDENING.md
+EXPLAINED = {"CVE-2026-3087"}  # advisories that do not matter here. Each has its reason in docs/HARDENING.md
 # FFmpeg's filters are only reached through the chains that Yosegi writes itself, never through a file. A problem in any other filter does not matter here.
 FFMPEG, FFMPEG_SHA, FFMPEG_BYTES = "9.1", "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48", 264268459
 FILTERS = {"af_aresample", "af_aformat", "af_pan", "af_volume", "af_astats", "f_ebur128", "vf_scale", "vf_pad", "vf_aspect", "vf_format"}
@@ -117,6 +121,7 @@ def sbom(digests: dict[str, list[str]]) -> dict:
         {"type": "file", "name": "IBM Plex Sans Condensed", "scope": "required", "licenses": under("OFL-1.1"), "description": "Compiled in"},
         {"type": "application", "name": "FFmpeg", "version": FFMPEG, "scope": "optional", "licenses": under("GPL-3.0-or-later"), "description": "A program of its own, in the build of gyan.dev. The setup installs exactly this one. Another one that is there already is used if it can do the same", "hashes": [{"alg": "SHA-256", "content": FFMPEG_SHA}]},
     ]
+    parts.append({"type": "application", "name": "Python", "version": PYTHON, "purl": f"pkg:nuget/python@{PYTHON}", "scope": "optional", "licenses": under("PSF-2.0"), "description": "A program of its own, which only separation uses", "hashes": [{"alg": "SHA-512", "content": PYTHON_SHA}]})
     for n, v in {**PACKAGES, **TORCH}.items():
         parts.append({"type": "library", "name": n, "version": v, "purl": f"pkg:pypi/{n}@{v}", "scope": "optional", "licenses": under(LICENCES[n]), "properties": [{"name": "yosegi:sha256", "value": d} for d in digests[n]]})
     for n, d in sorted(weights.items()):
@@ -161,8 +166,10 @@ def programs() -> int:
     juce = re.search(r"JUCE_VERSION ([\d.]+)", cmake)[1]
     if f"$version = '{FFMPEG}'; $sha = '{FFMPEG_SHA}'; $bytes = {FFMPEG_BYTES}\n" not in (HELPER / "setup.ps1").read_text(encoding="utf-8"):
         raise SystemExit("helper/setup.ps1 installs another FFmpeg than the one in scripts/lock.py")
+    if f"$pyVersion = '{PYTHON}'; $pySha = '{PYTHON_SHA}'; $pyBytes = {PYTHON_BYTES}\n" not in (HELPER / "setup.ps1").read_text(encoding="utf-8"):
+        raise SystemExit("helper/setup.ps1 installs another Python than the one in scripts/lock.py")
     bad = 0
-    for vendor, product, version in (("ffmpeg", "ffmpeg", FFMPEG), ("juce", "juce", juce)):
+    for vendor, product, version in (("ffmpeg", "ffmpeg", FFMPEG), ("juce", "juce", juce), ("python", "python", PYTHON)):
         try:
             all_ = at_nvd(vendor, product, version)
         except (OSError, ValueError, KeyError) as e:

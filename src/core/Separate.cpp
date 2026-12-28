@@ -18,7 +18,10 @@ juce::File separationPython()
 {
     // The same order as in helper/setup.ps1, which installs it.
     const auto env = juce::SystemStats::getEnvironmentVariable ("YOSEGI_PYTHON", {}).unquoted().trim(); if (env.isNotEmpty()) return juce::File::isAbsolutePath (env) ? juce::File (env) : juce::File();
-    const auto own = Folders::home().getChildFile ("python/Scripts/python.exe"); return own.existsAsFile() ? own : juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".yosegi/python/Scripts/python.exe"); // shared with test runs, which have a home of their own
+    // Earlier versions had it in Scripts. The second folder is shared with test runs, which have a home of their own.
+    const juce::File homes[] { Folders::home(), juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".yosegi") };
+    for (auto& h : homes) for (auto* n : { "python/python.exe", "python/Scripts/python.exe" }) if (const auto f = h.getChildFile (n); f.existsAsFile()) return f;
+    return homes[0].getChildFile ("python/python.exe");
 }
 static juce::File python() { return separationPython(); }
 juce::File helperFile (const String& name)

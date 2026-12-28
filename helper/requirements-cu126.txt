@@ -1,5 +1,3 @@
 # Made by scripts/lock.py. Every file is checked against its SHA-256 before it is installed.
 torch==2.14.1+cu126 \
-    --hash=sha256:4cff57ddd28c8bdf8bf2fc473f149c1b5f0063b1a6bd57593288e0bf18459adb \
-    --hash=sha256:92d0ae66f10ae9dfaaf85d684d6794a3d6ca4ed938dcfaa25e94c54cff3764eb \
-    --hash=sha256:97e3bc87ea74367518b740d912a7f5259c25a3c8115bf5916abee1d53ff115a4
+    --hash=sha256:92d0ae66f10ae9dfaaf85d684d6794a3d6ca4ed938dcfaa25e94c54cff3764eb

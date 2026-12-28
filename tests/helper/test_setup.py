@@ -117,6 +117,37 @@ class Fetching(unittest.TestCase):
         self.assertLess(took, 40)
 
 
+    def right(self, body: bytes, digest: str, before: bytes = b""):
+        kind = type("Now", (Shaky,), {"body": body, "most": len(body), "asked": []})
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), kind)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                to = Path(d) / "python.zip"
+                if before:
+                    to.write_bytes(before)
+                # The real one takes nothing but https. Only for this test, the function that it calls gets http.
+                text = f"$get = ${{function:Get-File}}; function Get-File($a, $b, $c, $n) {{ & $get $a $b $c $n '=http' 1 }}\nGet-Right 'Python' 'http://127.0.0.1:{server.server_port}/x' '{to}' {len(body)} '{digest}'\n'and on'\n"
+                code, said, _ = run(text)
+                return code, said, to.exists(), kind.asked
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_only_the_very_file_counts(self):
+        body = b"yosegi " * 1000
+        for digest in (hashlib.sha256(body).hexdigest(), hashlib.sha512(body).hexdigest()):
+            self.assertEqual(self.right(body, digest), (0, ["and on"], True, [0]))
+
+    def test_what_is_whole_but_wrong_is_fetched_once_more(self):
+        body = b"yosegi " * 1000
+        self.assertEqual(self.right(body, hashlib.sha512(body).hexdigest(), b"other  " * 1000), (0, ["and on"], True, [0]))
+
+    def test_another_file_is_thrown_away(self):
+        code, said, there, asked = self.right(b"yosegi " * 1000, hashlib.sha512(b"something else").hexdigest())
+        self.assertEqual((code, said, there, asked), (1, ["What was downloaded is not the Python that was expected, so it was thrown away."], False, [0, 0]))
+
+
 @unittest.skipUnless(sys.platform == "win32", "for Windows")
 class Steps(unittest.TestCase):
     def step(self, program: str, *more: str, every: int = 1):
@@ -136,6 +167,22 @@ class Steps(unittest.TestCase):
         code, said, _ = self.step("import sys, time\nfor i in range(3): print('line number', i, flush=True); time.sleep(.5)\nprint('and an error', file=sys.stderr)", every=60)
         self.assertEqual([line for line in said if line.startswith("line")], ["line number 0", "line number 1", "line number 2"])
         self.assertIn("and an error", said)
+
+    def test_pip_in_plain_words(self):
+        """What pip says with --progress-bar raw. Small files are not worth a line, and of many reports at once only the last is."""
+        code, said, _ = self.step("""
+import time
+def say(*t): print(*t, sep="\\n", flush=True); time.sleep(.8)
+say("Looking in indexes: https://somewhere", "Collecting torch==2.14.1+cpu")
+say("  Downloading https://somewhere/torch-2.14.1.whl (400.0 MB)", "Progress 0 of 400000000", "Progress 1000000 of 400000000", "Progress 5999999 of 400000000")
+say("Progress 400000000 of 400000000", "Progress 1000 of 90000")
+say("Installing collected packages: torch"); time.sleep(2.5)
+say("Successfully installed torch-2.14.1+cpu")""")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(said[:3], ["Downloading PyTorch...", "Downloading PyTorch, 5 of 400 MB", "Downloading PyTorch, 400 of 400 MB"], said)
+        self.assertIn("Unpacking PyTorch...", said)
+        self.assertIn("Unpacking PyTorch, less than a minute so far...", said)
+        self.assertFalse([line for line in said if "somewhere" in line or "Progress" in line or "installed" in line], said)
 
     def test_one_that_fails_stops_everything(self):
         code, said, _ = self.step("import sys; print('no room left'); sys.exit(3)")
