@@ -205,6 +205,7 @@ void thisThreadPlays()
     sched_param p {}; p.sched_priority = 20; if (pthread_setschedparam (pthread_self(), SCHED_RR | SCHED_RESET_ON_FORK, &p) != 0) setpriority (PRIO_PROCESS, (id_t) syscall (SYS_gettid), -11); // both only work where the system allows it to this user
    #endif
 }
+static std::atomic<int> guardId { 0 }; int guard() { return guardId; }
 void breathe()
 {
    #if defined (__x86_64__) || defined (__i386__)
@@ -305,7 +306,7 @@ private:
         static const char* text = "trap '' INT TERM HUP; l=' '; while read -r a p; do case $a in +) l=\"$l$p \";; -) l=\"${l%% $p *} ${l#* $p }\";; esac; done; for p in $l; do kill -9 -- -$p 2>/dev/null; done";
         char* const args[] { const_cast<char*> ("sh"), const_cast<char*> ("-c"), const_cast<char*> (text), nullptr }; char* const none[] { const_cast<char*> ("PATH=/usr/bin:/bin"), nullptr };
         posix_spawnattr_t a; posix_spawnattr_init (&a); posix_spawnattr_setpgroup (&a, 0); posix_spawnattr_setflags (&a, POSIX_SPAWN_SETPGROUP); posix_spawn_file_actions_t f; posix_spawn_file_actions_init (&f); posix_spawn_file_actions_adddup2 (&f, p[0], 0); posix_spawn_file_actions_addopen (&f, 1, "/dev/null", O_WRONLY, 0); posix_spawn_file_actions_addopen (&f, 2, "/dev/null", O_WRONLY, 0);
-        pid_t id = 0; if (posix_spawn (&id, "/bin/sh", &f, &a, args, none) == 0) to = p[1]; else shut (p[1]); shut (p[0]); posix_spawn_file_actions_destroy (&f); posix_spawnattr_destroy (&a);
+        pid_t id = 0; if (posix_spawn (&id, "/bin/sh", &f, &a, args, none) == 0) { to = p[1]; os::guardId = id; } else shut (p[1]); shut (p[0]); posix_spawn_file_actions_destroy (&f); posix_spawnattr_destroy (&a);
     }
     std::mutex lock; int to = -1;
 };

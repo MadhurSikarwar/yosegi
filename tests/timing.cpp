@@ -34,7 +34,16 @@ std::vector<double> beepsIn (const Source& s, int rate = SR)
     return r;
 }
 String text (const std::vector<double>& v) { juce::StringArray a; for (auto x : v) a.add (String (x, 4)); return a.joinIntoString (" "); }
-Media timed (const File& f, int rate = SR) { return importMedia (f, rate, {}, true); }
+/** If a file cannot be read, FFmpeg's own words are said as well: in the cage, and outside of it. */
+Media timed (const File& f, int rate = SR)
+{
+    try { return importMedia (f, rate, {}, true); }
+    catch (const std::exception& e)
+    {
+        auto said = [&] (bool cage) { juce::StringArray a { toolPath ("ffprobe"), "-v", "error", "-show_entries", "stream=codec_name" }; a.addArray (onlyFile (f)); try { return "fine: " + (cage ? runMedia (a, {}) : runTool (a, {})).replaceCharacters ("\n", " ").substring (0, 80); } catch (const ToolFailure& x) { const auto w = String::fromUTF8 (x.what()) + " " + x.detail; return w.substring (std::max (0, w.length() - 110)); } };
+        throw std::runtime_error ((String::fromUTF8 (e.what()).substring (0, 60) + " | caged " + said (true) + " | free " + said (false)).toStdString());
+    }
+}
 /** Whether the beeps lie where they should, within so many seconds. */
 void lie (const Media& m, const std::vector<double>& want, const String& what, int line, double within = 0.001, int rate = SR)
 {
@@ -68,8 +77,8 @@ TEST ("timing: a gap in the middle")
 {
     struct Way { const char *name, *codec; }; for (auto& w : { Way { "gap.mp4", "aac" }, { "gap.mkv", "aac" }, { "gap pcm.mkv", "pcm_s16le" }, { "gap.webm", "libopus" } })
     {
-        if (String (w.name).endsWith ("webm") && ! runTool ({ toolPath ("ffmpeg"), "-hide_banner", "-encoders" }, {}).contains ("libvpx")) { printf ("     not tried: this FFmpeg makes no videos for %s\n", w.name); continue; }
-        auto after = hole; after.addArray ({ "-c:a", w.codec }); if (String (w.name).endsWith ("webm")) after.addArray ({ "-c:v", "libvpx", "-deadline", "realtime" }); const auto f = video (w.name, {}, after);
+        auto after = hole; after.addArray ({ "-c:a", w.codec }); const bool webm = String (w.name).endsWith ("webm"), ready = webm && ! ffmpegWrites ("libvpx"); if (webm && ! ready) after.addArray ({ "-c:v", "libvpx", "-deadline", "realtime" });
+        auto f = folder().getChildFile (w.name); if (ready) { juce::StringArray a { "-i", madeBefore().getFullPathName(), "-i", beeps (6).getFullPathName(), "-map", "0:v", "-map", "1:a", "-c:v", "copy" }; a.addArray (after); a.add (f.getFullPathName()); ff (a); } else f = video (w.name, {}, after);
         lie (timed (f), { 0, 1, 2, 4, 5 }, String (w.name) + ": what follows is where it was", __LINE__); that (beepsIn (importMedia (f, SR, {}).source)[3] < 3.1, "without the setting it follows at once, as before", "", __LINE__);
         // The gap is silent, and there is no click where it begins.
         const auto s = timed (f).source; const auto p = PcmFile::open (s); float loudest = 0; for (int64 i = (int64) (2.6 * SR); i < (int64) (3.4 * SR); ++i) loudest = std::max (loudest, std::abs (p->data()[i * s.channels])); that (loudest < 1e-4f, "it is silent", String (loudest, 6), __LINE__);

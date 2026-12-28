@@ -49,6 +49,8 @@ void letToFront (Handle process);
 void crashQuietly();
 /** This thread makes sound that somebody listens to, so it goes before everything else. */
 void thisThreadPlays();
+/** The small program that ends what Yosegi has started if Yosegi itself is ended the hard way. It stays as long as Yosegi does. 0 when there is none, as always on Windows, which does that itself. */
+int guard();
 /** Gives the processor a moment, for a loop that watches for something. */
 void breathe();
 /** Calls something that may crash. A fault in there ends in false instead of the end of the program. What it was doing stays half done. */

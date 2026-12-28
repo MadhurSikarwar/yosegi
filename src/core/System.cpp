@@ -39,6 +39,7 @@ void endNow (int code) { TerminateProcess (GetCurrentProcess(), (UINT) code); st
 void crashQuietly() { SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); }
 void thisThreadPlays() { DWORD i = 0; if (auto* h = AvSetMmThreadCharacteristicsW (L"Pro Audio", &i)) AvSetMmThreadPriority (h, AVRT_PRIORITY_CRITICAL); }
 void breathe() { YieldProcessor(); }
+int guard() { return 0; }
 static int judge (unsigned long code) { return code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_BREAKPOINT || code == EXCEPTION_SINGLE_STEP ? 0 /* not one to go on after */ : 1; }
 bool guarded (void (*f) (void*), void* with) { __try { f (with); return true; } __except (judge (GetExceptionCode())) { return false; } }
 } // namespace os

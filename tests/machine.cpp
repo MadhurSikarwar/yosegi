@@ -100,9 +100,9 @@ int childrenNamed (const String& start)
 {
     int n = 0;
    #if defined (__APPLE__)
-    std::vector<pid_t> all (4096); const int k = proc_listchildpids (getpid(), all.data(), (int) (all.size() * sizeof (pid_t))); for (int i = 0; i < k && i < (int) all.size(); ++i) { char name[256] {}; proc_name (all[(size_t) i], name, sizeof (name)); n += alive (all[(size_t) i]) && String (name).startsWith (start); }
+    std::vector<pid_t> all (4096); const int k = proc_listchildpids (getpid(), all.data(), (int) (all.size() * sizeof (pid_t))); for (int i = 0; i < k && i < (int) all.size(); ++i) { char name[256] {}; proc_name (all[(size_t) i], name, sizeof (name)); n += all[(size_t) i] != os::guard() && alive (all[(size_t) i]) && String (name).startsWith (start); }
    #else
-    for (const auto& d : juce::RangedDirectoryIterator (File ("/proc"), false, "*", File::findDirectories)) if (d.getFile().getFileName().containsOnly ("0123456789")) { const auto s = d.getFile().getChildFile ("stat").loadFileAsString(), rest = s.fromLastOccurrenceOf (") ", false, false); n += s.fromFirstOccurrenceOf ("(", false, false).startsWith (start) && juce::StringArray::fromTokens (rest, " ", {})[1].getIntValue() == getpid() && ! rest.startsWithChar ('Z'); }
+    for (const auto& d : juce::RangedDirectoryIterator (File ("/proc"), false, "*", File::findDirectories)) if (const auto id = d.getFile().getFileName(); id.containsOnly ("0123456789") && id.getIntValue() != os::guard()) { const auto s = d.getFile().getChildFile ("stat").loadFileAsString(), rest = s.fromLastOccurrenceOf (") ", false, false); n += s.fromFirstOccurrenceOf ("(", false, false).startsWith (start) && juce::StringArray::fromTokens (rest, " ", {})[1].getIntValue() == getpid() && ! rest.startsWithChar ('Z'); }
    #endif
     return n;
 }
@@ -151,4 +151,15 @@ static double at (clockid_t c) { timespec t {}; clock_gettime (c, &t); return (d
 void goFirst (bool on) { if (on) os::thisThreadPlays(); else { sched_param p {}; pthread_setschedparam (pthread_self(), SCHED_OTHER, &p); } }
 #endif
 bool Locked::works() const { const auto t = d.getChildFile ("try.txt"); if (! t.replaceWithText ("x")) return true; t.deleteFile(); return false; }
+bool ffmpegWrites (const char* encoder) { static const auto all = runTool ({ toolPath ("ffmpeg"), "-hide_banner", "-encoders" }, {}); return all.contains (" " + String (encoder) + " "); }
+File madeBefore()
+{
+    static const File f = []
+    {
+        const auto to = File::getSpecialLocation (File::tempDirectory).getChildFile ("yosegi-film-" + String (ownId()) + ".ivf"); juce::MemoryOutputStream o;
+        juce::Base64::convertFromBase64 (o, "REtJRgAAIABWUDgwIAAgAAIAAAABAAAADgAAAAAAAAAzAAAAAAAAAAAAAADQAgCdASogACAAAEcIhYWIhYSIAgICdaoD+AIIISmecP77aJf/PTNeYP8nP/nYNiXa8AARAAAAAQAAAAAAAACxAQAOEdgAGAAYWC/0AAhwABEAAAACAAAAAAAAALEBAA4R2AAYABhYL/QACHAAEQAAAAMAAAAAAAAAsQEADhHYABgAGFgv9AAIcAARAAAABAAAAAAAAACxAQAOEdgAGAAYWC/0AAhwABEAAAAFAAAAAAAAALEBAA4R2AAYABhYL/QACHAAEQAAAAYAAAAAAAAAsQEADhHYABgAGFgv9AAIcAARAAAABwAAAAAAAACxAQAOEBAUYABhYL/QACHAABEAAAAIAAAAAAAAALEBAA4R2AAYABhYL/QACHAAEQAAAAkAAAAAAAAAsQEADhHYABgAGFgv9AAIcAARAAAACgAAAAAAAACxAQAOEdgAGAAYWC/0AAhwABEAAAALAAAAAAAAALEBAA4R2AAYABhYL/QACHAAEQAAAAwAAAAAAAAAsQEADhHYABgAGFgv9AAIcAARAAAADQAAAAAAAACxAQAOEdgAGAAYWC/0AAhwAA==");
+        to.replaceWithData (o.getData(), o.getDataSize()); return to;
+    }();
+    static const struct Gone { ~Gone() { f.deleteFile(); } } gone; return f;
+}
 } // namespace yosegi::test

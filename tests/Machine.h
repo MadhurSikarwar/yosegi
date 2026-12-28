@@ -15,6 +15,11 @@ juce::StringArray sleeper (int seconds);
 /** A program of the system that does little and ends. */
 juce::File harmless();
 
+/** Whether the FFmpeg here can write this. Yosegi's own one reads more kinds than it writes. */
+bool ffmpegWrites (const char* encoder);
+/** Seven seconds of a film in VP8 without any sound, which was made before, for when it cannot be written here. */
+juce::File madeBefore();
+
 /** Another program: this one, started again with these arguments. It does not belong to the group of this one, so that it can be ended the hard way. */
 class Child
 {
@@ -28,7 +33,7 @@ private:
 };
 /** The number of this program. */ int ownId();
 bool alive (int id);
-/** How many programs this one has started that are still there and whose names begin like this. */
+/** How many programs this one has started that are still there and whose names begin like this, without the guard (see System.h). */
 int childrenNamed (const juce::String& start);
 
 /** Has a file open so that nobody else can replace it. Only Windows knows such a thing. */
