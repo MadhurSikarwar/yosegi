@@ -134,7 +134,7 @@ private:
     }
     void run (size_t i)
     {
-        auto& q = part[i]; q.busy = true; q.failed = false; q.note = "Starting..."; q.go.setEnabled (false); repaint(); juce::StringArray cmd { File::getSpecialLocation (File::windowsSystemDirectory).getChildFile ("WindowsPowerShell\\v1.0\\powershell.exe").getFullPathName(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", helperFile ("setup.ps1").getFullPathName(), "-Part", i ? "separation" : "ffmpeg" }; if (q.renew) cmd.add ("-Update"); auto say_ = [w = SafePointer<ExtrasDialog> (this), i] (const String& l) { juce::MessageManager::callAsync ([w, i, l] { if (w && w->part[i].busy) { w->part[i].note = l; w->repaint(); } }); };
+        auto& q = part[i]; q.busy = true; q.failed = false; q.note = "Starting..."; q.go.setEnabled (false); repaint(); const auto cmd = setupCommand (i == 1, q.renew); auto say_ = [w = SafePointer<ExtrasDialog> (this), i] (const String& l) { juce::MessageManager::callAsync ([w, i, l] { if (w && w->part[i].busy) { w->part[i].note = l; w->repaint(); } }); };
         s.jobs.start (i ? "Set up separation" : "Install FFmpeg", [cmd, say_] (const Job& j) { String last; runTool (cmd, j, [&] (const String& l) { if (l.trim().isEmpty()) return; last = l.trim(); j.update (0.5, last); say_ (last); }); return last; }, [w = SafePointer<ExtrasDialog> (this), i, &x = s] (const String& last) { x.say (last); if (w) { w->part[i].busy = false; w->look(); } }, Jobs::heavy, [w = SafePointer<ExtrasDialog> (this), i] (const String& e) { if (! w) return; auto& p = w->part[i]; p.busy = false; p.failed = e.isNotEmpty(); p.note = e.isEmpty() ? String ("Stopped") : e; p.go.setEnabled (true); w->repaint(); });
     }
 };

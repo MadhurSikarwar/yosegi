@@ -11,6 +11,8 @@ struct SeparationSupport { bool ready = false; String gpu, problem, torch; bool 
 SeparationSupport separationSupport();
 /** A file or folder that comes with the program: beside it, or on macOS where an app keeps such things. */
 juce::File besideProgram (const String& name);
+/** The command that sets up FFmpeg or what separates songs, or puts newer versions in their place. */
+juce::StringArray setupCommand (bool separation, bool renew);
 /** A script that comes with the program. */
 juce::File helperFile (const String& name);
 

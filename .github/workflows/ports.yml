@@ -18,42 +18,107 @@ defaults:
     shell: bash
 
 jobs:
-  build:
+  tests:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: Linux, on: ubuntu-24.04, more: "" }
-          - { name: macOS, on: macos-15, more: "" }
-    name: ${{ matrix.name }}
+          - { name: Linux, on: ubuntu-24.04 }
+          - { name: macOS, on: macos-15 }
+    name: tests on ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: What it needs to be built
+      - &needs
+        name: What it needs to be built
         run: |
-          # The libraries are for JUCE: sound, windows and fonts. FFmpeg is only for the tests here.
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y ninja-build ffmpeg xvfb libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev
-          else bash scripts/ci-run.sh brew.log brew install ninja ffmpeg; fi
-          ffmpeg -hide_banner -version | head -1
+          # The libraries are for JUCE: sound, windows and fonts.
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y ninja-build nasm xvfb desktop-file-utils squashfs-tools zlib1g-dev libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libxfixes-dev libxss-dev libglu1-mesa-dev mesa-common-dev
+          else bash scripts/ci-run.sh brew.log brew install ninja nasm; fi
+      - name: FFmpeg, only for the tests
+        run: if [ "$RUNNER_OS" = Linux ]; then bash scripts/ci-run.sh apt2.log sudo apt-get install -y ffmpeg; else bash scripts/ci-run.sh brew2.log brew install ffmpeg; fi; ffmpeg -hide_banner -version | head -1
       - name: Configure
-        run: bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.more }}
+        run: bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build the engine and its tests
         run: bash scripts/ci-run.sh build-engine.log cmake --build build --target yosegi_tests
+      - name: Engine
+        run: |
+          exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); parts=4; all=""
+          for i in $(seq $parts); do bash scripts/ci-run.sh "engine-$i.log" "$exe" "$i/$parts" > "said-$i.txt" & all="$all $!"; done; bad=0; for p in $all; do wait "$p" || bad=1; done; cat said-*.txt; exit $bad
       - name: Build Yosegi
         if: always()
         run: bash scripts/ci-run.sh build-app.log cmake --build build --target Yosegi -- -k 0
-      - name: Engine
-        if: always()
-        run: |
-          exe=$(ls build/yosegi_tests_artefacts/Release/yosegi_tests build/yosegi_tests_artefacts/yosegi_tests 2>/dev/null | head -1); [ -n "$exe" ] || exit 1; parts=4; all=""
-          for i in $(seq $parts); do bash scripts/ci-run.sh "engine-$i.log" "$exe" "$i/$parts" > "said-$i.txt" & all="$all $!"; done; bad=0; for p in $all; do wait "$p" || bad=1; done; cat said-*.txt; exit $bad
-      - name: Keep what was seen
+      - &logs
+        name: Keep what was seen
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-${{ matrix.name }}
+          name: logs-${{ github.job }}-${{ matrix.name }}
           path: "*.log"
           retention-days: 30
+
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Linux that GitHub has, so that what is built here runs on all newer ones.
+          - { name: Linux, on: ubuntu-22.04, more: "-DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc'" }
+          - { name: macOS, on: macos-15, more: "-DCMAKE_OSX_ARCHITECTURES='arm64;x86_64'" }
+    name: package for ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - *needs
+      - name: The FFmpeg that was made before, if nothing about it has changed
+        id: made
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ffmpeg
+          key: ffmpeg-${{ matrix.on }}-${{ hashFiles('scripts/ffmpeg.sh') }}
+      - name: Yosegi's own FFmpeg
+        if: steps.made.outputs.cache-hit != 'true'
+        run: bash scripts/ci-run.sh ffmpeg.log scripts/ffmpeg.sh ffmpeg
+      - name: Configure
+        run: bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.more }}
+      - name: Build Yosegi
+        run: bash scripts/ci-run.sh build.log cmake --build build --target Yosegi
+      - name: Package
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then bash scripts/ci-run.sh package.log scripts/package-linux.sh build ffmpeg out; else bash scripts/ci-run.sh package.log scripts/package-mac.sh build ffmpeg out; fi; cat package.log
+      - name: Keep the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.name }}
+          path: out
+          retention-days: 30
+      - *logs
+
+  tried:
+    needs: package
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, on: ubuntu-24.04 }
+          - { name: macOS, on: macos-14 }
+    name: installed on ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-${{ matrix.name }}
+          path: out
+      - name: Install and start what people will get
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; sudo apt-get install -y xvfb desktop-file-utils > /dev/null; fi
+          bash scripts/ci-run.sh tried.log tests/packages.sh out
+      - *logs

@@ -27,12 +27,21 @@ static juce::File python() { return separationPython(); }
 juce::File besideProgram (const String& name)
 {
     // An app on macOS is a folder, in which everything that is no program has a place of its own.
-    const auto program = juce::File::getSpecialLocation (juce::File::currentExecutableFile); const auto folder = program.getParentDirectory(); if (onMac && folder.getFileName() == "MacOS") return folder.getSiblingFile ("Resources").getChildFile (name); return folder.getChildFile (name);
+    const auto program = juce::File::getSpecialLocation (juce::File::currentExecutableFile); const auto folder = program.getParentDirectory(); if constexpr (onMac) if (folder.getFileName() == "MacOS") return folder.getSiblingFile ("Resources").getChildFile (name); return folder.getChildFile (name);
 }
 juce::File helperFile (const String& name)
 {
     // Beside the program and nowhere else. Another place could belong to somebody who puts another script there.
     return besideProgram ("helper").getChildFile (name);
+}
+juce::StringArray setupCommand (bool separation, bool renew)
+{
+   #if JUCE_WINDOWS
+    juce::StringArray r { juce::File::getSpecialLocation (juce::File::windowsSystemDirectory).getChildFile ("WindowsPowerShell\\v1.0\\powershell.exe").getFullPathName(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", helperFile ("setup.ps1").getFullPathName(), "-Part", separation ? "separation" : "ffmpeg" }; if (renew) r.add ("-Update");
+   #else
+    juce::StringArray r { "/bin/sh", helperFile ("setup.sh").getFullPathName(), separation ? "separation" : "ffmpeg" }; if (renew) r.add ("--update");
+   #endif
+    return r;
 }
 static juce::File script() { return helperFile ("separate.py"); }
 

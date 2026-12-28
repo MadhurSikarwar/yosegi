@@ -20,6 +20,22 @@ from pathlib import Path
 PYTHON, PYTHON_BYTES = "3.13.17", 14826465
 PYTHON_SHA = "0e667928bb4f19573c6cd88f65133b2e07b243a5c716f335b56aa66bb9ec6f82328256d22c3a29e23a0276ac5c6a6d786211feab524890ad1e56629196c6b29c"
 PYTHONS = ("cp313",)
+# For Linux and macOS, from github.com/astral-sh/python-build-standalone: a folder with the same Python, and the SHA-256 that GitHub states.
+PYTHON_ELSEWHERE, PYTHON_RELEASE = "3.13.18", "20261215"
+PYTHON_FILES = {
+    "x86_64-unknown-linux-gnu": (31647691, "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7"),
+    "aarch64-unknown-linux-gnu": (27388148, "6ba18019c976442543df14609e3c8d32943a85dff417900cea3fc9290a61748d"),
+    "aarch64-apple-darwin": (22986874, "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"),
+}
+# What PyTorch brings along for NVIDIA cards on Windows, and takes from packages of their own on Linux. The versions are those that torch and cuda-toolkit 12.6.3 name.
+CUDA = {
+    "cuda-bindings": "12.9.9", "cuda-pathfinder": "1.10.2", "nvidia-cublas-cu12": "12.6.4.1", "nvidia-cuda-cupti-cu12": "12.6.80", "nvidia-cuda-nvrtc-cu12": "12.6.85", "nvidia-cuda-runtime-cu12": "12.6.77",
+    "nvidia-cudnn-cu12": "9.10.2.21", "nvidia-cufft-cu12": "11.3.0.4", "nvidia-cufile-cu12": "1.11.1.6", "nvidia-curand-cu12": "10.3.7.77", "nvidia-cusolver-cu12": "11.7.1.2", "nvidia-cusparse-cu12": "12.5.4.2",
+    "nvidia-cusparselt-cu12": "0.7.1", "nvidia-nccl-cu12": "2.29.3", "nvidia-nvjitlink-cu12": "12.6.85", "nvidia-nvshmem-cu12": "3.4.5", "nvidia-nvtx-cu12": "12.6.77", "triton": "3.8.0",
+}
+# The lists of PyTorch: for whom, from which index, and how the version is called there.
+KINDS = {"cpu": ("cpu", "+cpu", ("win_amd64", "x86_64", "aarch64")), "cu126": ("cu126", "+cu126", ("win_amd64",)), "cu126-linux": ("cu126", "+cu126", ("x86_64",)), "mac": ("cpu", "", ("arm64",))}
+ONLY_WINDOWS = {"msvc-runtime"}
 TORCH = {"torch": "2.14.1"}
 INDEX = {"cpu": "https://download.pytorch.org/whl/cpu", "cu126": "https://download.pytorch.org/whl/cu126"}
 # Demucs itself asks for more, to read and write files, to show progress and to download models. The helper does that on its own, so they are left out.
@@ -33,6 +49,7 @@ PACKAGES = {
 LICENCES = {
     "demucs": "MIT", "einops": "MIT", "julius": "MIT", "numpy": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0", "soxr": "LGPL-2.1-or-later", "filelock": "MIT", "fsspec": "BSD-3-Clause", "jinja2": "BSD-3-Clause",
     "markupsafe": "BSD-3-Clause", "mpmath": "BSD-3-Clause", "networkx": "BSD-3-Clause", "setuptools": "MIT", "sympy": "BSD-3-Clause", "typing-extensions": "PSF-2.0", "msvc-runtime": "Terms of Microsoft for the Visual C++ runtime",
+    **{n: "Terms of NVIDIA" for n in CUDA if n.startswith("nvidia-")}, "cuda-bindings": "Apache-2.0", "cuda-pathfinder": "Apache-2.0", "triton": "MIT",
     "torch": "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT",
 }
 # What JUCE brings along and what ends up in Yosegi.exe, with the names, versions and licences of JUCE's own list (JUCE.spdx.json). Of two licences, the one that Yosegi uses.
@@ -67,40 +84,44 @@ def get(url: str, data: bytes | None = None) -> str:
     raise AssertionError
 
 
-def fits(name: str) -> bool:
-    """A wheel for 64-bit Windows and a Python that the setup uses."""
+def fits(name: str, wanted: tuple[str, ...] = ("win_amd64", "x86_64", "aarch64", "arm64")) -> bool:
+    """A wheel for a Python that the setup uses, on 64-bit Windows, on Linux, or on a Mac with an Apple processor."""
     if not name.endswith(".whl"):
         return False
     python, abi, platform = name[:-4].split("-")[-3:]
-    if platform not in ("any", "win_amd64"):
-        return False
+    if platform != "any":
+        kind = "win_amd64" if platform == "win_amd64" else next((m for m in ("x86_64", "aarch64") if platform.startswith("manylinux") and platform.endswith(m)), "arm64" if re.fullmatch(r"macosx_\d+_\d+_(arm64|universal2)", platform) else "")
+        if kind not in wanted:
+            return False
     if "abi3" in abi or python.startswith("py"):
         return not python.startswith("py2-")
     return any(p in python.split(".") for p in PYTHONS) and not abi.endswith("t")
 
 
-def from_pypi(name: str, version: str) -> list[str]:
+def from_pypi(name: str, version: str, wanted: tuple[str, ...] = ("win_amd64", "x86_64", "aarch64", "arm64")) -> list[str]:
     """Wheels only. A package that comes as source would run its own program while it is installed."""
-    good = [f for f in json.loads(get(f"https://pypi.org/pypi/{name}/{version}/json"))["urls"] if fits(f["filename"]) and not f.get("yanked")]
+    good = [f for f in json.loads(get(f"https://pypi.org/pypi/{name}/{version}/json"))["urls"] if fits(f["filename"], wanted) and not f.get("yanked")]
     if not good:
         raise SystemExit(f"No wheel of {name} {version} fits")
     return sorted(f["digests"]["sha256"] for f in good)
 
 
 def from_pytorch(kind: str, name: str, version: str) -> list[str]:
-    page = get(f"{INDEX[kind]}/{name}/")
+    index, local, wanted = KINDS[kind]
+    page = get(f"{INDEX[index]}/{name}/")
     found = {}
     for link, digest in re.findall(r'href="([^"#]+)#sha256=([0-9a-f]{64})"', page):
         f = link.rsplit("/", 1)[-1].replace("%2B", "+")
-        if f.startswith(f"{name}-{version}+{kind}-") and fits(f):
+        if f.startswith(f"{name}-{version}{local}-") and fits(f, wanted):
             found[f] = digest
-    if len(found) != len(PYTHONS):
-        raise SystemExit(f"{name} {version}+{kind}: {sorted(found)}")
+    if len(found) != len(PYTHONS) * len(wanted):
+        raise SystemExit(f"{name} {version}{local} for {kind}: {sorted(found)}")
     return sorted(found.values())
 
 
 def entry(name: str, version: str, digests: list[str]) -> str:
-    return f"{name}=={version}" + "".join(f" \\\n    --hash=sha256:{d}" for d in digests) + "\n"
+    where = ' ; sys_platform == "win32"' if name in ONLY_WINDOWS else ""
+    return f"{name}=={version}{where}" + "".join(f" \\\n    --hash=sha256:{d}" for d in digests) + "\n"
 
 
 def under(licence: str) -> list[dict]:
@@ -122,7 +143,9 @@ def sbom(digests: dict[str, list[str]]) -> dict:
         {"type": "application", "name": "FFmpeg", "version": FFMPEG, "scope": "optional", "licenses": under("GPL-3.0-or-later"), "description": "A program of its own, in the build of gyan.dev. The setup installs exactly this one. Another one that is there already is used if it can do the same", "hashes": [{"alg": "SHA-256", "content": FFMPEG_SHA}]},
     ]
     parts.append({"type": "application", "name": "Python", "version": PYTHON, "purl": f"pkg:nuget/python@{PYTHON}", "scope": "optional", "licenses": under("PSF-2.0"), "description": "A program of its own, which only separation uses", "hashes": [{"alg": "SHA-512", "content": PYTHON_SHA}]})
-    for n, v in {**PACKAGES, **TORCH}.items():
+    for n, (_, digest) in PYTHON_FILES.items():
+        parts.append({"type": "application", "name": f"Python for {n}", "version": PYTHON_ELSEWHERE, "purl": f"pkg:github/astral-sh/python-build-standalone@{PYTHON_RELEASE}", "scope": "optional", "licenses": under("PSF-2.0"), "description": "A program of its own, which only separation uses", "hashes": [{"alg": "SHA-256", "content": digest}]})
+    for n, v in {**PACKAGES, **TORCH, **CUDA}.items():
         parts.append({"type": "library", "name": n, "version": v, "purl": f"pkg:pypi/{n}@{v}", "scope": "optional", "licenses": under(LICENCES[n]), "properties": [{"name": "yosegi:sha256", "value": d} for d in digests[n]]})
     for n, d in sorted(weights.items()):
         parts.append({"type": "machine-learning-model", "name": f"demucs {n}", "scope": "optional", "licenses": under("Not settled by its makers, see docs/THIRD-PARTY.md"), "hashes": [{"alg": "SHA-256", "content": d}]})
@@ -168,8 +191,11 @@ def programs() -> int:
         raise SystemExit("helper/setup.ps1 installs another FFmpeg than the one in scripts/lock.py")
     if f"$pyVersion = '{PYTHON}'; $pySha = '{PYTHON_SHA}'; $pyBytes = {PYTHON_BYTES}\n" not in (HELPER / "setup.ps1").read_text(encoding="utf-8"):
         raise SystemExit("helper/setup.ps1 installs another Python than the one in scripts/lock.py")
+    script = (HELPER / "setup.sh").read_text(encoding="utf-8")
+    if f"version={PYTHON_ELSEWHERE}; release={PYTHON_RELEASE};" not in script or any(f"name={n}; bytes={size}; sha={digest};" not in script for n, (size, digest) in PYTHON_FILES.items()):
+        raise SystemExit("helper/setup.sh installs another Python than the one in scripts/lock.py")
     bad = 0
-    for vendor, product, version in (("ffmpeg", "ffmpeg", FFMPEG), ("juce", "juce", juce), ("python", "python", PYTHON)):
+    for vendor, product, version in (("ffmpeg", "ffmpeg", FFMPEG), ("juce", "juce", juce), ("python", "python", PYTHON), ("python", "python", PYTHON_ELSEWHERE)):
         try:
             all_ = at_nvd(vendor, product, version)
         except (OSError, ValueError, KeyError) as e:
@@ -187,7 +213,7 @@ def programs() -> int:
 def main() -> None:
     if "--check" in sys.argv:
         bad = 0
-        for name, version in {**PACKAGES, **TORCH}.items():
+        for name, version in {**PACKAGES, **TORCH, **CUDA}.items():
             r = json.loads(get("https://api.osv.dev/v1/query", json.dumps({"version": version, "package": {"name": name, "ecosystem": "PyPI"}}).encode()))
             for v in r.get("vulns", []):
                 if v["id"] in EXPLAINED:
@@ -202,12 +228,16 @@ def main() -> None:
     digests = {n: from_pypi(n, v) for n, v in PACKAGES.items()}
     pypi = {n: entry(n, v, digests[n]) for n, v in PACKAGES.items()}
     (HELPER / "requirements.txt").write_text(head + "".join(pypi.values()), newline="\n")
-    for kind in INDEX:
+    for kind in KINDS:
         text = ""
         for n, v in TORCH.items():
             found = from_pytorch(kind, n, v)
             digests[n] = digests.get(n, []) + found
-            text += entry(n, f"{v}+{kind}", found)
+            text += entry(n, v + KINDS[kind][1], found)
+        if kind == "cu126-linux":
+            for n, v in CUDA.items():
+                digests[n] = from_pypi(n, v, ("x86_64",))
+                text += entry(n, v, digests[n])
         (HELPER / f"requirements-{kind}.txt").write_text(head + text, newline="\n")
     (HELPER.parent / "docs" / "sbom.cdx.json").write_text(json.dumps(sbom(digests), indent=1) + "\n", newline="\n")
     print("Written")
