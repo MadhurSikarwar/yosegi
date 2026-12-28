@@ -24,7 +24,8 @@ jobs:
       matrix:
         include:
           - { name: Linux, on: ubuntu-24.04 }
-          - { name: macOS, on: macos-15 }
+          - { name: macOS, on: macos-26 }
+          - { name: a Mac with Intel, on: macos-15-intel }
     name: tests on ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 60
@@ -78,7 +79,7 @@ jobs:
         include:
           # The oldest Linux that GitHub has, so that what is built here runs on all newer ones.
           - { name: Linux, on: ubuntu-22.04, more: "-DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc'" }
-          - { name: macOS, on: macos-15, more: "-DCMAKE_OSX_ARCHITECTURES='arm64;x86_64'" }
+          - { name: macOS, on: macos-15-intel, more: "-DCMAKE_OSX_ARCHITECTURES='arm64;x86_64'" }
     name: package for ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 75
