@@ -29,7 +29,7 @@ This software is based in part on the work of the Independent JPEG Group.
 
 ## Not inside: optional downloads
 
-Yosegi does not contain or pass on any of these. **Set up extras** downloads them from their makers, on the computer of whoever asks for it, and each runs as a program of its own.
+Yosegi does not contain or pass on any of these. They come from their makers straight to the computer of whoever installs Yosegi, and each runs as a program of its own: FFmpeg with the installer, which says so before it begins, and the rest with **Set up extras**, only when somebody asks for it.
 
 | Part | From | Licence | What for |
 |---|---|---|---|

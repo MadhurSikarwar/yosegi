@@ -18,7 +18,7 @@ What computers have done already, on GitHub for each version, and what is left f
 
 | Test | Done automatically, with imitated hardware or on a clean computer | Only you can do it |
 |---|---|---|
-| 14 Clean installation | Installs, starts without FFmpeg, offers it, installs it, does not ask again, is removed. Importing a video and exporting an MP3 in the real window | All of it by hand, on a computer from real life |
+| 14 Clean installation | The window of the installer is used: it installs, fetches FFmpeg, goes on after a break, and opens Yosegi, which asks for nothing more. Also without a connection. Importing a video and exporting an MP3 in the real window | All of it by hand, on a computer from real life |
 | 2 Sound card unplugged | An imitated card disappears while recording. The clip is there with its length | A real plug |
 | 6 Sleep | Windows' message about sleeping is imitated. The recording ends and is there afterwards | Real sleep |
 | 9 Stick pulled while saving | The drive goes away at every step of saving. Real small drives with FAT32 and exFAT | A real stick |
@@ -29,15 +29,15 @@ What computers have done already, on GitHub for each version, and what is left f
 
 - [ ] 1. On a computer that has never seen Yosegi, run `YosegiSetup.exe`. If there is none, make a new Windows account (**Settings, Accounts, Other users**), and note that it was only an account.
 - [ ] 2. Windows shows "Windows protected your PC". Choose **More info, Run anyway**. Leave Windows Defender on.
-- [ ] 3. Choose **Install**, then **Open Yosegi**.
-- [ ] 4. **Set up extras** opens by itself. Choose **Install** beside FFmpeg, and wait for "Ready".
+- [ ] 3. Choose **Install**. A bar shows the download of FFmpeg. Wait for **Yosegi is ready**.
+- [ ] 4. Choose **Open Yosegi**. It asks for nothing and has nothing to set up.
 - [ ] 5. Drag the phone video into the window. Its sound appears on a track. Play it with `Space`.
 - [ ] 6. `Ctrl+E`, file type **MP3**, **Export...**, and choose the desktop.
 - [ ] 7. Choose **Show in folder**, and play the MP3 in another program.
 - [ ] 8. **File, About Yosegi** says 0.1.0 Beta. **Licences** opens a text, **Source code** opens the page of the tag `v0.1.0`.
 
 **Expected:** everything works without help, without administrator rights, and without a message that you do not understand.
-**Fails when:** it cannot be installed or started, FFmpeg cannot be installed, the video cannot be imported, or the MP3 does not play or has another length.
+**Fails when:** it cannot be installed or started, FFmpeg does not come along, Yosegi still wants something set up, the video cannot be imported, or the MP3 does not play or has another length.
 
 Result: ☐ passed ☐ failed. Computer or account, date, notes:
 

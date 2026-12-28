@@ -4,6 +4,8 @@
 #   -Cpu does without the graphics card, and -Update puts the versions that Yosegi is tested with in the place of older ones that work.
 #   -Own wants the FFmpeg that Yosegi is tested with, whatever else there is on the computer. The installer asks for that, so that it is the same everywhere.
 param([ValidateSet('all', 'ffmpeg', 'separation')][string]$Part = 'all', [switch]$Cpu, [switch]$Plan, [switch]$Update, [switch]$Own)
+# Whoever starts the installer from PowerShell 7 hands its modules down to this older one, which cannot load them and then has no Join-Path. Its own are all that is needed.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference = 'Continue'
 
 function Test-Tool($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
@@ -37,6 +39,11 @@ function Get-File([string]$what, [string]$url, [string]$to, [long]$bytes, [strin
         $now = & $size; if ($now -eq $bytes) { return }; if ($now -gt $have) { $nothing = 0 } else { $nothing++ }; if ($nothing -lt 3) { $(if ($now -gt 0) { 'The connection was lost. Going on from there...' } else { 'There is no connection. Trying again...' }); Start-Sleep $pause }
     }
 }
+# Two at once, say the installer and Yosegi, would write into the same file. The second one waits here until the first one is done. Returns whether it had to. The turn is over when this script ends, however that happens.
+function Wait-Turn([string]$name, [string]$what, [int]$every = 20000) {
+    $script:turn = New-Object Threading.Mutex($false, $name); $waited = $false; $wait = 0
+    while ($true) { try { if ($script:turn.WaitOne($wait)) { return $waited } } catch [Threading.AbandonedMutexException] { return $waited }; Write-Host $what; $waited = $true; $wait = $every }
+}
 function Install-Package([string]$what, [string]$id) {
     if (-not (Test-Tool winget)) { if ($Plan) { "$what is missing. winget would install it, but that is missing too."; return }; "$what is missing, and so is winget, which would install it. Update 'App Installer' in the Microsoft Store, then try again."; exit 1 }
     Invoke-Step "Installing $what" 'winget' @('install', '--id', $id, '--exact', '--silent', '--scope', 'user', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
@@ -63,8 +70,8 @@ function Install-FFmpeg {
 }
 if ($Part -ne 'separation') {
     $found = @((Join-Path $data 'ffmpeg\ffmpeg.exe')) + @(Get-Command ffmpeg.exe -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object Source) + @(Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ffmpeg.exe')
-    if ($Own) { $found = @($found[0] | Where-Object { (Test-Path $_) -and "$(& $_ -hide_banner -version 2>$null | Select-Object -First 1)" -match "^ffmpeg version $([regex]::Escape($version))[- ]" }) }
-    if (-not $Update -and ($found | Where-Object { Test-FFmpeg $_ } | Select-Object -First 1)) { 'FFmpeg is ready' } else { Install-FFmpeg }
+    if ($Own) { $found = @($found[0]) }; $ready = { [bool]($found | Where-Object { (Test-FFmpeg $_) -and (-not $Own -or "$(& $_ -hide_banner -version 2>$null | Select-Object -First 1)" -match "^ffmpeg version $([regex]::Escape($version))[- ]") } | Select-Object -First 1) }
+    if (-not $Update -and (& $ready)) { 'FFmpeg is ready' } elseif ($Plan) { Install-FFmpeg } else { if ((Wait-Turn 'yosegi-ffmpeg' 'FFmpeg is being installed already. Waiting for that...') -and (& $ready)) { 'FFmpeg is ready' } else { Install-FFmpeg } }
 }
 if ($Part -eq 'ffmpeg') { exit 0 }
 

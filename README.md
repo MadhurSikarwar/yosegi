@@ -110,14 +110,17 @@ You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
    ```
 
 3. Start it. The installer is not signed yet, so Windows shows "Windows protected your PC" and an unknown publisher. If the checksum is right, choose **More info, Run anyway**. The checksum shows that the file is the one that was published. Only a signature could also show who published it. There is no need to switch off Windows Defender or any other protection, and nobody should ask you to.
-4. On its first start Yosegi offers to **set up extras**. You need the first one:
+4. Choose **Install**. The installer also downloads FFmpeg (264 MB), which Yosegi needs to open and save files. When it says **Yosegi is ready**, everything is there.
+
+If the connection is lost, the download goes on from where it was. Without a connection, Yosegi is installed all the same, and FFmpeg can come later: with **Try again**, or in Yosegi with **File, Set up extras**.
+
+On the same page of Yosegi there is one more thing, which most people do not need:
 
 | Extra | What for | Needed? |
 |---|---|---|
-| FFmpeg | Opening and writing audio and video files | Yes, 250 MB. If one is on this computer that can do the same, it is used |
 | Demucs | Separating a song into its instruments | Only for that. It is a download of about 3 GB with an NVIDIA card and 400 MB without, and its models come from the internet when they are first used. Their makers [have not settled](docs/THIRD-PARTY.md#the-models-of-demucs) whether they may be used commercially |
 
-What is downloaded is used only if it is, to the last bit, the file that Yosegi was tested with. **File, Set up extras** brings the page back.
+What is downloaded is used only if it is, to the last bit, the file that Yosegi was tested with.
 
 To update, run the newer installer. To remove Yosegi, use the Windows settings. Your projects, recordings and settings stay in both cases.
 
@@ -140,7 +143,7 @@ Plugins: **Add effect, VST3 plugins, Find VST3 plugins** looks through the stand
 
 | What you see | What helps |
 |---|---|
-| Nothing can be imported or exported | **File, Set up extras** installs FFmpeg. If it says that yours cannot be shut off from your other files, let it install its own |
+| Nothing can be imported or exported | FFmpeg is missing. **File, Set up extras** installs it. If it says that yours cannot be shut off from your other files, let it install its own |
 | No sound | **File, Audio settings** shows the sound card. If it was unplugged, Yosegi says so and goes on when it is back |
 | The sound stutters | Choose a larger buffer in **Audio settings**, 256 or 512 samples. Many plugins in processes of their own need more |
 | A plugin crashes or does not answer | Its card says so. In the menu of the effect, **Where it runs** gives it a process of its own, so that it cannot take Yosegi with it |
@@ -397,6 +400,6 @@ The version is 0.1.0.
 
 The licence covers the program, and not the recordings, projects and exports that you make with it.
 
-Yosegi uses [JUCE](https://juce.com) under the AGPLv3 and Steinberg's ASIO SDK under the GPLv3. FFmpeg and Demucs are separate programs under licences of their own. They are not part of Yosegi and are downloaded only when you ask for them. [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists every part and what follows from its licence, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
+Yosegi uses [JUCE](https://juce.com) under the AGPLv3 and Steinberg's ASIO SDK under the GPLv3. FFmpeg and Demucs are separate programs under licences of their own. They are not part of Yosegi. The installer fetches FFmpeg from its maker, and Demucs comes only when you ask for it. [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) lists every part and what follows from its licence, and [docs/LICENCES.txt](docs/LICENCES.txt) has the texts. The installer puts them beside the program.
 
 VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.

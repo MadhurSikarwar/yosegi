@@ -4,6 +4,8 @@ Run with: python -m unittest discover -s tests/helper
 """
 import hashlib
 import http.server
+import json
+import os
 import re
 import subprocess
 import sys
@@ -126,8 +128,53 @@ class Steps(unittest.TestCase):
     def test_names_arrive_as_they_are(self):
         odd = ["C:\\Users\\First Last\\a b\\", 'say "hello"', "plain", "a\\b", ""]
         _, said, _ = self.step("import sys, json; print('given', json.dumps(sys.argv[1:]))", *odd)
-        import json
         self.assertEqual(json.loads(next(line for line in said if line.startswith("given"))[6:]), odd)
+
+
+@unittest.skipUnless(sys.platform == "win32", "for Windows")
+class Turns(unittest.TestCase):
+    """The installer and Yosegi may both want to install FFmpeg at the same moment."""
+
+    def second(self, first: str):
+        name = f"yosegi-test-{time.time_ns()}"
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "first.ps1"
+            f.write_text(HEAD + f"Wait-Turn '{name}' 'not me' 300 | Out-Null\n'it is mine'\n{first}\n", encoding="utf-8-sig")
+            p = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(f)], stdout=subprocess.PIPE)
+            try:
+                self.assertEqual(p.stdout.readline().strip(), b"it is mine")
+                return run(f"$had = Wait-Turn '{name}' 'Waiting for that...' 300\n\"had to wait: $had\"\n")
+            finally:
+                p.wait(30)
+                p.stdout.close()
+
+    def test_the_second_waits_for_the_first(self):
+        _, said, _ = self.second("Start-Sleep 5; exit 0")
+        self.assertGreaterEqual(said.count("Waiting for that..."), 2, said)
+        self.assertEqual(said[-1], "had to wait: True")
+
+    def test_one_that_was_ended_holds_nobody_up(self):
+        _, said, took = self.second("Start-Sleep 5; [Diagnostics.Process]::GetCurrentProcess().Kill()")
+        self.assertEqual(said[-1], "had to wait: True", said)
+        self.assertLess(took, 30)
+
+    def test_alone_there_is_nothing_to_wait_for(self):
+        self.assertEqual(run(f"\"had to wait: $(Wait-Turn 'yosegi-test-{time.time_ns()}' 'Waiting' 300)\"\n")[1], ["had to wait: False"])
+
+
+@unittest.skipUnless(sys.platform == "win32", "for Windows")
+class Started(unittest.TestCase):
+    def test_from_a_newer_powershell(self):
+        """That one hands its modules down, and Windows' own PowerShell finds them first and cannot load them."""
+        with tempfile.TemporaryDirectory() as d:
+            for name, what in (("Management", "'Join-Path','Test-Path'"), ("Utility", "'Get-FileHash','New-Object','Select-Object'")):
+                folder = Path(d) / f"Microsoft.PowerShell.{name}"
+                folder.mkdir()
+                (folder / f"{folder.name}.psd1").write_text(f"@{{ ModuleVersion='7.0.0.0'; PowerShellVersion='7.0'; CmdletsToExport={what}; NestedModules='x.dll' }}")
+            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT), "-Part", "ffmpeg", "-Own", "-Plan"], capture_output=True, timeout=60, env={**os.environ, "PSModulePath": d, "YOSEGI_HOME": str(Path(d) / "home")})
+            said = r.stdout.decode("utf-8", "replace")
+            self.assertEqual((r.returncode, r.stderr), (0, b""), said)
+            self.assertIn("would download: https://github.com/GyanD/codexffmpeg/", said)
 
 
 if __name__ == "__main__":

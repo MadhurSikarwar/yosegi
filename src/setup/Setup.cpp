@@ -1,6 +1,7 @@
-// Installs and removes Yosegi for the current user. Nothing here needs administrator rights.
-// Options: /quiet, /to <folder>, /noshortcuts, /noregistry, /remove
+// Installs and removes Yosegi for the current user, and fetches FFmpeg, without which it can open nothing. Nothing here needs administrator rights.
+// Options: /quiet, /to <folder>, /noshortcuts, /noregistry, /remove, /ffmpeg (with /quiet, which leaves FFmpeg out otherwise)
 #include "app/Look.h"
+#include "core/Media.h"
 #include "core/System.h"
 
 using namespace yosegi::ui;
@@ -13,10 +14,10 @@ File self() { return File::getSpecialLocation (File::currentExecutableFile); }
 File defaultFolder() { return File::getSpecialLocation (File::windowsLocalAppData).getChildFile ("Programs").getChildFile ("Yosegi"); }
 std::vector<File> links() { return { File::getSpecialLocation (File::userDesktopDirectory).getChildFile ("Yosegi.lnk"), File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Microsoft\\Windows\\Start Menu\\Programs\\Yosegi.lnk") }; }
 
-struct Options { File to = defaultFolder(); bool quiet = false, shortcuts = true, registry = true, remove = false; };
+struct Options { File to = defaultFolder(); bool quiet = false, shortcuts = true, registry = true, remove = false, ffmpeg = false; };
 Options read (const String& line)
 {
-    Options o; const auto a = juce::StringArray::fromTokens (line, " ", "\""); for (int i = 0; i < a.size(); ++i) { const auto v = a[i].unquoted(); if (v == "/quiet") o.quiet = true; else if (v == "/noshortcuts") o.shortcuts = false; else if (v == "/noregistry") o.registry = false; else if (v == "/remove") o.remove = true; else if (v == "/to" && i + 1 < a.size()) o.to = File (a[++i].unquoted()); } return o;
+    Options o; const auto a = juce::StringArray::fromTokens (line, " ", "\""); for (int i = 0; i < a.size(); ++i) { const auto v = a[i].unquoted(); if (v == "/quiet") o.quiet = true; else if (v == "/noshortcuts") o.shortcuts = false; else if (v == "/noregistry") o.registry = false; else if (v == "/remove") o.remove = true; else if (v == "/ffmpeg") o.ffmpeg = true; else if (v == "/to" && i + 1 < a.size()) o.to = File (a[++i].unquoted()); } return o;
 }
 
 /** The archive in this program, which package.ps1 has put behind it: the archive, its SHA-256, its length and a mark. */
@@ -82,27 +83,70 @@ String remove (const Options& o)
     if (o.registry) { using R = juce::WindowsRegistry; R::deleteKey (uninstallKey.dropLastCharacters (1)); for (auto* k : { "Yosegi.Project\\shell\\open\\command", "Yosegi.Project\\shell\\open", "Yosegi.Project\\shell", "Yosegi.Project\\DefaultIcon", "Yosegi.Project", ".yosegi" }) R::deleteKey (classes + k); yosegi::Cage::remove(); /* where FFmpeg has worked: a name in the registry and an empty folder */ } return {};
 }
 
-class Page : public juce::Component
+/** Runs the setup of the extras that has just been installed, for FFmpeg alone. It takes the version that Yosegi is tested with, so that it is the same on every computer, and nothing when that is there already. Returns what went wrong, in the words of the script. */
+String fetchFFmpeg (const File& folder, const yosegi::Job& job, const std::function<void (const String&)>& say)
+{
+    const auto shell = File::getSpecialLocation (File::windowsSystemDirectory).getChildFile ("WindowsPowerShell\\v1.0\\powershell.exe").getFullPathName(), script = folder.getChildFile ("helper").getChildFile ("setup.ps1").getFullPathName(); String last;
+    try { yosegi::runTool ({ shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Part", "ffmpeg", "-Own" }, job, [&] (const String& l) { if (l.trim().isEmpty()) return; last = l.trim(); say (last); }); return {}; }
+    catch (const yosegi::Cancelled&) { return "It was skipped."; } catch (const std::exception& e) { return last.isNotEmpty() ? last : String::fromUTF8 (e.what()); }
+}
+
+class Page : public juce::Component, private juce::Thread
 {
 public:
-    explicit Page (Options x) : o (std::move (x))
+    enum class Stage { ask, fetching, done };
+    explicit Page (Options x) : Thread ("FFmpeg"), o (std::move (x))
     {
-        setSize (640, 420); for (auto* c : std::initializer_list<juce::Component*> { &go, &cancel, &where, &shortcuts }) addAndMakeVisible (c); shortcuts.setToggleState (o.shortcuts, juce::dontSendNotification); shortcuts.setVisible (! o.remove); where.setVisible (! o.remove); go.setButtonText (o.remove ? "Remove" : "Install"); cancel.onClick = [] { juce::JUCEApplication::quit(); };
+        setSize (640, 420); for (auto* c : std::initializer_list<juce::Component*> { &go, &cancel, &where, &shortcuts }) addAndMakeVisible (c); shortcuts.setToggleState (o.shortcuts, juce::dontSendNotification); show (Stage::ask);
+        cancel.onClick = [this] { if (stage == Stage::fetching) { signalThreadShouldExit(); cancel.setEnabled (false); } else if (missing()) open(); else juce::JUCEApplication::quit(); };
         where.onClick = [this] { chooser = std::make_unique<juce::FileChooser> ("Install in", o.to.getParentDirectory()); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& c) { if (c.getResult() != File()) { o.to = c.getResult().getFileName() == "Yosegi" ? c.getResult() : c.getResult().getChildFile ("Yosegi"); repaint(); } }); };
-        go.onClick = [this] { if (done) { o.to.getChildFile ("Yosegi.exe").startAsProcess(); juce::JUCEApplication::quit(); return; } o.shortcuts = o.remove || shortcuts.getToggleState(); error = o.remove ? remove (o) : install (o); if (error.isEmpty()) { done = true; where.setVisible (false); shortcuts.setVisible (false); cancel.setButtonText ("Close"); if (o.remove) go.setVisible (false); else go.setButtonText ("Open Yosegi"); } repaint(); };
+        go.onClick = [this]
+        {
+            if (missing()) { fetch(); return; } if (stage == Stage::done) { open(); return; }
+            o.shortcuts = o.remove || shortcuts.getToggleState(); error = o.remove ? remove (o) : install (o); if (error.isNotEmpty()) { repaint(); return; }
+            if (o.remove) show (Stage::done); else fetch();
+        };
     }
-    void resized() override { auto r = getLocalBounds().withTrimmedTop (180).reduced (40, 28); auto b = r.removeFromBottom (32); go.setBounds (b.removeFromRight (124)); b.removeFromRight (10); cancel.setBounds (b.removeFromRight (90)); shortcuts.setBounds (b.withHeight (30)); r.removeFromTop (64); where.setBounds (r.removeFromTop (26).removeFromRight (124)); }
+    ~Page() override { stopThread (20000); }
+    /** Also for the pictures in the tests. */
+    void show (Stage s, const String& what = {})
+    {
+        stage = s; note = what; const bool ask = s == Stage::ask, done = s == Stage::done; where.setVisible (ask && ! o.remove); shortcuts.setVisible (ask && ! o.remove); cancel.setEnabled (true);
+        cancel.setButtonText (ask ? "Cancel" : ! done ? "Skip" : missing() ? "Open Yosegi" : "Close"); go.setVisible (ask || (done && ! o.remove)); go.setButtonText (missing() ? "Try again" : done ? "Open Yosegi" : o.remove ? "Remove" : "Install"); setTitle (words().first); resized(); repaint();
+    }
+    void resized() override { auto r = getLocalBounds().withTrimmedTop (180).reduced (40, 28); auto b = r.removeFromBottom (32); if (go.isVisible()) { go.setBounds (b.removeFromRight (124)); b.removeFromRight (10); } cancel.setBounds (b.removeFromRight (missing() ? 124 : 90)); shortcuts.setBounds (b.withHeight (30)); r.removeFromTop (64); where.setBounds (r.removeFromTop (26).removeFromRight (124)); }
     void paint (Graphics& g) override
     {
-        g.fillAll (col::base); drawLid (g, getLocalBounds().removeFromTop (150).toFloat(), 0); const auto plate = juce::Rectangle<float> (180, 28, 280, 94); g.setColour (col::edge); g.fillPath (mitre (plate, 16)); auto w = wordmark (38); w.applyTransform (juce::AffineTransform::translation (plate.getCentreX() - w.getBounds().getWidth() / 2 - w.getBounds().getX(), plate.getCentreY() - 19)); g.setColour (col::skin); g.fillPath (w);
-        auto r = getLocalBounds().withTrimmedTop (180).reduced (40, 0); g.setColour (col::skin); g.setFont (type (21, semibold)); g.drawText (done ? (o.remove ? "Yosegi was removed" : "Yosegi is ready") : o.remove ? "Remove Yosegi?" : "Record, mix and master, all on your own computer", r.removeFromTop (30), Just::centredLeft); g.setFont (type (14)); g.setColour (error.isEmpty() ? col::text : col::red.brighter (0.35f));
-        g.drawFittedText (error.isNotEmpty() ? error : done ? (o.remove ? String ("Your projects, recordings and settings are still there.") : String ("On its first start it offers to add FFmpeg, which it needs to open and save files.")) : o.remove ? String ("Your projects, recordings and settings will stay.") : String ("For this user only, without administrator rights."), r.removeFromTop (44), Just::topLeft, 2, 1.f); if (! done && ! o.remove) { g.setColour (col::dim); g.setFont (type()); g.drawText (o.to.getFullPathName(), 40, where.getY(), getWidth() - 220, where.getHeight(), Just::centredLeft, true); }
+        g.fillAll (col::base); drawLid (g, getLocalBounds().removeFromTop (150).toFloat(), 0); const auto plate = juce::Rectangle<float> (180, 28, 280, 94); g.setColour (col::edge); g.fillPath (mitre (plate, 16)); auto w = wordmark (38); w.applyTransform (juce::AffineTransform::translation (plate.getCentreX() - w.getBounds().getWidth() / 2 - w.getBounds().getX(), plate.getCentreY() - 19)); g.setColour (col::skin); g.fillPath (w); const auto [head, text] = words();
+        auto r = getLocalBounds().withTrimmedTop (180).reduced (40, 0); g.setColour (col::skin); g.setFont (type (21, semibold)); g.drawText (head, r.removeFromTop (30), Just::centredLeft); g.setFont (type (14)); g.setColour (error.isEmpty() ? col::text : col::red.brighter (0.35f)); g.drawFittedText (error.isNotEmpty() ? error : text, r.removeFromTop (stage == Stage::done ? 66 : 44), Just::topLeft, 3, 1.f); g.setFont (type()); g.setColour (col::dim);
+        if (stage == Stage::ask && ! o.remove) g.drawText (o.to.getFullPathName(), 40, where.getY(), getWidth() - 220, where.getHeight(), Just::centredLeft, true);
+        if (stage != Stage::fetching) return; auto bar = juce::Rectangle<float> (40, 272, (float) getWidth() - 80, 10); g.setColour (col::edge); g.fillRect (bar); g.setColour (col::brass); if (const double part = partOf (note); part > 0) g.fillRect (bar.withWidth (bar.getWidth() * (float) part)); g.setColour (col::dim); g.drawText (note, 40, 290, getWidth() - 80, 22, Just::centredLeft, true);
     }
+    /** How much is there, from what the setup says: "Downloading FFmpeg, 34 of 264 MB". Unpacking comes after all of it. */
+    static double partOf (const String& l) { const auto n = l.fromLastOccurrenceOf (", ", false, false); const double all = n.fromFirstOccurrenceOf (" of ", false, false).getDoubleValue(); return l.startsWith ("Unpacking") ? 1 : l.endsWith (" MB") && all > 0 ? juce::jlimit (0.0, 1.0, n.getDoubleValue() / all) : 0; }
 
 private:
-    Options o; Button go { "Install", Button::Style::primary }, cancel { "Cancel" }, where { "Change folder..." }; juce::ToggleButton shortcuts { "Shortcuts on the desktop and in the Start menu" }; std::unique_ptr<juce::FileChooser> chooser; String error; bool done = false;
+    /** Installed, but without FFmpeg. */
+    bool missing() const { return stage == Stage::done && ! o.remove && note.isNotEmpty(); }
+    /** The headline and what stands below it. */
+    std::pair<String, String> words() const
+    {
+        if (o.remove) return stage == Stage::ask ? std::pair<String, String> { "Remove Yosegi?", "Your projects, recordings and settings will stay." } : std::pair<String, String> { "Yosegi was removed", "Your projects, recordings and settings are still there." };
+        if (stage == Stage::ask) return { "Record, mix and master, all on your own computer", "For this user only, without administrator rights. FFmpeg, which Yosegi needs to open and save files, comes along from the internet (264 MB)." };
+        if (stage == Stage::fetching) return { "Yosegi is installed. Now FFmpeg", "Yosegi needs it to open and save files. This happens only once. If the connection is lost, it goes on from there." };
+        if (missing()) return { "Yosegi is installed, but FFmpeg is missing", note + " Without it no sound can be opened or saved. Yosegi also offers it when it starts." }; return { "Yosegi is ready", "Everything it needs is there." };
+    }
+    void open() { o.to.getChildFile ("Yosegi.exe").startAsProcess(); juce::JUCEApplication::quit(); }
+    void fetch() { stopThread (20000); show (Stage::fetching, "Getting ready..."); startThread(); }
+    void run() override
+    {
+        yosegi::Job job; job.cancelled = [this] { return threadShouldExit(); }; auto later = [w = me] (auto f) { juce::MessageManager::callAsync ([w, f] { if (w) f (*w); }); };
+        const auto wrong = fetchFFmpeg (o.to, job, [&] (const String& l) { later ([l] (Page& p) { if (p.stage == Stage::fetching) { p.note = l; p.repaint(); } }); }); later ([wrong] (Page& p) { p.show (Stage::done, wrong); });
+    }
+    Options o; Button go { "Install", Button::Style::primary }, cancel { "Cancel" }, where { "Change folder..." }; juce::ToggleButton shortcuts { "Shortcuts on the desktop and in the Start menu" }; std::unique_ptr<juce::FileChooser> chooser; String error, note; /* what the setup says, or in the end what went wrong with it */ Stage stage = Stage::ask; const SafePointer<Page> me { this };
 };
 
+#ifndef YOSEGI_SETUP_PAGE_ONLY // the tests of the window only look at the page
 class SetupApp : public juce::JUCEApplication
 {
 public:
@@ -115,7 +159,7 @@ public:
             // A program cannot delete itself, so the remover works from a copy in the temporary folder.
             if (! line.contains ("/to ")) o.to = self().getParentDirectory(); if (self().getFileName() == uninstaller) { const auto copy = File::getSpecialLocation (File::tempDirectory).getChildFile ("yosegi-remove-" + juce::Uuid().toString().substring (0, 8) + ".exe"); if (self().copyFileTo (copy)) { copy.startAsProcess ("/remove /to \"" + o.to.getFullPathName() + "\"" + (o.quiet ? " /quiet" : "") + (o.shortcuts ? "" : " /noshortcuts") + (o.registry ? "" : " /noregistry")); quit(); return; } }
         }
-        if (o.quiet) { const auto e = o.remove ? remove (o) : install (o); if (e.isNotEmpty()) std::cerr << e << std::endl; setApplicationReturnValue (e.isEmpty() ? 0 : 1); quit(); return; }
+        if (o.quiet) { auto e = o.remove ? remove (o) : install (o); int code = e.isEmpty() ? 0 : 1; if (code == 0 && o.ffmpeg && ! o.remove) { e = fetchFFmpeg (o.to, {}, [] (const String& l) { std::cout << l << std::endl; }); if (e.isNotEmpty()) code = 3; /* Yosegi is there, and FFmpeg is not */ } if (e.isNotEmpty()) std::cerr << e << std::endl; setApplicationReturnValue (code); quit(); return; }
         window = std::make_unique<Window> (o);
     }
     void shutdown() override { window.reset(); juce::LookAndFeel::setDefaultLookAndFeel (nullptr); }
@@ -124,5 +168,8 @@ private:
     struct Window : juce::DocumentWindow { explicit Window (const Options& o) : DocumentWindow ("Yosegi Setup", col::edge, closeButton) { setUsingNativeTitleBar (true); setContentOwned (new Page (o), true); setResizable (false, false); centreWithSize (getWidth(), getHeight()); setVisible (true); } void closeButtonPressed() override { juce::JUCEApplication::quit(); } };
     Look look; std::unique_ptr<Window> window;
 };
+#endif
 } // namespace
+#ifndef YOSEGI_SETUP_PAGE_ONLY
 START_JUCE_APPLICATION (SetupApp)
+#endif

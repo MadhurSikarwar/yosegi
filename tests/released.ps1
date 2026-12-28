@@ -31,6 +31,22 @@ $first = Start-And-Read 'without FFmpeg'; Check 'it offers to set up what is mis
 & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$to\helper\setup.ps1" -Part ffmpeg | Out-Host; Check 'FFmpeg can be installed from there' ($LASTEXITCODE -eq 0 -and (Test-Path "$env:YOSEGI_HOME\ffmpeg\ffmpeg.exe") -and (Test-Path "$env:YOSEGI_HOME\ffmpeg\ffprobe.exe")) $LASTEXITCODE
 $second = Start-And-Read 'with FFmpeg'; Check 'it does not ask again' (-not $second['Set up extras'] -and $second['Import']) "$($second.Keys)"; $env:PATH = $path
 
-Run "$to\Remove Yosegi.exe" "/remove /quiet /to `"$to`"" | Out-Null; for ($i = 0; $i -lt 40 -and (Test-Path "$to\Yosegi.exe"); $i++) { Start-Sleep -Milliseconds 250 }
-Check 'it is removed' (-not (Test-Path "$to\Yosegi.exe") -and -not (Test-Path $key)); Check 'and what is yours stays' (Test-Path $env:YOSEGI_HOME)
+function Remove-It { Run "$to\Remove Yosegi.exe" "/remove /quiet /to `"$to`"" | Out-Null; for ($i = 0; $i -lt 40 -and (Test-Path "$to\Yosegi.exe"); $i++) { Start-Sleep -Milliseconds 250 } }
+Remove-It; Check 'it is removed' (-not (Test-Path "$to\Yosegi.exe") -and -not (Test-Path $key)); Check 'and what is yours stays' (Test-Path $env:YOSEGI_HOME)
+
+# On a computer without a connection to the internet. Nothing answers at that address.
+$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"; $env:YOSEGI_HOME = "$work\home without a connection"; $env:HTTPS_PROXY = 'http://127.0.0.1:9'; $code = Run "$Files\YosegiSetup.exe" "/quiet /ffmpeg /to `"$to`""; Remove-Item Env:HTTPS_PROXY
+Check 'without a connection, it says that FFmpeg is missing' ($code -eq 3) $code; Check 'and Yosegi is installed all the same' ((Test-Path "$to\Yosegi.exe") -and -not (Test-Path "$env:YOSEGI_HOME\ffmpeg")); Remove-It
+
+# The way of nearly everybody: the window of the installer, its buttons, and then Yosegi, on a computer that has nothing. The download is broken off once.
+$env:YOSEGI_HOME = "$work\a new home"
+function Get-Names($p) { $p.Refresh(); if ($p.HasExited -or $p.MainWindowHandle -eq 0) { return @() }; try { @($A::FromHandle($p.MainWindowHandle).FindAll('Subtree', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) } catch { @() } }
+function Wait-Names($p, [scriptblock]$right, [int]$seconds) { $n = @(); for ($t = [Diagnostics.Stopwatch]::StartNew(); $t.Elapsed.TotalSeconds -lt $seconds -and -not $p.HasExited;) { $n = Get-Names $p; if (& $right $n) { return $true }; Start-Sleep -Milliseconds 200 }; "     the window says: $($n -join ' | ')" | Out-Host; $false }
+function Press($p, [string]$name) { try { $b = $A::FromHandle($p.MainWindowHandle).FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($A::NameProperty, $name)); $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } catch { "     $name cannot be pressed: $($_.Exception.Message)" | Out-Host; $false } }
+$p = Start-Process "$Files\YosegiSetup.exe" "/to `"$to`"" -PassThru; Check 'the installer has a window' (Wait-Names $p { 'Install' -in $args[0] -and 'Cancel' -in $args[0] } 60)
+Check 'its button can be pressed' (Press $p 'Install'); Check 'it installs, and then fetches FFmpeg by itself' ((Wait-Names $p { 'Skip' -in $args[0] } 120) -and (Test-Path "$to\Yosegi.exe")); Check 'that can be skipped' ((Press $p 'Skip') -and (Wait-Names $p { 'Try again' -in $args[0] -and 'Open Yosegi' -in $args[0] } 60))
+Check 'and taken up again' ((Press $p 'Try again') -and (Wait-Names $p { 'Skip' -in $args[0] } 30)); Check 'until everything is ready' (Wait-Names $p { 'Open Yosegi' -in $args[0] -and 'Close' -in $args[0] -and 'Try again' -notin $args[0] } 900); Check 'FFmpeg is there' ((Test-Path "$env:YOSEGI_HOME\ffmpeg\ffmpeg.exe") -and (Test-Path "$env:YOSEGI_HOME\ffmpeg\ffprobe.exe") -and -not (Test-Path "$env:YOSEGI_HOME\*.zip")) "$(Get-ChildItem $env:YOSEGI_HOME -ErrorAction SilentlyContinue | ForEach-Object Name)"
+Check 'it opens Yosegi and ends' ((Press $p 'Open Yosegi') -and $p.WaitForExit(20000)); $y = $null; for ($i = 0; $i -lt 60 -and -not $y; $i++) { Start-Sleep -Milliseconds 500; $y = Get-Process Yosegi -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$to\Yosegi.exe" -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
+Check 'Yosegi is open' ([bool]$y); if ($y) { Check 'with all of its window' (Wait-Names $y { 'Import' -in $args[0] -and 'Export' -in $args[0] } 30); Start-Sleep 12; $n = Get-Names $y; Check 'and there is nothing left to set up' ('Import' -in $n -and 'Set up extras' -notin $n) "$n"; $y.CloseMainWindow() | Out-Null; if (-not $y.WaitForExit(15000)) { Check 'it ends when its window is closed' $false; $y.Kill() } }
+$env:PATH = $path; Remove-It; Check 'and it can be removed again' (-not (Test-Path "$to\Yosegi.exe") -and -not (Test-Path $key))
 if ($bad) { "$bad PROBLEMS"; exit 1 }; 'the release is good'; exit 0
