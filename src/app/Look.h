@@ -26,7 +26,8 @@ class Button : public juce::Button
 {
 public:
     enum class Style { normal, quiet, primary, tag, segment };
-    explicit Button (const juce::String& label = {}, Style s = Style::normal) : juce::Button (label), style (s) { setTitle (label); setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (false); }
+    /** It has no title of its own, so that a screen reader always says what stands on it, also when that changes. */
+    explicit Button (const juce::String& label = {}, Style s = Style::normal) : juce::Button (label), style (s) { setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (false); }
     Button (Icon i, const juce::String& name, Style s = Style::quiet) : juce::Button (name), icon (i), style (s) { setTitle (name); setTooltip (name); setMouseClickGrabsKeyboardFocus (false); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
     int idealWidth() const { return icon != Icon::none ? 26 : textWidth (getButtonText(), type()) + 20; }

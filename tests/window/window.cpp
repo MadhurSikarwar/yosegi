@@ -15,7 +15,7 @@ extern "C" { __declspec(dllimport) int __stdcall QueryThreadCycleTime (void*, un
 /** What a test plugin does wrong from now on, in every process that it runs in, and what is tried without a window. In apart.cpp. */
 void* openAlone (const juce::File&); void closeAlone (void*); void openFaults(); void setFault (const char*); bool rogueHost (const juce::String& handles); void apart (const juce::KnownPluginList&, const juce::PluginDescription& effect, const juce::PluginDescription& synth, const juce::File&, const std::function<void (const juce::String&, bool, const juce::String&)>&, const juce::String& which); void apartSpeed (const juce::KnownPluginList&, const juce::PluginDescription& effect, const juce::File&, const std::function<void (const juce::String&, bool, const juce::String&)>&, int turns);
 /** The page of the installer. In setup.cpp. */
-std::vector<std::pair<juce::String, juce::Image>> setupPages(); double setupPart (const juce::String& line);
+std::vector<std::pair<juce::String, juce::Image>> setupPages(); double setupPart (const juce::String& line); juce::StringArray setupNames();
 
 using namespace yosegi;
 using juce::File; using juce::Point;
@@ -574,6 +574,7 @@ void safety()
 void setupPage()
 {
     gui ([] { for (auto& [name, picture] : setupPages()) { juce::FileOutputStream o (shots.getChildFile ("setup-" + name + ".png")); o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (picture, o); } }); check ("there is a picture of each stage of the installer", shots.findChildFiles (File::findFiles, false, "setup-*.png").size() == 8);
+    const auto names = gui ([] { return setupNames(); }); check ("a screen reader says what stands on its buttons", names == juce::StringArray { "Install, Cancel, Change folder...", "Skip", "Try again, Open Yosegi", "Open Yosegi, Close" }, names.joinIntoString (" / "));
     check ("it knows how far the download is", std::abs (setupPart ("Downloading FFmpeg, 66 of 264 MB") - 0.25) < 1e-9 && setupPart ("Unpacking FFmpeg...") == 1 && setupPart ("The connection was lost. Going on from there...") == 0 && setupPart ("Getting ready...") == 0);
 }
 /** Which project is there in the end, when several were asked for before the first one was ready. */
