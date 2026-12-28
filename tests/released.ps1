@@ -34,9 +34,12 @@ $second = Start-And-Read 'with FFmpeg'; Check 'it does not ask again' (-not $sec
 function Remove-It { Run "$to\Remove Yosegi.exe" "/remove /quiet /to `"$to`"" | Out-Null; for ($i = 0; $i -lt 40 -and (Test-Path "$to\Yosegi.exe"); $i++) { Start-Sleep -Milliseconds 250 } }
 Remove-It; Check 'it is removed' (-not (Test-Path "$to\Yosegi.exe") -and -not (Test-Path $key)); Check 'and what is yours stays' (Test-Path $env:YOSEGI_HOME)
 
-# On a computer without a connection to the internet. Nothing answers at that address.
-$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"; $env:YOSEGI_HOME = "$work\home without a connection"; $env:HTTPS_PROXY = 'http://127.0.0.1:9'; $code = Run "$Files\YosegiSetup.exe" "/quiet /ffmpeg /to `"$to`""; Remove-Item Env:HTTPS_PROXY
-Check 'without a connection, it says that FFmpeg is missing' ($code -eq 3) $code; Check 'and Yosegi is installed all the same' ((Test-Path "$to\Yosegi.exe") -and -not (Test-Path "$env:YOSEGI_HOME\ffmpeg")); Remove-It
+# On a computer that does not reach GitHub at all. The names of this one are put back afterwards.
+$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"; $env:YOSEGI_HOME = "$work\home without a connection"; $names = "$env:SystemRoot\System32\drivers\etc\hosts"; $before = [IO.File]::ReadAllBytes($names)
+try { Add-Content $names "`r`n0.0.0.0 github.com"; ipconfig /flushdns | Out-Null; $code = Run "$Files\YosegiSetup.exe" "/quiet /ffmpeg /to `"$to`"" } finally { [IO.File]::WriteAllBytes($names, $before); ipconfig /flushdns | Out-Null }
+Check 'without a connection, it says that FFmpeg is missing' ($code -eq 3) $code; Check 'and Yosegi is installed all the same' ((Test-Path "$to\Yosegi.exe") -and -not (Test-Path "$env:YOSEGI_HOME\ffmpeg"))
+# Where curl finds no way out, as behind the proxy of a company, the one that Windows knows is taken. Nothing answers at that address, and only curl looks there.
+$env:HTTPS_PROXY = 'http://127.0.0.1:9'; $code = Run "$Files\YosegiSetup.exe" "/quiet /ffmpeg /to `"$to`""; Remove-Item Env:HTTPS_PROXY; Check 'where curl does not get through, FFmpeg comes all the same' ($code -eq 0 -and (Test-Path "$env:YOSEGI_HOME\ffmpeg\ffmpeg.exe")) $code; Remove-It
 
 # The way of nearly everybody: the window of the installer, its buttons, and then Yosegi, on a computer that has nothing. The download is broken off once.
 $env:YOSEGI_HOME = "$work\a new home"

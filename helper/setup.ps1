@@ -16,7 +16,7 @@ function Invoke-Step([string]$what, [string]$exe, [string[]]$with, [int]$every =
     if ($Plan) { "  would run: $exe $($with -join ' ')"; return }
     $said = [IO.Path]::GetTempFileName(); $wrong = [IO.Path]::GetTempFileName(); $streams = @()
     try {
-        $p = Start-Process $exe (Get-Quoted $with) -NoNewWindow -PassThru -RedirectStandardOutput $said -RedirectStandardError $wrong; $null = $p.Handle # without that there is no exit code later
+        $p = Start-Process $exe (Get-Quoted $with) -NoNewWindow -PassThru -RedirectStandardOutput $said -RedirectStandardError $wrong -ErrorAction Stop; $null = $p.Handle # without that there is no exit code later
         $streams = $said, $wrong | ForEach-Object { [IO.StreamReader]::new([IO.File]::Open($_, 'Open', 'Read', 'ReadWrite')) }; $rest = '', ''; $begun = Get-Date; $last = $begun
         while ($true) {
             $over = $p.HasExited
@@ -29,15 +29,29 @@ function Invoke-Step([string]$what, [string]$exe, [string[]]$with, [int]$every =
     } catch { "$($_.Exception.Message)"; $code = 1 } finally { $streams | ForEach-Object { $_.Dispose() }; Remove-Item $said, $wrong -ErrorAction SilentlyContinue }
     if ($code -ne 0) { "Failed: $what"; exit 1 }
 }
-# Fetches one file and says how far it is. A connection that breaks off goes on from where it was, also the next time somebody tries. It is given up when three tries in a row bring nothing. curl is part of Windows.
-function Get-File([string]$what, [string]$url, [string]$to, [long]$bytes, [string]$proto = '=https', [int]$pause = 3) {
-    $mb = { param($n) [int][math]::Floor($n / 1e6) }; $size = { if (Test-Path $to) { (Get-Item $to).Length } else { 0 } }; $shown = -1; $nothing = 0
+# Fetches one file and says how far it is. A connection that breaks off goes on from where it was, also the next time somebody tries.
+# curl is part of Windows, but it does not know the proxy that is set there, and some companies do not let it run. When it brings nothing twice in a row, .NET takes over, which does know it. When that brings nothing twice either, it is given up.
+function Get-File([string]$what, [string]$url, [string]$to, [long]$bytes, [string]$proto = '=https', [int]$pause = 3, [string]$curl = "$env:SystemRoot\System32\curl.exe") {
+    $size = { if (Test-Path $to) { (Get-Item $to).Length } else { 0 } }; $script:shown = 0; $nothing = 0; $net = $false
+    $tell = { param($now) $n = [int][math]::Floor($now / 1e6); if ($n -ne $script:shown) { $script:shown = $n; "Downloading $what, $n of $([int][math]::Floor($bytes / 1e6)) MB" } }
     while ($true) {
-        $have = & $size; if ($have -gt $bytes) { Remove-Item $to; $have = 0 }; if ($have -eq $bytes -or $nothing -ge 3) { return }
-        $p = Start-Process "$env:SystemRoot\System32\curl.exe" (Get-Quoted @('-sSfL', '--proto', $proto, '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '-C', "$have", '-o', $to, $url)) -NoNewWindow -PassThru; $null = $p.Handle
-        while (-not $p.HasExited) { Start-Sleep -Milliseconds 400; $n = & $mb (& $size); if ($n -ne $shown -and $n -gt 0) { "Downloading $what, $n of $(& $mb $bytes) MB"; $shown = $n } }
-        $now = & $size; if ($now -eq $bytes) { return }; if ($now -gt $have) { $nothing = 0 } else { $nothing++ }; if ($nothing -lt 3) { $(if ($now -gt 0) { 'The connection was lost. Going on from there...' } else { 'There is no connection. Trying again...' }); Start-Sleep $pause }
+        $have = & $size; if ($have -gt $bytes) { Remove-Item $to; $have = 0 }; if ($have -eq $bytes) { return }; $p = $null
+        if (-not $net) { $p = Start-Process $curl (Get-Quoted @('-sSfL', '--proto', $proto, '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '-C', "$have", '-o', $to, $url)) -NoNewWindow -PassThru -ErrorAction SilentlyContinue; if (-not $p) { $net = $true } }
+        if ($p) { $null = $p.Handle; while (-not $p.HasExited) { Start-Sleep -Milliseconds 400; & $tell (& $size) } } else { Copy-Rest $url $to $have ($proto -eq '=https') $tell }
+        $now = & $size; if ($now -eq $bytes) { return }; if ($now -gt $have) { $nothing = 0 } else { $nothing++ }; if ($nothing -ge 2) { if ($net) { return }; $net = $true; $nothing = 0 }
+        if ($now -gt 0) { 'The connection was lost. Going on from there...' } else { 'There is no connection. Trying again...' }; Start-Sleep $pause
     }
+}
+# What is missing of a file, with .NET. It comes back when all is there or the connection ends, and whoever calls it looks at what it has brought.
+function Copy-Rest([string]$url, [string]$to, [long]$have, [bool]$safe, [scriptblock]$tell) {
+    $r = $null; $out = $null
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $q = [Net.WebRequest]::Create($url); $q.UserAgent = 'curl'; $q.Timeout = 20000; $q.ReadWriteTimeout = 60000; if ($q.Proxy) { $q.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }; if ($have) { $q.AddRange($have) }
+        $r = $q.GetResponse(); if ($safe -and $r.ResponseUri.Scheme -ne 'https') { return }
+        $in = $r.GetResponseStream(); $from = [int]$r.StatusCode -eq 206; if (-not $from) { $have = 0 }; $out = [IO.File]::Open($to, $(if ($from) { 'Append' } else { 'Create' }), 'Write', 'Read'); $b = New-Object byte[] 262144 # one that cannot go on from there sends everything again
+        while (($n = $in.Read($b, 0, $b.Length)) -gt 0) { $out.Write($b, 0, $n); $have += $n; & $tell $have }
+    } catch { } finally { if ($out) { $out.Dispose() }; if ($r) { $r.Close() } }
 }
 # Two at once, say the installer and Yosegi, would write into the same file. The second one waits here until the first one is done. Returns whether it had to. The turn is over when this script ends, however that happens.
 function Wait-Turn([string]$name, [string]$what, [int]$every = 20000) {

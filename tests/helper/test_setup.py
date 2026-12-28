@@ -56,7 +56,7 @@ class Shaky(http.server.BaseHTTPRequestHandler):
 
 @unittest.skipUnless(sys.platform == "win32", "for Windows")
 class Fetching(unittest.TestCase):
-    def fetch(self, body: bytes, most: int, bytes_: int, before: bytes = b"", port: int | None = None):
+    def fetch(self, body: bytes, most: int, bytes_: int, before: bytes = b"", port: int | None = None, curl: str = ""):
         kind = type("Now", (Shaky,), {"body": body, "most": most, "asked": []})
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), kind)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -66,7 +66,7 @@ class Fetching(unittest.TestCase):
                 to.parent.mkdir()
                 if before:
                     to.write_bytes(before)
-                code, said, took = run(f"Get-File 'FFmpeg' 'http://127.0.0.1:{port or server.server_port}/x' '{to}' {bytes_} '=http' 1\n")
+                code, said, took = run(f"Get-File 'FFmpeg' 'http://127.0.0.1:{port or server.server_port}/x' '{to}' {bytes_} '=http' 1 {curl}\n")
                 return code, said, took, to.read_bytes() if to.exists() else b"", kind.asked
         finally:
             server.shutdown()
@@ -96,7 +96,24 @@ class Fetching(unittest.TestCase):
     def test_without_a_connection_it_ends_soon(self):
         code, said, took, got, _ = self.fetch(b"abc", 3, 3, port=9)
         self.assertEqual((code, got), (0, b""))
-        self.assertEqual(sum("no connection" in line for line in said), 2, said)
+        self.assertEqual(sum("no connection" in line for line in said), 3, said)
+        self.assertLess(took, 40)
+
+    def test_where_curl_is_missing_net_does_the_same(self):
+        body = bytes(range(256)) * 40000
+        _, said, _, got, asked = self.fetch(body, 3_000_000, len(body), curl="'C:\\not there\\curl.exe'")
+        self.assertEqual((got == body, asked), (True, [0, 3_000_000, 6_000_000, 9_000_000]), said)
+        self.assertIn("Downloading FFmpeg, 10 of 10 MB", said)
+
+    def test_where_curl_brings_nothing_net_takes_over(self):
+        """whoami stands in for a curl that finds no way out: it runs, and brings nothing."""
+        body = b"yosegi " * 300000
+        _, said, _, got, asked = self.fetch(body, len(body), len(body), body[:1_000_000], curl="'C:\\Windows\\System32\\whoami.exe'")
+        self.assertEqual((got == body, asked), (True, [1_000_000]), said)
+
+    def test_net_gives_up_as_well(self):
+        _, said, took, got, _ = self.fetch(b"abc", 3, 3, port=9, curl="'C:\\not there\\curl.exe'")
+        self.assertEqual((got, sum("no connection" in line for line in said)), (b"", 1), said)
         self.assertLess(took, 40)
 
 
@@ -124,6 +141,11 @@ class Steps(unittest.TestCase):
         code, said, _ = self.step("import sys; print('no room left'); sys.exit(3)")
         self.assertEqual((code, said[-1]), (1, "Failed: Downloading PyTorch"), said)
         self.assertIn("no room left", said)
+
+    def test_one_that_is_not_there_stops_everything(self):
+        code, said, took = run("Invoke-Step 'Preparing Python' 'C:\\not there\\python.exe' @('-V') 1\n'and on'\n")
+        self.assertEqual((code, said[-1]), (1, "Failed: Preparing Python"), said)
+        self.assertLess(took, 30)
 
     def test_names_arrive_as_they_are(self):
         odd = ["C:\\Users\\First Last\\a b\\", 'say "hello"', "plain", "a\\b", ""]
