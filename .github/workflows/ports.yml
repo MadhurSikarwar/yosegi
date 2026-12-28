@@ -110,6 +110,8 @@ jobs:
         if: always()
         run: |
           exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1); [ -n "$exe" ] || exit 1; show=""; [ "$RUNNER_OS" = Linux ] && show="xvfb-run -a -s '-screen 0 1920x1200x24'"
+          # If it crashes, the system keeps where it was. Programs that crash on purpose in these tests leave nothing.
+          if [ "$RUNNER_OS" = Linux ]; then command -v gdb > /dev/null || sudo apt-get install -y -q gdb > /dev/null; ulimit -c unlimited; echo "$PWD/core.%p" | sudo tee /proc/sys/kernel/core_pattern > /dev/null; export CI_PROGRAM="$exe"; fi
           eval bash scripts/ci-run.sh window.log $show "$exe"; code=$?; tail -1 window.log; exit $code
       - *logs
 

@@ -8,4 +8,9 @@ note() { [ "$2" ] && printf '::error title=%s::%s\n' "$1" "$(printf '%s' "$2" | 
 note "$log" "exit code $code. $(tail -1 "$log" | cut -c1-300)
 $(grep -E '^FAIL ' "$log" | sed 's/  (.*//' | cut -c1-170 | head -24)"
 note "$log, why" "$(grep -E 'FAILED|threw|^FAIL .*\[|error( [A-Z]+[0-9]+)?:|ERROR: |CMake Error|SUMMARY|undefined (symbol|reference)|Undefined symbols|referenced from|No such file|Assertion|Segmentation|terminate called' "$log" | grep -v 'Wno-error' | awk '{ k = substr($0, 1, 60) } !seen[k]++' | cut -c1-330 | head -14)"
+# A program that crashed says nothing itself. What it did last is in the log, and where it was in what the system kept of it, if it was asked to.
+if [ $code -gt 128 ]; then
+    note "$log, the last it said" "$(tail -6 "$log" | cut -c1-300)"
+    for c in core.*; do [ -f "$c" ] && [ "$CI_PROGRAM" ] && command -v gdb > /dev/null || continue; gdb -q -batch -ex 'bt 26' "$CI_PROGRAM" "$c" > "$log.where.log" 2>&1; note "$log, where" "$(grep '^#' "$log.where.log" | cut -c1-145)"; break; done
+fi
 exit $code
