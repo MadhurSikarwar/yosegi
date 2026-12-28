@@ -45,9 +45,9 @@ step() # what, program, arguments
     while :; do
         over=; kill -0 $job 2> /dev/null || over=1; total=$(wc -l < "$log" | tr -d ' ')
         if [ "$total" -gt "$line" ]; then
-            new="$(sed -n "$((line + 1)),${total}p" "$log" | tr '\r' '\n')"; line=$total
-            p="$(printf '%s\n' "$new" | awk '$1 == "Progress" && $3 == "of" && $4 > 5000000 { a = $2; b = $4 } END { if (b) printf "%d of %d MB", a / 1000000, b / 1000000 }')"; [ "$p" ] && [ "$p" != "$far" ] && { say "$what, $p"; quiet=0; far=$p; }
-            printf '%s\n' "$new" | grep -q '^Installing collected packages' && { now="$(say "$what" | sed 's/^Downloading/Unpacking/')"; say "$now..."; quiet=0; }
+            fresh="$(sed -n "$((line + 1)),${total}p" "$log" | tr '\r' '\n')"; line=$total
+            p="$(printf '%s\n' "$fresh" | awk '$1 == "Progress" && $3 == "of" && $4 > 5000000 { a = $2; b = $4 } END { if (b) printf "%d of %d MB", a / 1000000, b / 1000000 }')"; [ "$p" ] && [ "$p" != "$far" ] && { say "$what, $p"; quiet=0; far=$p; }
+            printf '%s\n' "$fresh" | grep -q '^Installing collected packages' && { now="$(say "$what" | sed 's/^Downloading/Unpacking/')"; say "$now..."; quiet=0; }
         fi
         [ "$over" ] && break; sleep 0.5 2> /dev/null || sleep 1; quiet=$((quiet + 1)); if [ $quiet -ge 40 ]; then m=$((($(date +%s) - begun) / 60)); say "$now, $(if [ $m -lt 1 ]; then echo less than a minute; elif [ $m = 1 ]; then echo 1 minute; else echo $m minutes; fi) so far..."; quiet=0; fi
     done

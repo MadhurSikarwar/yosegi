@@ -16,7 +16,8 @@ if [ "$(uname)" = Darwin ]; then
 else
     check "the checksum of the .deb fits" sums Yosegi-Linux.deb; check "it installs, with everything that it needs" sudo apt-get install -y "$in/Yosegi-Linux.deb"; check "it is in the menu" desktop-file-validate /usr/share/applications/yosegi.desktop; check "it is on the PATH" command -v yosegi
     check "FFmpeg works" tools /usr/lib/yosegi; check "it starts and goes on running" runs xvfb-run -a yosegi; res=/usr/lib/yosegi; program=/usr/lib/yosegi/Yosegi; check "nothing is missing" bash -c "! ldd $program | grep 'not found'"
-    check "the checksum of the AppImage fits" sums Yosegi-Linux.AppImage; rm -rf "$YOSEGI_HOME"; mkdir -p "$YOSEGI_HOME"; check "the AppImage starts and goes on running" runs xvfb-run -a "$in/Yosegi-Linux.AppImage" --appimage-extract-and-run
+    check "the checksum of the AppImage fits" sums Yosegi-Linux.AppImage; chmod +x "$in/Yosegi-Linux.AppImage"; # as everybody has to do who downloads it
+    rm -rf "$YOSEGI_HOME"; mkdir -p "$YOSEGI_HOME"; check "the AppImage starts and goes on running" runs xvfb-run -a "$in/Yosegi-Linux.AppImage" --appimage-extract-and-run
 fi
 # Separating songs, set up for real and tried with strokes, a drone and a voice that are made up here.
 separates()

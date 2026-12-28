@@ -293,6 +293,13 @@ class Elsewhere(unittest.TestCase):
         self.assertEqual((code, got), (1, None), said)
         self.assertIn("Check the connection to the internet", said[-1])
 
+    def test_no_function_takes_a_name_that_the_rest_needs(self):
+        """A shell has one place for all names. So a step that keeps something for itself could change what comes after it."""
+        text = self.SHELL.read_text(encoding="utf-8")
+        cut = text.index("check='import torch")
+        names = [set(re.findall(r"(?:^|[\s;{&(])([a-z_]+)=", part)) for part in (text[text.index("say() {") : cut], text[cut:])]
+        self.assertEqual(names[0] & names[1], set())
+
     def test_it_says_what_it_would_do(self):
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run(["sh", str(self.SHELL), "separation", "--plan", "--cpu"], capture_output=True, timeout=60, env={**os.environ, "YOSEGI_HOME": d})
