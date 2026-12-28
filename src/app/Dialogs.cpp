@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "Help.h"
 #include "DialogParts.h"
 #include "core/Cache.h"
 #include "core/System.h"
@@ -263,7 +264,7 @@ public:
         static const std::vector<Shortcut> mouse { { "Scroll", "Move through tracks" }, { "Shift+scroll", "Move in time" }, { "Ctrl+scroll", "Zoom at the pointer" }, { "Alt+scroll", "Track height" }, { "Drag on a waveform", "Select sound" }, { "Drag a clip's name bar", "Move the clip" }, { "Shift+click", "Stretch the selection" }, { "Double-click volume line", "Add or remove a point" }, { "Drag on the ruler", "Select time" }, { "Alt+drag a clip", "Copy it" }, { "Alt+drag a clip's edge", "Stretch it" }, { "Ctrl+Alt+drag a clip", "Slide the sound inside it" }, { "Shift+drag a control", "Fine adjustment" }, { "Double-click a control", "Reset it" }, { "Middle drag", "Move the view" }, { "Drag on the spectrogram", "Select a region" }, { "Scroll on the spectrogram", "Zoom frequency" }, { "Alt+scroll on it", "Size of the brush" }, { "Scroll on an EQ point", "Change its Q" } };
         // Keys fill the first column and run on into the second, above the mouse actions.
         auto r = getLocalBounds().withTrimmedTop (12); const auto& keys = shortcuts(); const size_t half = (keys.size() + mouse.size() + 2) / 2; auto left = r.removeFromLeft (r.getWidth() / 2 - 8); r.removeFromLeft (16);
-        auto list = [&g] (juce::Rectangle<int>& a, const std::vector<Shortcut>& v, size_t from, size_t to) { for (size_t i = from; i < std::min (to, v.size()); ++i) { auto q = a.removeFromTop (17); g.setFont (type (13, medium)); g.setColour (col::brass); g.drawText (v[i].keys, q.removeFromLeft (150), Just::centredLeft); g.setFont (type()); g.setColour (col::text); g.drawText (v[i].what, q, Just::centredLeft, true); } };
+        auto list = [&g] (juce::Rectangle<int>& a, const std::vector<Shortcut>& v, size_t from, size_t to) { for (size_t i = from; i < std::min (to, v.size()); ++i) { auto q = a.removeFromTop (17); g.setFont (type (13, medium)); g.setColour (col::brass); g.drawText (help::keys (v[i].keys), q.removeFromLeft (150), Just::centredLeft); g.setFont (type()); g.setColour (col::text); g.drawText (v[i].what, q, Just::centredLeft, true); } };
         list (left, keys, 0, half); list (r, keys, half, keys.size()); r.removeFromTop (10); list (r, mouse, 0, mouse.size());
     }
 };

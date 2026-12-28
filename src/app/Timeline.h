@@ -5,7 +5,9 @@
 namespace yosegi
 {
 /** Adds an entry to a menu. */
-void item (juce::PopupMenu&, const String& label, std::function<void()> action, bool enabled = true, const String& key = {}, bool ticked = false, bool danger = false);
+void item (juce::PopupMenu&, const String& label, std::function<void()> action, bool enabled = true, const String& key = {}, bool ticked = false, bool danger = false, const String& what = {} /* it is for, where its name alone does not lead to that */);
+/** A menu that opens beside its entry. */
+void submenu (juce::PopupMenu&, const String& label, const juce::PopupMenu&, bool enabled = true);
 void showMenu (juce::PopupMenu, juce::Component* at = nullptr);
 /** Built-in sounds and plugin instruments. Without `use`, the chosen one goes on a new track. */
 juce::PopupMenu instrumentMenu (Session&, std::function<void (Effect)> use = {});

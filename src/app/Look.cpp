@@ -145,10 +145,18 @@ void Look::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, Co
 }
 void Look::positionComboBoxText (ComboBox& c, Label& l) { l.setBounds (4, 1, c.getWidth() - 23, c.getHeight() - 2); l.setBorderSize ({ 0, 4, 0, 0 }); l.setFont (type()); }
 void Look::drawPopupMenuBackground (Graphics& g, int w, int h) { g.fillAll (col::base); Path band; band.addRectangle (0.f, 0.f, 6.f, (float) h); fillInlay (g, band, col::red, 12); g.setColour (col::frame); g.drawRect (0, 0, w, h); }
-void Look::getIdealPopupMenuItemSize (const String& t, bool sep, int, int& w, int& h) { h = sep ? 9 : 26; w = sep ? 50 : textWidth (t, type()) + 48; }
-void Look::drawPopupMenuItem (Graphics& g, const Rectangle<int>& area, bool sep, bool active, bool lit, bool ticked, bool sub, const String& t, const String& key, const Drawable*, const Colour* given)
+/** An entry may have a second line, which says what it is for. It is as wide as it has to be, but breaks before it becomes wider than this. */
+static constexpr int entryWidth = 430;
+static int linesOf (const String& what) { const auto f = type (12); return what.isEmpty() ? 0 : juce::jlimit (1, 3, 1 + textWidth (what, f) / (entryWidth - 24)); }
+void Look::getIdealPopupMenuItemSize (const String& t, bool sep, int, int& w, int& h)
 {
-    if (sep) { g.setColour (col::line); g.fillRect (area.withTrimmedLeft (14).withTrimmedRight (6).withSizeKeepingCentre (area.getWidth() - 20, 1)); return; } auto r = area.withTrimmedLeft (9).withTrimmedRight (4); if (lit && active) { g.setColour (col::skin); g.fillPath (slant (r.toFloat(), 7)); } g.setColour (! active ? col::faint : lit ? col::ink : given ? *given : col::text); g.setFont (type()); r.removeFromLeft (4);
+    if (sep) { h = 9; w = 50; return; } const auto name = t.upToFirstOccurrenceOf ("\n", false, false), what = t.fromFirstOccurrenceOf ("\n", false, false);
+    h = 26 + (what.isEmpty() ? 0 : 15 * linesOf (what) + 1); w = std::max (textWidth (name, type()) + 48, std::min (entryWidth, textWidth (what, type (12)) + 52));
+}
+void Look::drawPopupMenuItem (Graphics& g, const Rectangle<int>& area, bool sep, bool active, bool lit, bool ticked, bool sub, const String& all, const String& key, const Drawable*, const Colour* given)
+{
+    const auto t = all.upToFirstOccurrenceOf ("\n", false, false), what = all.fromFirstOccurrenceOf ("\n", false, false);
+    if (sep) { g.setColour (col::line); g.fillRect (area.withTrimmedLeft (14).withTrimmedRight (6).withSizeKeepingCentre (area.getWidth() - 20, 1)); return; } auto r = area.withTrimmedLeft (9).withTrimmedRight (4); if (lit && active) { g.setColour (col::skin); g.fillPath (slant (r.toFloat(), 7)); } if (what.isNotEmpty()) { g.setColour ((! active ? col::faint : lit ? col::ink : col::dim).withMultipliedAlpha (lit && active ? 0.8f : 1.f)); g.setFont (type (12)); g.drawFittedText (what, r.withTrimmedLeft (18).withTrimmedRight (16).withTrimmedTop (23), Justification::topLeft, 3, 1.f); r = r.removeFromTop (26); } g.setColour (! active ? col::faint : lit ? col::ink : given ? *given : col::text); g.setFont (type()); r.removeFromLeft (4);
     auto mark = r.removeFromLeft (14); if (ticked) g.fillPath (hexagon (mark.toFloat().getCentre(), 3.5f)); if (sub) { Path p; const auto a = r.removeFromRight (14).toFloat().getCentre(); p.addTriangle (a.x - 2, a.y - 4, a.x + 3, a.y, a.x - 2, a.y + 4); g.fillPath (p); }
     if (key.isNotEmpty()) { const auto c = ! active ? col::faint : lit ? col::ink : given ? *given : col::text; g.setColour (c.withMultipliedAlpha (0.6f)); g.drawText (key, r.removeFromRight (textWidth (key, type()) + 8), Justification::centredRight); g.setColour (c); } g.drawText (t, r, Justification::centredLeft, true);
 }

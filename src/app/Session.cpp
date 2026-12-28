@@ -276,7 +276,7 @@ void Session::addTrack (Track::Kind k) { int n = 1; for (auto& t : current->trac
 void Session::editTrack (const String& id, const std::function<void (Track&)>& f, const String& key) { edit ([&] (Project& p) { if (auto* t = p.edit (id)) f (*t); }, key.isEmpty() ? key : key + ":" + id); }
 void Session::mixTrack (const String& id, const std::function<void (Track&)>& f, const String& key)
 {
-    const bool alone = juce::ModifierKeys::currentModifiers.isCtrlDown();
+    const bool alone = juce::ModifierKeys::currentModifiers.isCommandDown();
     edit ([&] (Project& p)
     {
         auto* t = p.edit (id); if (! t) return; const double was = std::max (-60.0, t->volumeDb); const bool mute = t->mute, solo = t->solo; f (*t); if (t->group == 0 || alone) return;
