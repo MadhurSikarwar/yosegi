@@ -1,7 +1,11 @@
 #!/bin/bash
 # Runs a program in CI on Linux and macOS, keeps all it says in a file, and if it fails repeats the lines that say why as notes on the run, where everybody can read them. As ci-run.ps1 on Windows.
 # Usage: ci-run.sh name.log program arguments
+# GitHub shows ten notes of a step, so there are few: one with the names of all tests that failed, and one with the first reasons.
 log="$1"; shift; "$@" > "$log" 2>&1; code=$?
 grep -E '^(FAIL|SLOW) |threw|passed, |FAILED|error:|SUMMARY|DONE' "$log" | head -60 | cut -c1-400; [ $code = 0 ] && exit 0
-grep -E 'FAIL|threw|error( [A-Z]+[0-9]+)?:|ERROR: |CMake Error|SUMMARY|undefined (symbol|reference)|Undefined symbols|referenced from|No such file' "$log" | grep -v 'Wno-error' | awk '!seen[$0]++' | head -9 | cut -c1-600 | sed "s/%/%25/g; s|^|::error title=$log::|"
-echo "::error title=$log::exit code $code. $(tail -1 "$log" | cut -c1-300 | sed 's/%/%25/g')"; exit $code
+note() { [ "$2" ] && printf '::error title=%s::%s\n' "$1" "$(printf '%s' "$2" | tr '\n' '~' | sed 's/%/%25/g; s/~/%0A/g' | cut -c1-3800)"; }
+note "$log" "exit code $code. $(tail -1 "$log" | cut -c1-300)
+$(grep -E '^FAIL ' "$log" | sed 's/  (.*//' | cut -c1-170 | head -24)"
+note "$log, why" "$(grep -E 'FAILED|threw|^FAIL .*\[|error( [A-Z]+[0-9]+)?:|ERROR: |CMake Error|SUMMARY|undefined (symbol|reference)|Undefined symbols|referenced from|No such file|Assertion|Segmentation|terminate called' "$log" | grep -v 'Wno-error' | awk '{ k = substr($0, 1, 60) } !seen[k]++' | cut -c1-330 | head -14)"
+exit $code
