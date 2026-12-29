@@ -93,6 +93,13 @@ Held held()
     CloseHandle (all); return h;
 }
 
+std::string childrenList()
+{
+    std::string r; const auto id = GetCurrentProcessId(); const auto all = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W e {}; e.dwSize = sizeof (e);
+    for (BOOL more = Process32FirstW (all, &e); more; more = Process32NextW (all, &e)) if (e.th32ParentProcessID == id) { r += std::to_string (e.th32ProcessID) + " "; for (const auto* c = e.szExeFile; *c; ++c) r += (char) *c; r += ", "; }
+    CloseHandle (all); return r;
+}
+
 #else
 #include <cstdio>
 #include <cstdlib>
@@ -115,7 +122,7 @@ static std::int64_t takenNow()
     return 0;
    #endif
 }
-std::string learnWhatThreadsLeave() { return {}; } void rememberPieces() {} void tellPieces() {}
+std::string learnWhatThreadsLeave() { return {}; } void rememberPieces() {} void tellPieces() {} std::string childrenList() { return "see ps"; }
 Held held() { Held h; h.taken = takenNow(); h.memory = memoryTaken(); h.handles = openThings(); h.threads = threadsNow(); h.cpu = workOfProgram(); h.programs = childrenNamed ({}); return h; }
 #endif
 bool endProgram (int id) { return endHard (id); }

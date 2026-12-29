@@ -1084,7 +1084,9 @@ void endurance()
     for (int i = 1; i <= rounds; ++i)
     {
         // A plugin that was taken away has two seconds to put its things in order. Its process is still counted until then.
-        e.round(); until ("processes that are not needed any more have ended", [&] { return test::held().programs <= 1; }, 6000); rest (200); last = test::held(); if (i == first) begun = last;
+        e.round(); const auto asked = juce::Time::getMillisecondCounter(); auto ended = [asked] { return (juce::Time::getMillisecondCounter() - asked) / 1000.0; };
+        try { until ("processes that are not needed any more have ended", [&] { return test::held().programs <= 1; }, 40000); } catch (const Stop&) { std::cout << "     " << test::held().programs << " programs are there, and 1 is needed: " << test::childrenList() << std::endl; throw; }
+        check ("they end within six seconds", test::limit (ended() < 6), String (ended(), 1) + " s in round " + String (i)); rest (200); last = test::held(); if (i == first) begun = last;
         // Windows takes on a few threads for a while and lets them go again, each with some handles. What is lost stays, so of the last rounds the one with the least counts.
         if (i == late_) least = last; else if (i > late_) { least.memory = std::min (least.memory, last.memory); least.handles = std::min (least.handles, last.handles); least.drawing = std::min (least.drawing, last.drawing); least.windows = std::min (least.windows, last.windows); least.threads = std::min (least.threads, last.threads); }
         if (i <= first || i == rounds || i % std::max (1, rounds / 8) == 0) { printf ("     %5d %5d MB %9d %8d %8d %8d %9d\n", i, (int) (last.memory >> 20), last.handles, last.drawing, last.windows, last.threads, last.programs); fflush (stdout); }

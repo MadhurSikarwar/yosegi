@@ -20,4 +20,6 @@ std::string learnWhatThreadsLeave();
 void rememberPieces(); void tellPieces();
 /** Ends a program that this one has started, the hard way, and waits until it is gone. */
 bool endProgram (int id);
+/** The programs that this one has started and that still run, with their names. */
+std::string childrenList();
 } // namespace yosegi::test
