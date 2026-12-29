@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "Help.h"
 #include "Look.h"
 #include "core/Cache.h"
 #include "core/System.h"
@@ -33,7 +34,7 @@ void Session::publish (int extra)
 }
 void Session::edit (const std::function<void (Project&)>& fn, const String& key)
 {
-    auto next = std::make_shared<Project> (*current); fn (*next); held = keepLocked (*current, *next); if (held) { if (key.isEmpty() || key != heldKey) say ("Locked clips stay as they are. Ctrl+L unlocks them."); heldKey = key; if (key.isEmpty() && juce::JSON::toString (toVar (*next)) == juce::JSON::toString (toVar (*current))) return; } const auto now = juce::Time::getMillisecondCounter(); const bool merge = key.isNotEmpty() && key == lastKey && (key.startsWith ("drag") || now - lastEdit < 1000) && ! past.empty() && current != saved;
+    auto next = std::make_shared<Project> (*current); fn (*next); held = keepLocked (*current, *next); if (held) { if (key.isEmpty() || key != heldKey) say (help::keys ("Locked clips stay as they are. Ctrl+L unlocks them.")); heldKey = key; if (key.isEmpty() && juce::JSON::toString (toVar (*next)) == juce::JSON::toString (toVar (*current))) return; } const auto now = juce::Time::getMillisecondCounter(); const bool merge = key.isNotEmpty() && key == lastKey && (key.startsWith ("drag") || now - lastEdit < 1000) && ! past.empty() && current != saved;
     if (! merge) { past.push_back (current); if (past.size() > 300) past.erase (past.begin()); } lastKey = key; lastEdit = now; future.clear(); current = std::move (next); publish();
 }
 void Session::undo() { if (past.empty()) return; lastKey.clear(); future.push_back (current); current = past.back(); past.pop_back(); publish (selectionChange); }
@@ -532,7 +533,7 @@ void Session::lockSelected()
     if (clips.empty()) { say ("Select the clips to lock first"); return; } const bool on = std::any_of (clips.begin(), clips.end(), [this] (auto& id) { const auto* c = current->clip (id).second; return c && ! c->locked; });
     edit ([&] (Project& p) { for (auto& id : clips) if (auto* c = p.editClip (id).second) c->locked = on; }); say (on ? (clips.size() == 1 ? "Locked. The clip stays where it is and cannot be cut." : "Locked " + String ((int) clips.size()) + " clips. They stay where they are and cannot be cut.") : String ("Unlocked"));
 }
-void Session::groupSelected (bool together) { if (clips.size() < 2 && together) { say ("Select two or more clips to group them. Ctrl+click adds one."); return; } if (clips.empty()) return; edit ([&] (Project& p) { groupClips (p, clips, together); }); say (together ? "Grouped. These clips are now chosen, moved, trimmed and cut together." : "Ungrouped"); }
+void Session::groupSelected (bool together) { if (clips.size() < 2 && together) { say (help::keys ("Select two or more clips to group them. Ctrl+click adds one.")); return; } if (clips.empty()) return; edit ([&] (Project& p) { groupClips (p, clips, together); }); say (together ? "Grouped. These clips are now chosen, moved, trimmed and cut together." : "Ungrouped"); }
 
 /* ---------- cutting up ---------- */
 void Slicing::work (Part& p) const { if (! p.map) return; p.kept.clear(); p.cuts.clear(); if (mode == silence) p.kept = soundIn (*p.map, threshold - p.gain, gap, before, after); else for (auto f : strokesIn (*p.map, sensitivity, shortest)) if (f > 0 && f < p.length) p.cuts.push_back (f); }

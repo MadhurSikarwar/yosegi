@@ -300,7 +300,7 @@ void TimelineCanvas::mouseDown (const MouseEvent& e)
 bool TimelineCanvas::refuse (const std::vector<String>& ids)
 {
     if (std::none_of (ids.begin(), ids.end(), [this] (auto& id) { const auto* c = s.project().clip (id).second; return c && c->locked; })) return false;
-    scrolls = false; drag = [this, told = false] (const MouseEvent&, const String&) mutable { if (! told) s.say ("This clip is locked. Ctrl+L unlocks it."); told = true; drag = [] (const MouseEvent&, const String&) {}; }; return true;
+    scrolls = false; drag = [this, told = false] (const MouseEvent&, const String&) mutable { if (! told) s.say (help::keys ("This clip is locked. Ctrl+L unlocks it.")); told = true; drag = [] (const MouseEvent&, const String&) {}; }; return true;
 }
 
 void TimelineCanvas::edgeDrag (const Hit& h, bool stretch)

@@ -16,6 +16,9 @@
 #if JUCE_WINDOWS
 extern "C" { __declspec(dllimport) int __stdcall QueryThreadCycleTime (void*, unsigned long long*); __declspec(dllimport) void* __stdcall GetCurrentThread(); } // without the rest of windows.h
 #endif
+#if JUCE_MAC
+namespace juce { void initialiseNSApplication(); } // JUCE calls this in its own main only, and there is none here. Without it the loop for messages ends as soon as it begins, and the tests wait forever.
+#endif
 /** What a test plugin does wrong from now on, in every process that it runs in, and what is tried without a window. In apart.cpp. */
 void* openAlone (const juce::File&); void closeAlone (void*); void openFaults(); void setFault (const char*); bool rogueHost (const juce::String& handles); void apart (const juce::KnownPluginList&, const juce::PluginDescription& effect, const juce::PluginDescription& synth, const juce::File&, const std::function<void (const juce::String&, bool, const juce::String&)>&, const juce::String& which); void apartSpeed (const juce::KnownPluginList&, const juce::PluginDescription& effect, const juce::File&, const std::function<void (const juce::String&, bool, const juce::String&)>&, int turns);
 /** The page of the installer. In setup.cpp. */
@@ -69,7 +72,7 @@ void click (Point<int> p, int mods = 0) { gui ([=] { auto* c = shell->getCompone
 void key (int code, int mods = 0, juce::juce_wchar ch = 0) { gui ([=] { shell->keyPressed (juce::KeyPress (code, juce::ModifierKeys (mods), ch ? ch : (juce::juce_wchar) code)); }); }
 /** Double-click. */
 void twice (Point<int> p) { gui ([=] { auto* c = shell->getComponentAt (p); const juce::ModifierKeys m (left); send (c, 0, p, p, m, 1, false); send (c, 2, p, p, m, 1, false); send (c, 0, p, p, m, 2, false); send (c, 2, p, p, m, 2, false); send (c, 3, p, p, m, 2, false); }); }
-constexpr int ctrl = juce::ModifierKeys::ctrlModifier;
+constexpr int ctrl = juce::ModifierKeys::commandModifier; // the same as Ctrl, but Cmd on a Mac
 template <typename T> T* find (juce::Component* root, const String& title) { for (auto* c : root->getChildren()) { if (! c->isVisible()) continue; if (auto* t = dynamic_cast<T*> (c); t && (c->getTitle() == title || (dynamic_cast<juce::Button*> (c) && dynamic_cast<juce::Button*> (c)->getButtonText() == title))) return t; if (auto* t = find<T> (c, title)) return t; } return nullptr; }
 /** Presses a button by its label. */
 void press (const String& label, juce::Component* in = nullptr) { const bool ok = gui ([&] { auto* b = find<juce::Button> (in ? in : shell.get(), label); if (! b || ! b->isEnabled()) return false; if (b->onClick) { if (dynamic_cast<juce::ToggleButton*> (b)) b->setToggleState (! b->getToggleState(), juce::dontSendNotification); b->onClick(); } return true; }); if (! ok) { check ("button " + label, false, "not found or disabled"); throw Stop ("missing button"); } }
@@ -1070,6 +1073,9 @@ void operator delete (void* p, size_t) noexcept { if (inside::on && p) ++inside:
 
 int main (int argc, char** argv)
 {
+   #if JUCE_MAC
+    juce::initialiseNSApplication();
+   #endif
     if (argc > 2 && String (argv[1]) == lookAtPluginSwitch) { juce::ScopedJuceInitialiser_GUI init; const int r = lookAtPlugin (File (String (argv[2]))); std::_Exit (r); }
     if (argc > 2 && String (argv[1]) == pluginHostSwitch) { if (rogueHost (argv[2])) return 0; juce::ScopedJuceInitialiser_GUI init; hostPlugin (argv[2]); juce::MessageManager::getInstance()->runDispatchLoop(); return 0; }
     const String only = argc > 1 ? argv[1] : ""; work = File::getSpecialLocation (File::tempDirectory).getChildFile ("yosegi-window-" + String (test::ownName())); work.createDirectory(); shots = File::getCurrentWorkingDirectory().getChildFile ("window-output"); shots.createDirectory(); openFaults(); test::setEnv ("YOSEGI_HOME", work.getChildFile ("home").getFullPathName().toRawUTF8()); test::setEnv ("YOSEGI_RECORDINGS", work.getChildFile ("recordings").getFullPathName().toRawUTF8()); test::setEnv ("YOSEGI_CAGE", ("Yosegi.Tests." + String (test::ownName())).toRawUTF8());
