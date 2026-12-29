@@ -2,6 +2,7 @@
 
 Run with: python -m unittest discover -s tests/helper
 """
+import gc
 import hashlib
 import http.server
 import json
@@ -11,6 +12,7 @@ import socket
 import sys
 import tempfile
 import threading
+import tracemalloc
 import types
 import unittest
 import urllib.error
@@ -108,6 +110,35 @@ class Separating(unittest.TestCase):
                 for k, share in zip(net.names, net.share):
                     self.same(y[k], (x - x.mean()) * share + x.mean(), 2e-4 if sr != 44100 else 1e-5, 3000)
                 self.assertEqual(sorted(p.name for p in self.out.iterdir()), sorted(f"{k}.f32" for k in net.names))
+
+    def test_nothing_is_kept_from_one_song_to_the_next(self):
+        """Many songs in one process, also ones that end with an error. What Python holds afterwards must not grow with them, nor what it needs at most with their length."""
+        def songs(n, frames=60000):
+            for i in range(n):
+                self.run_it(frames, net=Net())
+                with self.assertRaises(BaseException):
+                    self.run_it(frames, net=Net(fail=lambda k, device: ValueError("something else")))
+                self.said.clear()
+            gc.collect()
+
+        songs(4)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        songs(4)
+        before, threads = tracemalloc.get_traced_memory()[0], threading.active_count()
+        songs(12)
+        self.assertLess(tracemalloc.get_traced_memory()[0] - before, 12 * 2000)
+        self.assertEqual(threading.active_count(), threads)
+        # A song that is eight times as long needs hardly more. It lies on the disk, and only its pieces come into memory.
+        tops = []
+        for frames in (400000, 3200000):
+            p, _ = self.song(frames, 44100)
+            _ = None
+            tracemalloc.reset_peak()
+            with mock.patch.object(sep.separate, "__defaults__", (sep.say,)):
+                sep.main(str(p), 2, 44100, "htdemucs", "auto", 1, str(self.out), net=Net())
+            tops.append(tracemalloc.get_traced_memory()[1])
+        self.assertLess(tops[1], tops[0] * 1.5 + 8e6, tops)
 
     def test_the_size_of_the_pieces_does_not_matter(self):
         results = []

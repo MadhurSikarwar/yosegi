@@ -98,6 +98,19 @@ TEST ("export: formats, tags, artwork and dither")
     // Dither turns rounding distortion of a very quiet tone into plain noise.
     const auto quiet = makeSource (SR * 2, 1, tone (1000, 1.2 / 32768)); auto third = [&] (bool d) { ExportSettings q; q.bitDepth = 16; q.dither = d; q.channels = 1; return load (importMedia (encode (quiet, SR, q, tempDir().getChildFile (d ? "d.wav" : "n.wav"), {}).file, SR, {}).source).toneDb (3000, 0, SR * 2); }; CHECK (third (true) < third (false) - 8);
 }
+TEST ("export: a finished file names no folder of this computer")
+{
+    // docs/PRIVACY.md promises that. The sound comes from a folder with a name that can be found again, and so does the picture.
+    const auto d = tempDir().getChildFile ("private-Zanzibar-7"); d.createDirectory(); const auto from = makeSource (SR * 2, 2, tone (440)); const auto own = d.getChildFile ("in-Zanzibar.f32"); juce::File (from.path).copyFileTo (own); const auto art = d.getChildFile ("cover-Zanzibar.png"); { juce::Image i (juce::Image::RGB, 64, 64, true); juce::FileOutputStream o (art); juce::PNGImageFormat().writeImageToStream (i, o); }
+    for (auto* f : { "wav", "flac", "mp3", "aac", "opus" })
+    {
+        ExportSettings e; e.format = f; e.tags["title"] = "A title"; e.cover = art.getFullPathName(); e = fitted (e, SR); const auto to = d.getChildFile (juce::String ("out.") + format (f).ext); encode ({ own.getFullPathName(), from.frames, 2 }, SR, e, to, {}); juce::MemoryBlock b; to.loadFileAsData (b);
+        for (const juce::String what : { juce::String ("Zanzibar"), tempDir().getParentDirectory().getFileName(), juce::SystemStats::getComputerName(), juce::SystemStats::getLogonName() })
+        {
+            if (what.length() < 5) continue; const auto one = what.toStdString(); std::string two; for (char c : one) { two += c; two += '\0'; } const std::string all (static_cast<const char*> (b.getData()), b.getSize()); yosegi::test::check (all.size() > 1000 && all.find (one) == std::string::npos && all.find (two) == std::string::npos, "names nothing private", __FILE__, __LINE__, std::string (f) + " has a name of this computer in it");
+        }
+    }
+}
 TEST ("export: a file that is already there is not replaced unasked")
 {
     const auto s = makeSource (SR, 2, tone (440)); const auto dir = tempDir().getChildFile ("replace"); dir.createDirectory(); const auto out = dir.getChildFile ("song.wav"); out.replaceWithText ("mine"); auto mine = [&] { return out.loadFileAsString() == "mine" && dir.getNumberOfChildFiles (juce::File::findFiles) == 1; };
