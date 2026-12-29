@@ -18,6 +18,7 @@ import os
 import shutil
 import sys
 import time
+import urllib.error
 import urllib.request
 from fractions import Fraction
 from pathlib import Path
@@ -104,6 +105,15 @@ def model_folder() -> Path:
     return d
 
 
+class Closed(urllib.request.HTTPRedirectHandler):
+    """What was asked for in private is not fetched in the open, whoever says that it lies there now."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.full_url.startswith("https:") and not newurl.startswith("https:"):
+            raise urllib.error.URLError("the server sent it on to an address without protection")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch(url: str, to: Path, digest: str, tell=lambda done, size: None) -> None:
     """Downloads a file, going on where an earlier try was broken off. It gets its name only if it is the right one."""
     part = to.with_suffix(".part")
@@ -111,7 +121,7 @@ def fetch(url: str, to: Path, digest: str, tell=lambda done, size: None) -> None
         have = part.stat().st_size if part.exists() else 0
         try:
             q = urllib.request.Request(url, headers={"User-Agent": "model-download", "Range": f"bytes={have}-"})
-            with urllib.request.urlopen(q, timeout=60) as r, open(part, "ab" if r.status == 206 else "wb") as f:
+            with urllib.request.build_opener(Closed).open(q, timeout=60) as r, open(part, "ab" if r.status == 206 else "wb") as f:
                 at = have if r.status == 206 else 0
                 size = at + int(r.headers.get("Content-Length") or 0)
                 if size > 1 << 30:

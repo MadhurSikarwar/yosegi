@@ -13,6 +13,8 @@ import tempfile
 import threading
 import types
 import unittest
+import urllib.error
+import urllib.request
 from fractions import Fraction
 from pathlib import Path
 from unittest import mock
@@ -517,6 +519,14 @@ class Download(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "not the model"):
             self.fetch()
         self.assertEqual(list(self.to.parent.iterdir()), [])
+
+    def test_it_is_not_sent_on_to_an_open_address(self):
+        """The checksum would notice another file, but nobody needs to see what is fetched, or to have a try at it."""
+        ask = lambda come, go: sep.Closed().redirect_request(urllib.request.Request(come), None, 302, "Found", {}, go)
+        self.assertEqual(ask("https://a.example/x", "https://b.example/y").full_url, "https://b.example/y")
+        for go in ("http://b.example/y", "ftp://b.example/y"):
+            with self.assertRaises(urllib.error.URLError):
+                ask("https://a.example/x", go)
 
     def test_no_answer(self):
         self.cut = 99
