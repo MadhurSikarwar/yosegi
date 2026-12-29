@@ -126,6 +126,8 @@ private:
     std::atomic<double> referenceGain { 1 }; std::atomic<bool> referenceOn { false }; Smooth referenceMix { 0 }; std::atomic<int> previewWanted { 0 }, previewEnded { 0 }; int previews = 0; std::atomic<int64> previewPos { 0 }; double clickPhase = 1, clickHz = 1000, rate = 48000; /* of the scene that plays */ std::atomic<int64> counting { 0 }; std::atomic<double> countBeat { 24000 }; std::atomic<int> countBar { 4 }; void click (float* L, float* R);
     void render (const Scene&, float* L, float* R, int n, Engine::Input); // one block at the project rate: transport, preview and metronome
     struct Keys : juce::MidiInputCallback, KeyQueue { void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override; double last = 0; } keys; void hearKeys (int n); std::array<MidiMessage, 256> live {}; int liveCount = 0; String keyboardTrack; bool anyMonitor = false, keyboardListens = false; void updateMonitoring() { play->monitoring = anyMonitor || keyboardListens; }
+    /** What JUCE's converter of the rate gives out is 0.99 of what goes in, at every rate and pitch. This makes up for it. */
+    static void fullLevel (float* x, int n) { juce::FloatVectorOperations::multiply (x, 1 / 0.99f, n); }
     juce::WindowedSincInterpolator resample[2]; std::vector<float> feed[2]; int fed = 0;
     std::array<juce::WindowedSincInterpolator, 32> bring; juce::AudioBuffer<float> mic, heardMic; int held = -1; const float* const* hearInput (const float* const* in, int channels, int n, int want); // the input at the rate of the project, for monitoring
 

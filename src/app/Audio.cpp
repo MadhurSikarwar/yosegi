@@ -138,7 +138,7 @@ const float* const* Audio::hearInput (const float* const* in, int channels, int 
 {
     // The mix is not asked for exactly as much as arrives in each block, so a few samples of silence go first.
     if (held < 0) { held = (int) std::ceil (8 * deviceRate / rate) + 8; mic.clear(); for (auto& b : bring) b.reset(); } if (held + n > mic.getNumSamples() || want > heardMic.getNumSamples()) { held = -1; return nullptr; }
-    int used = 0; for (int c = 0; c < channels; ++c) { mic.copyFrom (c, held, in[c], n); if (want > 0) used = bring[(size_t) c].process (deviceRate / rate, mic.getReadPointer (c), heardMic.getWritePointer (c), want, held + n, 0); } held += n - used;
+    int used = 0; for (int c = 0; c < channels; ++c) { mic.copyFrom (c, held, in[c], n); if (want > 0) { used = bring[(size_t) c].process (deviceRate / rate, mic.getReadPointer (c), heardMic.getWritePointer (c), want, held + n, 0); fullLevel (heardMic.getWritePointer (c), want); } } held += n - used;
     for (int c = 0; c < channels; ++c) std::memmove (mic.getWritePointer (c), mic.getReadPointer (c) + used, (size_t) held * sizeof (float)); return heardMic.getArrayOfReadPointers();
 }
 
@@ -225,7 +225,7 @@ void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, f
         {
             const int m = std::min (n - done, most), want = (int) std::ceil (m * ratio) + 4, open = play_->monitoring ? std::min ({ nIn, mic.getNumChannels(), 32 }) : 0; const float* const* mics = nullptr; const float* from[32]; for (int c = 0; c < open; ++c) from[c] = in[c] + done; if (open > 0) mics = hearInput (from, open, m, std::max (0, want - fed)); else held = -1;
             if (want > fed) { for (int i = 0; i < liveCount; ++i) live[(size_t) i].offset = std::min (live[(size_t) i].offset, want - fed - 1); render (scene, feed[0].data() + fed, feed[1].data() + fed, want - fed, { mics, mics ? open : 0, live.data(), liveCount, 0, rec.load() }); if (nOut == 1) for (int i = fed; i < want; ++i) feed[0][(size_t) i] = (feed[0][(size_t) i] + feed[1][(size_t) i]) * 0.5f; fed = want; liveCount = 0; }
-            const int used = resample[0].process (ratio, feed[0].data(), L + done, m); if (nOut > 1) resample[1].process (ratio, feed[1].data(), R + done, m); fed = std::max (0, fed - used); for (auto& f : feed) std::memmove (f.data(), f.data() + used, (size_t) fed * sizeof (float)); done += m;
+            const int used = resample[0].process (ratio, feed[0].data(), L + done, m); if (nOut > 1) resample[1].process (ratio, feed[1].data(), R + done, m); fullLevel (L + done, m); if (nOut > 1) fullLevel (R + done, m); fed = std::max (0, fed - used); for (auto& f : feed) std::memmove (f.data(), f.data() + used, (size_t) fed * sizeof (float)); done += m;
         }
     }
     for (int c = 2; c < nOut; ++c) std::fill_n (out[c], n, 0.f);
