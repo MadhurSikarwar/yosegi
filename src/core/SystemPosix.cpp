@@ -199,7 +199,7 @@ void crashQuietly()
 }
 void forgetCurrentFolder() {} // only Windows looks there
 #if defined (__APPLE__)
-int thisThread() { return 0; } bool letPlay (int) { return true; }
+int thisThread() { return 1; } bool letPlay (int) { return true; }
 #else
 int thisThread() { return (int) syscall (SYS_gettid); }
 /** Threads that RealtimeKit has put first. It asks for a limit in return: one that calculates for a tenth of a second without a pause is told, and for two tenths the kernel ends the program. That would be a plugin that hangs, and nobody should lose a recording by that. So all of them go back to where the others are, and Yosegi deals with the plugin as it always does. */
@@ -217,6 +217,10 @@ static bool askKit (int thread)
     struct sigaction was {}; if (sigaction (SIGXCPU, nullptr, &was) != 0) return false; if (was.sa_handler == SIG_DFL) { struct sigaction s {}; s.sa_handler = tooLong; s.sa_flags = SA_RESTART; sigemptyset (&s.sa_mask); if (sigaction (SIGXCPU, &s, nullptr) != 0) return false; } else if (was.sa_handler != tooLong) return false;
     rlimit most {}; if (getrlimit (RLIMIT_RTTIME, &most) != 0) return false; most.rlim_max = std::min<rlim_t> (most.rlim_max, 200000); most.rlim_cur = std::min<rlim_t> (most.rlim_max / 2, 100000); if (setrlimit (RLIMIT_RTTIME, &most) != 0) return false;
 
+    // It is on the list before it has its rank. Otherwise one that hangs in just that moment would not be found, and the kernel would end the program.
+    for (auto& t : first) if (int id = t; id != 0 && syscall (SYS_sched_getscheduler, id) < 0) t.compare_exchange_strong (id, 0); // those that have ended
+    std::atomic<int>* mine = nullptr; for (auto& t : first) { int none = 0; if (t.compare_exchange_strong (none, thread)) { mine = &t; break; } } if (mine == nullptr) return false;
+
     threads(); Error e; begin (&e); auto* bus = connect (1 /* the one of the system */, &e); bool good = false;
     if (bus != nullptr)
     {
@@ -224,14 +228,13 @@ static bool askKit (int thread)
         if (auto* m = call ("org.freedesktop.RealtimeKit1", "/org/freedesktop/RealtimeKit1", "org.freedesktop.RealtimeKit1", "MakeThreadRealtime")) { if (add (m, 't', &id, 'u', &rank, 0)) if (auto* answer = send (bus, m, 1000, &e)) { good = true; drop (answer); } drop (m); }
         hangUp (bus); leave (bus);
     }
-    forget (&e); for (auto& t : first) if (int id = t; id != 0 && syscall (SYS_sched_getscheduler, id) < 0) t.compare_exchange_strong (id, 0); // those that have ended
-    if (good) for (auto& t : first) { int none = 0; if (t.compare_exchange_strong (none, thread)) break; } return good;
+    forget (&e); if (! good) { int id = thread; mine->compare_exchange_strong (id, 0); } return good;
 }
 bool letPlay (int thread)
 {
     auto isFirst = [thread] { const int how = (int) syscall (SYS_sched_getscheduler, thread) & ~SCHED_RESET_ON_FORK; return how == SCHED_RR || how == SCHED_FIFO; }; if (isFirst()) return true; // JACK sees to its own
     sched_param p {}; p.sched_priority = 20; if (syscall (SYS_sched_setscheduler, thread, SCHED_RR | SCHED_RESET_ON_FORK, &p) == 0) return true;
-    static std::mutex one; const std::lock_guard g (one); static bool never = false; if (! never && askKit (thread) && isFirst()) return true; never = true; /* it will not say anything else the next time */
+    static std::mutex one; const std::lock_guard g (one); static bool never = false, worked = false; if (! never && askKit (thread) && isFirst()) { worked = true; return true; } never = ! worked; /* where it has never worked it will not do so the next time. Where it has, it may only want some time between two requests */
     setpriority (PRIO_PROCESS, (id_t) thread, -11); return false; // this only works where the system allows it to this user
 }
 #endif
@@ -581,10 +584,10 @@ SaveLock::SaveLock (const juce::File& target, int ms)
 }
 SaveLock::~SaveLock() { if (handle) { ::unlink (raw (name.getFullPathName())); os::close (handle); } }
 
-bool onlyMine (const juce::File& folder)
+bool onlyMine (const juce::File& folder, bool alsoOld)
 {
     const auto path = folder.getFullPathName(); if (! folder.isDirectory()) { folder.getParentDirectory().createDirectory(); ::mkdir (raw (path), 0700); }
-    struct stat s {}; if (::stat (raw (path), &s) != 0 || ! S_ISDIR (s.st_mode) || s.st_uid != getuid()) return false; return (s.st_mode & 077) == 0 || ::chmod (raw (path), s.st_mode & 0700) == 0;
+    struct stat s {}; if (::stat (raw (path), &s) != 0 || ! S_ISDIR (s.st_mode) || s.st_uid != getuid()) return false; return (s.st_mode & 077) == 0 || (alsoOld && ::chmod (raw (path), s.st_mode & 0700) == 0);
 }
 bool moveToNew (const juce::File& from, const juce::File& to) { toDisk (from); if (! renameToNew (raw (from.getFullPathName()), raw (to.getFullPathName()))) return false; toDisk (to.getParentDirectory()); return true; }
 juce::uint32 lastFileError() { return (juce::uint32) errno; }

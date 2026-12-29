@@ -257,7 +257,7 @@ TEST ("processes: nobody else can look into Yosegi's folder")
 {
     // It has copies of recordings and recovery copies. The usual rights of a new folder let everybody on the computer read it.
     const auto was = umask (022); const auto d = folder ("mine"), fresh = d.getChildFile ("a/new one"), open = d.getChildFile ("from before"); open.createDirectory(); chmod (open.getFullPathName().toRawUTF8(), 0755); auto rights = [] (const File& f) { struct stat s {}; return ::stat (f.getFullPathName().toRawUTF8(), &s) == 0 ? (int) (s.st_mode & 0777) : -1; };
-    CHECK (onlyMine (fresh) && rights (fresh) == 0700); CHECK (onlyMine (open) && rights (open) == 0700); that (rights (Folders::home()) == 0700, "the real one", String::toHexString (rights (Folders::home())), __LINE__); if (getuid() != 0) CHECK (! onlyMine (File ("/usr"))); umask (was);
+    CHECK (onlyMine (fresh) && rights (fresh) == 0700); CHECK (! onlyMine (open, false) && rights (open) == 0755); CHECK (onlyMine (open) && rights (open) == 0700); that (rights (Folders::home()) == 0700, "the real one", String::toHexString (rights (Folders::home())), __LINE__); if (getuid() != 0) CHECK (! onlyMine (File ("/usr"))); umask (was);
 }
 TEST ("processes: a thread for sound goes first")
 {

@@ -39,7 +39,7 @@ void endNow (int code) { TerminateProcess (GetCurrentProcess(), (UINT) code); st
 void crashQuietly() { SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); }
 void forgetCurrentFolder() { SetDllDirectoryW (L""); }
 void thisThreadPlays() { DWORD i = 0; if (auto* h = AvSetMmThreadCharacteristicsW (L"Pro Audio", &i)) AvSetMmThreadPriority (h, AVRT_PRIORITY_CRITICAL); }
-int thisThread() { return 0; } bool letPlay (int) { return true; }
+int thisThread() { return 1; } bool letPlay (int) { return true; }
 void breathe() { YieldProcessor(); }
 int guard() { return 0; }
 static int judge (unsigned long code) { return code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_BREAKPOINT || code == EXCEPTION_SINGLE_STEP ? 0 /* not one to go on after */ : 1; }
@@ -178,7 +178,7 @@ SaveLock::SaveLock (const juce::File& target, int ms)
 }
 SaveLock::~SaveLock() { if (handle) CloseHandle (handle); }
 
-bool onlyMine (const juce::File& folder) { return folder.createDirectory().wasOk(); }
+bool onlyMine (const juce::File& folder, bool) { return folder.createDirectory().wasOk(); }
 bool moveToNew (const juce::File& from, const juce::File& to) { return MoveFileExW (from.getFullPathName().toWideCharPointer(), to.getFullPathName().toWideCharPointer(), MOVEFILE_WRITE_THROUGH) != FALSE; }
 juce::uint32 lastFileError() { return GetLastError(); }
 /** Gives a new file what the one before had besides its content: when it was made, and who may do what with it, where that does not come from the folder. */
