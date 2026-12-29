@@ -200,13 +200,14 @@ void Engine::setProject (const Project& p)
             n.chain.push_back (std::move (sp)); here += s->dry.len;
         }
         n.outLatency = lat[(size_t) i] = here;
+        std::map<String, std::shared_ptr<Smooth>> sends; // only those that there still are. The master stays for as long as Yosegi runs, and would remember every track that was ever there
         for (int k = 0; k < master; ++k)
         {
-            const auto& f = *all[(size_t) k]; auto add = [&] (bool main, bool pre, double db, std::vector<AutoPoint> points = {}) { const auto key = f.id + ">" + t.id + (main ? "" : "send"); auto& smooth = node->sends[key]; if (! smooth) smooth = std::make_shared<Smooth> (1); n.inputs.push_back ({ place[(size_t) k], pre, main, dbToGain (db), delayFor (key, before - lat[(size_t) k], nextDelays), smooth, std::move (points) }); };
+            const auto& f = *all[(size_t) k]; auto add = [&] (bool main, bool pre, double db, std::vector<AutoPoint> points = {}) { const auto key = f.id + ">" + t.id + (main ? "" : "send"); const auto old = node->sends.find (key); auto smooth = old != node->sends.end() ? old->second : std::make_shared<Smooth> (1); sends[key] = smooth; n.inputs.push_back ({ place[(size_t) k], pre, main, dbToGain (db), delayFor (key, before - lat[(size_t) k], nextDelays), smooth, std::move (points) }); };
             if (outputOf (f) == i && k != i) add (true, false, 0);
             if (t.kind == Track::Kind::bus && k != i) for (auto& s : f.sends) if (s.bus == t.id && ! needs (k, i)) { add (false, s.preFader, s.db, lanePoints (f, "send:" + s.bus)); break; }
         }
-        n.volume = t.volume; n.pan = t.panning; n.mute = lanePoints (t, "mute"); n.inLatency = before; n.inGain = dbToGain (t.inputGainDb); n.volumeDb = t.volumeDb; n.panPos = t.pan; n.audible = audible[(size_t) i]; n.monitor = t.monitor && t.kind == Track::Kind::audio; n.notes = playsNotes (t); n.armed = t.armed; if (n.notes) n.part = midiPart (t); n.input = t.input; n.stereoIn = t.stereoInput;
+        node->sends.swap (sends); n.volume = t.volume; n.pan = t.panning; n.mute = lanePoints (t, "mute"); n.inLatency = before; n.inGain = dbToGain (t.inputGainDb); n.volumeDb = t.volumeDb; n.panPos = t.pan; n.audible = audible[(size_t) i]; n.monitor = t.monitor && t.kind == Track::Kind::audio; n.notes = playsNotes (t); n.armed = t.armed; if (n.notes) n.part = midiPart (t); n.input = t.input; n.stereoIn = t.stereoInput;
         plan->nodes.push_back (std::move (n));
     }
     plan->tempo = TempoMap (p); plan->output = place[(size_t) out]; totalLatency = lat[(size_t) out];

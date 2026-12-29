@@ -12,7 +12,9 @@ String fingerprint (const File& f, const Job& job, bool afresh)
     struct Seen { FileState state; String sha; }; static juce::CriticalSection lock; static std::map<String, Seen> seen; const auto name = f.getFullPathName(); const auto before = stateOf (f);
     if (! afresh) { const juce::ScopedLock l (lock); if (const auto i = seen.find (name); i != seen.end() && i->second.state == before) return i->second.sha; }
     juce::FileInputStream in (f); if (! in.openedOk()) fail ("Cannot open " + name); Sha256 h; std::vector<char> buf (1 << 21); int64 sum = 0; for (;;) { const int n = in.read (buf.data(), (int) buf.size()); if (n <= 0) break; h.add (buf.data(), (size_t) n); sum += n; job.check(); } if (sum < before.size) fail (name + " could not be read to its end"); /* a bad place on the disk, or a network that went away */ const auto sha = h.text();
-    if (stateOf (f) == before) { const juce::ScopedLock l (lock); if (seen.size() > 20000) seen.clear(); seen[name] = { before, sha }; } return sha;
+    if (stateOf (f) == before) { const juce::ScopedLock l (lock); if (seen.size() > 20000) seen.clear(); seen[name] = { before, sha };
+        // Most of what is looked at is gone soon, such as the sound of an export on its way. So each time two others are asked whether they are still there, in turn.
+        static String turn; for (int k = 0; k < 2 && ! seen.empty(); ++k) { auto i = seen.upper_bound (turn); if (i == seen.end()) i = seen.begin(); turn = i->first; if (! File (turn).existsAsFile()) seen.erase (i); } } return sha;
 }
 
 static constexpr int listVersion = 1;
