@@ -13,7 +13,7 @@
 | Separating songs, on a graphics card | NVIDIA: networks tried on a GTX 1660 Ti with random weights. The whole way: BLOCKED BY HARDWARE at GitHub | NVIDIA: IMPLEMENTED BUT UNVERIFIED |
 | Installing, starting, removing | IMPLEMENTED AND VERIFIED, also over older versions | IMPLEMENTED AND VERIFIED on Ubuntu 24.04 and 26.04, Debian 12 and 13, Mint 22, and Fedora with the AppImage |
 | Projects from other systems | IMPLEMENTED AND VERIFIED | IMPLEMENTED AND VERIFIED |
-| Sound in time | No block late in any of 12 sizes, also with every core busy | No block late in any of 12 sizes. [With every core busy](PERFORMANCE.md) some can be |
+| Sound in time | No block late in any of 12 sizes, also with every core busy | No block late in any of 12 sizes. With every core busy the thread that plays needs [a rank](PERFORMANCE.md), which desktops give it |
 | Signed | DEFERRED WITH JUSTIFICATION: needs a certificate that only the owner can get | not usual there |
 | **May it be released?** | **Yes, as a beta, after the six tests by hand** | **Yes, as a beta, after one person has recorded with it** |
 

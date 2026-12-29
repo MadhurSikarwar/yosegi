@@ -1,6 +1,29 @@
-# Is v0.1.0 Beta ready?
+# Is Yosegi ready for its next version?
 
-> **This page is about 0.1.0 Beta for Windows, as it lies in the draft.** What has come since is not in that draft: Linux, macOS, four more models for separating songs, projects that go from one system to another, and the right loudness on a sound card at another rate. [The changelog](../CHANGELOG.md) lists it, [PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md) says how ready each system is, and it should be **0.2.0**: it adds things and changes no project of before. The tag `v0.1.0` stays where it is. Neither tag nor release was made for it.
+As of 30 December 2026, for `main`. **It should be 0.2.0**, for Windows and Linux, both 64 bit. It adds things and changes no project of before.
+
+| | Windows | Linux |
+|---|---|---|
+| The program and its tests | Ready | Ready |
+| Installing, starting, updating, removing | Ready, on clean computers at GitHub | Ready, on six systems at GitHub |
+| Protections in the finished programs | VERIFIED in the files | VERIFIED in the files |
+| Memory and handles that are lost | None known | None known |
+| A signature that says who made it | BLOCKED BY CREDENTIALS. Windows warns before the first start | BLOCKED BY CREDENTIALS. Usual there |
+| Provenance attested by GitHub, checksums | Ready, with the tag | Ready, with the tag |
+| Tried by a person, with a real sound card | **Not yet.** [Six tests](MANUAL-TESTS.md) | **Not yet.** [The part about Linux](MANUAL-TESTS.md#on-linux) |
+| **May it be released?** | **As a beta, after these six tests** | **As a beta, after one person has recorded with it** |
+
+**What stands in the way is in the owner's hands**, in this order: the tests by hand, the version 0.2.0 with its tag, and publishing the draft. A certificate and a key for signing would be good, and need not wait for each other.
+
+**The draft of 0.1.0 must not be published.** It is older than all of this, cannot fetch FFmpeg by itself, and its installer loads libraries that lie beside it ([what was found](SECURITY-ARCHITECTURE.md#what-was-found-in-this-pass)).
+
+The parts: [systems](PLATFORM-COMPATIBILITY.md), [security](SECURITY-ARCHITECTURE.md), [memory](MEMORY-SAFETY.md), [privacy](PRIVACY.md), [parts of others](DEPENDENCIES.md), [speed and size](PERFORMANCE.md), [models](SEPARATION-MODELS.md).
+
+---
+
+# 0.1.0 Beta, for the record
+
+This part is about 0.1.0 for Windows, as it lies in the draft.
 
 The record of the preparation of the first public release: what is done, what was checked, what is missing, and how to publish. It takes over from the last technical check, whose measurements are in the second half of this page.
 

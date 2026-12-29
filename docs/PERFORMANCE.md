@@ -11,16 +11,17 @@ Eight tracks with an EQ, a compressor and a reverb each, a bus, and a multiband 
 | | 44.1 kHz, 128 | 48 kHz, 128 | 48 kHz, 256 | 48 kHz, 512 | 96 kHz, 256 | Late in all 12 sizes |
 |---|---|---|---|---|---|---|
 | A block lasts | 2.90 | 2.67 | 5.33 | 10.67 | 2.67 | |
-| Here: middle / 99 % / longest | 0.35 / 0.75 / 0.82 | 0.32 / 0.75 / 0.91 | 0.66 / 1.36 / 1.42 | 1.11 / 2.17 / 2.34 | 0.58 / 1.33 / 1.56 | 0 |
+| Windows, here: middle / 99 % / longest | 0.25 / 0.76 / 0.87 | 0.39 / 0.77 / 0.83 | 0.72 / 1.32 / 1.39 | 1.05 / 1.94 / 2.26 | 0.52 / 1.37 / 1.72 | 0 |
+| The same before Control Flow Guard | 0.35 / 0.75 / 0.82 | 0.32 / 0.75 / 0.91 | 0.66 / 1.36 / 1.42 | 1.11 / 2.17 / 2.34 | 0.58 / 1.33 / 1.56 | 0 |
 | Linux, GitHub | 0.14 / 0.18 / 0.20 | 0.14 / 0.15 / 0.19 | 0.28 / 0.31 / 0.32 | 0.53 / 0.56 / 0.58 | 0.27 / 0.31 / 0.37 | 0 |
 | Apple Mac, GitHub | 0.29 / 0.60 / 1.61 | 0.18 / 0.47 / 3.06 | 0.30 / 1.01 / 1.69 | 0.55 / 2.00 / 7.29 | 0.36 / 1.67 / 3.25 | 14 of 16,529 |
 | Intel Mac, GitHub | 0.20 / 0.32 / 0.37 | 0.22 / 0.34 / 0.41 | 0.39 / 0.57 / 0.60 | 0.73 / 1.12 / 1.14 | 0.39 / 0.99 / 6.81 | 15 of 16,529 |
 
 The table shows one run, and the Macs differ from run to run. In a later one 8 blocks came late on the Apple Mac. On the one with Intel it was 233, all of them at 96 kHz with 64 or 128 frames, with single waits of up to 19 ms. There the test failed, and its limit was left as it is.
 
-It takes 9 to 16 % of one core here at 44.1 and 48 kHz, 23 to 30 % at 96 kHz, and no block is late even when every core is kept busy by something else.
+It takes 9 to 20 % of one core here at 44.1 and 48 kHz, 19 to 30 % at 96 kHz, and no block is late even when every core is kept busy by something else.
 
-**On Linux that is not certain.** On GitHub, with every core kept busy by something else, 7 of 8 sizes missed their limit in [one run](https://github.com/MadhurSikarwar/yosegi/actions/runs/52580229709) (more than one block in a hundred took longer than it lasts), and none did in the two runs before. With nothing else going on, no block was late in any of them. Yosegi asks Linux to let the thread that plays go first, and does without when the system does not allow that to this user. That is the likely reason, but it was not proven for that run. Until now the page of a run left these rows out, and now it shows them. Whoever hears gaps while the computer is busy can allow it with a line for `rtprio` in `/etc/security/limits.d`. Some systems have a group for this, such as `realtime` or `audio`.
+**On Linux the thread that plays had no rank until 30 December 2026.** JUCE sets one on Windows and none on Linux, so whatever else was busy could make sound late: on GitHub, with every core kept busy, 7 of 8 sizes missed their limit in [one run](https://github.com/MadhurSikarwar/yosegi/actions/runs/52580229709). Now Yosegi puts that thread first. The system may allow it to a user by itself (`rtprio` in `/etc/security/limits.d`). If not, Yosegi asks RealtimeKit, as PipeWire and Firefox do, which desktops have and which needs no setting. A plugin that hangs does not bring the program down by that: after a tenth of a second without a pause the thread goes back to where the others are. In [the run that compared both](https://github.com/MadhurSikarwar/yosegi/actions/runs/52605615595), with every core kept busy, the longest wait of each of the 8 sizes adds up to 18.1 ms without the rank and 4.5 ms with it. One block of 8092 was late without. Both ways of getting it were tried there, and also that a thread that hangs is set back.
 
 The thread that plays takes no memory, waits for no lock, opens no file and starts nothing. A test watches that. Separating songs, exporting, waveforms and spectrograms run elsewhere, and separating lets everything else go first.
 
@@ -44,8 +45,8 @@ Handing a block to another process and getting it back takes this long, in milli
 
 | | Size |
 |---|---|
-| Yosegi.exe | 10.5 MB |
-| The installer for Windows | 12.4 MB. It was about 12 MB before the new models, because it brings none along |
+| Yosegi.exe | 10.6 MB. The protections of 30 December 2026 took 0.13 of it |
+| The installer for Windows | 12.6 MB. It brings no model along |
 | The two packages for Linux, with FFmpeg | 56 MB together |
 | The package for the Mac, for both kinds, with FFmpeg | 62 MB |
 | FFmpeg on Windows, downloaded by the installer | 264 MB to download |

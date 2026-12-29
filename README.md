@@ -317,6 +317,8 @@ A project or a recording may come from anybody, so neither is trusted.
 
 **A plugin is not in a sandbox.** Inside Yosegi or in its own process, it can do whatever you can do. The process of its own protects against faults and not against bad intent.
 
+[docs/SECURITY-ARCHITECTURE.md](docs/SECURITY-ARCHITECTURE.md) has the whole picture, with what is not protected. [docs/PRIVACY.md](docs/PRIVACY.md) says when Yosegi goes online, and what it keeps on your computer. Nothing is encrypted by Yosegi.
+
 ## Tests
 
 ```powershell
@@ -333,11 +335,12 @@ They end up in `yosegi_tests_artefacts\Release` and `yosegi_window_tests_artefac
 | `yosegi_tests stress` | An hour of sound from import to export, with time, memory and disk |
 | `yosegi_window_tests` | Drives the real interface with a simulated sound card, and leaves pictures in `window-output` |
 | `yosegi_window_tests recording,takes` | Only the groups that are named |
+| `yosegi_window_tests cycles` | Each kind of work many times over, and counts what stays behind: memory, handles, threads, programs |
 | `yosegi_window_tests endurance` | What people do for hours, round after round, with limits for memory, handles, threads and late blocks |
 
 The tests download nothing. Where Demucs is installed, the real one is tried only with models that are there already, or when `YOSEGI_TEST_DOWNLOADS` is 1.
 
-[GitHub checks what is pushed to `main`](https://github.com/MadhurSikarwar/yosegi/actions) in nine jobs: all tests, two builds that have to be the same to the last bit, installing and upgrading, AddressSanitizer, UBSan, a fuzzer, ThreadSanitizer on Linux, the scripts for the extras, and the compiler's own analysis.
+[GitHub checks what is pushed to `main`](https://github.com/MadhurSikarwar/yosegi/actions) for Windows in nine jobs: all tests, two builds that have to be the same to the last bit, installing and upgrading, AddressSanitizer, UBSan, a fuzzer, ThreadSanitizer, the scripts for the extras, and the compiler's own analysis. [For Linux](.github/workflows/linux.yml) it runs all tests, looks for memory that is lost, and installs the packages on six systems. [Every week](.github/workflows/long.yml) come tests that take hours.
 
 [docs/FIDELITY.md](docs/FIDELITY.md) has the measurements. Among them: a mix without effects leaves the samples as they are, and playing gives the same bits as exporting.
 
@@ -393,6 +396,12 @@ The version is 0.1.0.
 | Page | What it answers |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How does it work inside, and why like that? |
+| [PRIVACY.md](docs/PRIVACY.md) | What happens to my recordings, and when does Yosegi go online? |
+| [SECURITY-ARCHITECTURE.md](docs/SECURITY-ARCHITECTURE.md) | What protects whom from what, and what does not? |
+| [MEMORY-SAFETY.md](docs/MEMORY-SAFETY.md) | How is it kept from losing memory, and what was found? |
+| [PLATFORM-COMPATIBILITY.md](docs/PLATFORM-COMPATIBILITY.md) | Which systems does it run on, and how well? |
+| [PERFORMANCE.md](docs/PERFORMANCE.md) | How quick is it, and what does it take? |
+| [SEPARATION-MODELS.md](docs/SEPARATION-MODELS.md), [benchmarks](docs/SEPARATION-BENCHMARKS.md) | Which networks separate songs, and how well? |
 | [PLUGINS.md](docs/PLUGINS.md) | What can a faulty plugin do, and what does its own process cost? |
 | [FIDELITY.md](docs/FIDELITY.md) | What happens to sound on its way through? |
 | [RELEASE-READINESS.md](docs/RELEASE-READINESS.md) | What was tested before the beta, and what was not? |
@@ -401,6 +410,8 @@ The version is 0.1.0.
 | [MANUAL-TESTS.md](docs/MANUAL-TESTS.md) | What can only a person with the hardware try? |
 | [RELEASE.md](docs/RELEASE.md) | What does a release take, and how does signing work? |
 | [THIRD-PARTY.md](docs/THIRD-PARTY.md) | What is Yosegi made of, under which licences, and what follows from them? |
+| [DEPENDENCIES.md](docs/DEPENDENCIES.md) | How do those parts get here, and who looks after them? |
+| [ENCRYPTION-PLAN.md](docs/ENCRYPTION-PLAN.md) | Why is nothing encrypted, and how could it be? |
 | [HARDENING.md](docs/HARDENING.md), [2](docs/HARDENING-2.md), [3](docs/HARDENING-3.md), [4](docs/HARDENING-4.md) | What was found in four reviews, and what remains? |
 
 ## Licences

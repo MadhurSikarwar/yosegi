@@ -16,10 +16,23 @@ What the workflow does, in jobs of their own:
 | `ready` | Stops when the tag is not the version, the commit is not on `main`, CI has not passed for it, the text of the release is missing or names no limitations, a part or its licence is not listed, or there is no `LICENSE` | Read |
 | `build` | Builds the programs | Read. It cannot sign or publish |
 | `package` | Packs what was built and builds nothing itself. Signs, if a service is set up. Runs `verify.ps1`. Has GitHub attest which commit and run the file comes from, and what is in it | Ask GitHub for its word on which run this is. Waits for the owner if the environment `release` asks for that |
+| `linux`, `linux-word` | Build and try the two packages for Linux as for every push (`linux.yml`), without the right to sign or publish. Then compare the checksums, put the source of FFmpeg beside them (`ffmpeg-sources.tar`, which the GPL asks for), sign if there is a key, and have GitHub attest where they come from | Read, and the same as `package` |
 | `tried` | Takes the finished files to a computer that has never seen them, checks and installs them, starts Yosegi without FFmpeg, has it installed, starts Yosegi again, and removes it. Then once without a connection, and once with the buttons of the real window, from **Install** to **Open Yosegi**, with separating songs ticked, and separates one with what was installed (`tests/separation.ps1`) (`tests/released.ps1`) | Read |
 | `draft` | Compares the checksum once more and makes the draft, with the checksum in its text | Write releases |
 
-The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `sbom.cdx.json` with every part, `THIRD-PARTY.md`, which says what each part is and under which terms, `LICENCES.txt` with the texts, and `LICENSE`, the licence of Yosegi itself. `scripts/licences.py` writes `LICENCES.txt` from the sources, and the installer puts both beside the program.
+The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `Yosegi-Linux.deb` and `Yosegi-Linux.AppImage` with theirs, `ffmpeg-sources.tar`, `sbom.cdx.json` with every part, `THIRD-PARTY.md`, which says what each part is and under which terms, `LICENCES.txt` with the texts, and `LICENSE`, the licence of Yosegi itself. `scripts/licences.py` writes `LICENCES.txt` from the sources, and the installer puts both beside the program.
+
+**A key for Linux.** Packages for Linux are signed with GPG, so that people can see who made them. The owner makes a key once, on their own computer, and keeps a copy of it in a safe place:
+
+```bash
+gpg --quick-generate-key "Madhur Sikarwar (Yosegi)" ed25519 sign 3y
+gpg --armor --export-secret-keys "Yosegi"      # the secret YOSEGI_GPG_KEY, in the environment "release" on GitHub, and nowhere else
+gpg --armor --export "Yosegi" > yosegi.asc     # for everybody, into the repository
+```
+
+`scripts/sign-linux.sh` does the rest. Without a key nothing is signed, and the text of the release says so. The workflow tries the way itself each time with a key that it throws away.
+
+**Files for reading a crash** (`symbols-Windows`, `symbols-Linux`) are kept for 90 days with the run, and are in no package. For a release that people have, download them once and keep them.
 
 **It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*` or `release-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those three have never run, because they need a tag, and a service for the first one.
 

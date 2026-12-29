@@ -11,6 +11,10 @@ All versions that people have got, the newest first. Versions follow [Semantic V
 - Everything in the window says what it is for when the pointer rests on it.
 - A sound card at another rate than the project made everything 0.09 dB too quiet, and a microphone that is heard 0.17 dB. Both are right now.
 - A file that is being saved is without a name for a shorter moment on Linux.
+- **Linux: the sound goes before everything else.** Until now it had to wait whenever the computer was busy.
+- **Yosegi no longer grows with what you do.** A little memory stayed behind for each removed track and for each edit, export and recording.
+- **Harder to misuse**: calls and copies are checked, the installer takes libraries only from Windows, whatever lies beside it in the folder for downloads, and a plugin does not get one from the folder of a project. On Linux nobody else can look into Yosegi's folder. [What protects whom from what](docs/SECURITY-ARCHITECTURE.md).
+- [What Yosegi does with your recordings, and when it goes online](docs/PRIVACY.md) is written down.
 
 ## 0.1.0 Beta, not published yet
 

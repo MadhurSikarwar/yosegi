@@ -1,0 +1,81 @@
+# Memory, and everything else that has to be given back
+
+How Yosegi is kept from reading and writing where it should not, and from losing a little with everything that it does. **None of this proves that there is no such fault left.** It says what was looked for, with what, and what came out.
+
+## Who owns what
+
+- **One owner for each thing**, and it goes with its owner: `std::unique_ptr`, `juce::OwnedArray`, members. In all of `src` one class deletes by hand, `Handover` in `core/Realtime.h`, whose purpose is just that.
+- **Tracks are shared and never changed** once they are published (`shared_ptr<const Track>`). Nothing in there points back, so there are no circles that keep each other alive.
+- **The thread that plays owns nothing.** It gets a finished plan through one pointer and hands the old one back. Whoever made it frees it. That thread takes no memory and gives none back, waits for no lock, opens no file. A test counts that under Linux (`tests/race/calm.cpp`) and finds none.
+- **What comes later asks first.** A job that ends when its window is gone finds that out by a `SafePointer` or a token of life, and does nothing.
+- **At the end** jobs are stopped, then the window goes, then the session with sound and plugins. A plugin that hangs does not hold that up.
+
+## What watches
+
+| | Finds | Where | How often |
+|---|---|---|---|
+| AddressSanitizer | Access outside of memory, or to what was given back | Windows: engine and window. Linux: engine and window, also a stack that is gone | Each change |
+| LeakSanitizer | Memory that nothing points to any more, at the end of each program | Linux: engine and window. **New** | Each change |
+| UBSan | Calculations that have no result | Windows: engine. Linux: the parts that play | Each change |
+| ThreadSanitizer | Two threads at the same memory | Linux: engine, player, sound card side, jobs, plugins outside | Each change |
+| Memcheck | Values that nobody has set | Linux: what reads files of others, and what hands memory around. **New** | Every week |
+| `yosegi_window_tests cycles` | **Whatever grows with each round** of one kind of work: pieces of memory, bytes, handles, threads, windows, programs. **New** | Windows and Linux | Each change, and ten times as long every week |
+| `yosegi_window_tests endurance` | The same for everything at once, while a song plays | Windows and Linux | The same |
+| A fuzzer | Projects that bring the reader down | Windows | Ten minutes for each change |
+| `tracemalloc` | What the Python helper keeps from song to song | Windows. **New** | Each change |
+
+The two that look for losses are tried themselves: a leak that is made on purpose has to be found.
+
+**Nothing is hidden.** `tests/lsan.txt` and `tests/valgrind.txt` would name each exception with its owner and reason.
+
+## How `cycles` counts
+
+Every kind of work is done many times by itself, so what is lost has a name. Before each count the project is empty again. Letters that were drawn once, lists and the like come with the first rounds, so counting starts after a quarter. The rest is counted in two halves, and the smaller one counts: Windows and its drivers keep something now and then, and a real loss does not leave out half of the rounds.
+
+On Windows every single piece on the heap is counted, so a loss of 16 bytes for each round shows. `YOSEGI_CYCLES_TELL=1` prints what the pieces look like. That led to each of the finds below.
+
+### What came out
+
+On Windows 11 here, on 30 December 2026. What is left after each round:
+
+| Work | Rounds | Before the repairs | Now |
+|---|---|---|---|
+| Projects opened | 62 | not told apart from the driver, see below | **0** |
+| Recordings imported and removed | 38 | the same | **0** |
+| Effects added and removed | 126 | less than 1 | **0** |
+| Tracks and clips added and removed | 126 | **3 pieces, 150 bytes** (tracks alone) | **0** |
+| Steps undone and redone | 250 | less than 1 | **0** |
+| Spectrograms drawn | 38 | the same as for projects | **0** |
+| Exports finished and stopped | 30 | **2 pieces** | **0** |
+| Separations stopped | 20 | the same | **0** |
+| Sound cards changed | 30 | the same | **0** |
+| Recordings made | 38 | **8 pieces, 1300 bytes** | **0** |
+| Plugins inside | 112 | 0 pieces, **half a handle** | **0** |
+| Plugins in processes of their own | 46 | the same | **0** |
+| Their windows, both ways | 38, 14 | the same | **0** |
+| The whole window opened and closed | 14 | the same | **0** |
+
+Handles, threads, windows and programs: none more in any row.
+
+## What was found and repaired
+
+| Severity | Where | What | Why | |
+|---|---|---|---|---|
+| Medium | `core/Engine.cpp` | About 130 bytes for each track that was ever removed | The master remembered the level of every connection that it ever had, and the master stays for as long as Yosegi runs | FIXED AND VERIFIED, `cycles` |
+| Medium | `core/Pcm.cpp` | About 400 bytes for each sound that was ever opened: every edit, export and recording makes new ones | The table of open sounds kept the names of closed ones | FIXED AND VERIFIED, `cycles` |
+| Low | `core/Cache.cpp` | About 300 bytes for each file that was ever looked at, up to 20,000 files | Checksums of temporary files were kept after those were gone. It had an end, at about 6 MB. For files outside of Yosegi's folder it is still so, on purpose: asking for them could mean to wait for a drive of the network | FIXED AND VERIFIED, `cycles` |
+| None | The test plugin | One handle for each time that it was loaded | It did not let go of the memory that it shares with the tests. Not a part of Yosegi | FIXED AND VERIFIED |
+
+None of them reached much in an evening: a few hundred kilobytes. All of them would have gone on for ever.
+
+## What is not ours
+
+| Whose | What | How that is known |
+|---|---|---|
+| The driver of NVIDIA (`nvwgf2umx.dll`), on this computer | 184 bytes for each thread that any program with a window starts | The stack of each piece that stayed ends in that library. 200 threads that do nothing leave 200 such pieces, both times. `cycles` tries that first, says so, and leaves out pieces of just that size |
+
+## What was not done
+
+- **Application Verifier and Windows Performance Recorder.** Both need administrator rights here. AddressSanitizer finds what the first one would, and `cycles` counts what the second one would show.
+- **Memory of graphics cards.** The helper gives it back after each part and ends after each song, so nothing can add up from song to song. It was not measured over many songs, because no computer at GitHub has a card, and the models are not on this one.
+- **Real sound cards and bought plugins** for hours. That takes hands: [MANUAL-TESTS.md](MANUAL-TESTS.md).
