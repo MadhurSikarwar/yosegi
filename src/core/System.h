@@ -47,8 +47,14 @@ void letToFront (Handle process);
 [[noreturn]] void endNow (int code);
 /** From now on this program ends without a message when it crashes, because nobody is there to read one. */
 void crashQuietly();
+/** From now on libraries that a plugin asks for by name are not looked for in the current folder. Windows does that, and whoever opens a project by a double click works in the folder of that project, which may come from anybody. */
+void forgetCurrentFolder();
 /** This thread makes sound that somebody listens to, so it goes before everything else. */
 void thisThreadPlays();
+/** The number of this thread, for letPlay. 0 on Windows, where JUCE and the driver give the thread of a sound card its rank themselves. */
+int thisThread();
+/** Lets a thread of this program that makes sound go before everything else. False when the system does not allow that to this user. It may ask another program and take some milliseconds, so it is not for a thread that a sound card waits for. */
+bool letPlay (int thread);
 /** The small program that ends what Yosegi has started if Yosegi itself is ended the hard way. It stays as long as Yosegi does. 0 when there is none, as always on Windows, which does that itself. */
 int guard();
 /** Gives the processor a moment, for a loop that watches for something. */
@@ -164,6 +170,8 @@ inline std::atomic<juce::int64> testFree { -1 }; juce::int64 freeRoom (const juc
 
 /** Reads all of a file as it is at one moment. JUCE asks for its size by name, so a file that is replaced meanwhile would be cut off. Returns 0, or what Windows says is wrong; 223 (too large) above `most` bytes. */
 juce::uint32 readWhole (const juce::File&, juce::MemoryBlock&, juce::int64 most);
+/** Makes a folder that only this user can look into, or makes one that is there like that. On Windows the folders of a user are so from the beginning. False when it could not be done, or when it belongs to somebody else. */
+bool onlyMine (const juce::File& folder);
 /** Gives a file its final name, and fails when something with that name is already there. */
 bool moveToNew (const juce::File& from, const juce::File& to);
 /** Puts a finished file in the place of another in one step, so that there is always a whole one, whenever the program or the computer stops. Tries again while a virus scanner or a cloud folder holds it. Returns 0, or what Windows says is wrong. */

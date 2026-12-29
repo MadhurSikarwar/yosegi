@@ -5,7 +5,10 @@
 #if JUCE_WINDOWS
  #include <windows.h>
 #else
+ #include <sched.h>
  #include <sys/mman.h>
+ #include <sys/resource.h>
+ #include <sys/stat.h>
 #endif
 
 using namespace yosegi;
@@ -239,3 +242,28 @@ TEST ("processes: limits that belong to one call")
     // One line without an end is cut into pieces, and the text that comes back is the end of it.
     { size_t longest = 0; const auto text = runTool (longLine(), {}, [&] (const String& l) { longest = std::max (longest, l.getNumBytesAsUTF8()); }); that (longest <= (1 << 20) + 1 && text.endsWith ("END") && text.length() < 1 << 19, "a line without an end", String ((int) longest) + ", " + String (text.length()), __LINE__); }
 }
+#if JUCE_WINDOWS
+TEST ("processes: libraries are not taken from the current folder")
+{
+    // Whoever opens a project by a double click works in its folder. A plugin that asks for a library by name must not get one that lies there.
+    const auto d = folder ("planted"), was = File::getCurrentWorkingDirectory(); const String name = "yosegi-planted.dll"; File::getSpecialLocation (File::windowsSystemDirectory).getChildFile ("version.dll").copyFileTo (d.getChildFile (name));
+    struct Back { File to; ~Back() { to.setAsCurrentWorkingDirectory(); SetDllDirectoryW (nullptr); } } back { was }; d.setAsCurrentWorkingDirectory();
+    { juce::DynamicLibrary l; that (l.open (name), "Windows does look there, or this test says nothing", {}, __LINE__); }
+    os::forgetCurrentFolder(); { juce::DynamicLibrary l; that (! l.open (name), "and does not any more", {}, __LINE__); } { juce::DynamicLibrary l; that (l.open (d.getChildFile (name).getFullPathName()), "a plugin itself is still found by its whole path", {}, __LINE__); }
+}
+#endif
+#if ! JUCE_WINDOWS
+TEST ("processes: nobody else can look into Yosegi's folder")
+{
+    // It has copies of recordings and recovery copies. The usual rights of a new folder let everybody on the computer read it.
+    const auto was = umask (022); const auto d = folder ("mine"), fresh = d.getChildFile ("a/new one"), open = d.getChildFile ("from before"); open.createDirectory(); chmod (open.getFullPathName().toRawUTF8(), 0755); auto rights = [] (const File& f) { struct stat s {}; return ::stat (f.getFullPathName().toRawUTF8(), &s) == 0 ? (int) (s.st_mode & 0777) : -1; };
+    CHECK (onlyMine (fresh) && rights (fresh) == 0700); CHECK (onlyMine (open) && rights (open) == 0700); that (rights (Folders::home()) == 0700, "the real one", String::toHexString (rights (Folders::home())), __LINE__); if (getuid() != 0) CHECK (! onlyMine (File ("/usr"))); umask (was);
+}
+TEST ("processes: a thread for sound goes first")
+{
+    // Whether it may is up to the system. What letPlay says about that has to be true, and one that hangs must not take the program with it.
+    std::atomic<bool> end { false }, says { false }; std::atomic<int> how { -1 }, later { -1 }; std::thread t ([&] { says = os::letPlay (os::thisThread()); how = sched_getscheduler (0) & ~SCHED_RESET_ON_FORK; if (says) { rlimit r {}; getrlimit (RLIMIT_RTTIME, &r); if (r.rlim_cur != RLIM_INFINITY) { const auto from = now(); while (now() - from < 400) {} } } later = sched_getscheduler (0) & ~SCHED_RESET_ON_FORK; }); t.join();
+    printf ("     %s\n", ! says ? "this system does not let anybody do that" : later == how ? "allowed by the system itself" : "allowed by RealtimeKit, and taken back after a tenth of a second without a pause"); that (says == (how == SCHED_RR), "it is as it says", String (how), __LINE__);
+    if (const auto want = juce::SystemStats::getEnvironmentVariable ("YOSEGI_NEED_RANK", {}); want.isNotEmpty()) that (says && (want == "kit") == (later != how), "the way that is there was taken", want, __LINE__);
+}
+#endif

@@ -12,7 +12,7 @@ Job Job::part (double lo, double hi, const String& what) const { return { [f = p
 
 juce::File Folders::home()
 {
-    static const auto f = [] { const auto env = juce::SystemStats::getEnvironmentVariable ("YOSEGI_HOME", {}); auto d = env.isNotEmpty() ? juce::File (env) : juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".yosegi"); d.createDirectory(); return d; }(); return f;
+    static const auto f = [] { const auto env = juce::SystemStats::getEnvironmentVariable ("YOSEGI_HOME", {}); auto d = env.isNotEmpty() ? juce::File (env) : juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".yosegi"); onlyMine (d); /* copies of recordings lie in there, and what is not saved yet */ return d; }(); return f;
 }
 
 /** A folder with a lock that Windows lets go of when the program ends, however it ends. The thread that holds it lives as long as the program. */

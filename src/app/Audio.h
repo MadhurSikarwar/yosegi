@@ -56,6 +56,8 @@ public:
     /** Makes sure at least this many inputs are open. */
     String openInputs (int count);
 
+    /** Whether the thread of the sound card goes before everything else. On Linux that is up to the system, and it is known a moment after the card was opened. */
+    bool playsFirst() const { return before; }
     /** What has become of the sound card since this was asked last. */
     struct CardNews
     {
@@ -118,7 +120,7 @@ private:
     struct Recorder { std::vector<Writer> writers; Performance performance; bool notes = false; String card; double rate = 48000; int outDelay = 0, inDelay = 0; /* as they were when it began. When it ends the card may be gone */ };
     struct Scene { Player* play = nullptr; double rate = 48000; std::shared_ptr<const TempoMap> tempo = std::make_shared<TempoMap>(); std::shared_ptr<const PcmFile> preview, reference; int64 previewFrom = 0, previewEnd = 0; int previewId = 0; std::shared_ptr<Recorder> recorder; };
     Handover<Scene> scenes; Scene wanted; /* as it was given last, for the thread of the window */ template <typename F> void change (F&& f) { f (wanted); scenes.give (std::make_unique<Scene> (wanted)); } void settle(); const Scene& adopt();
-    std::atomic<bool> working { false }; /* the thread of the sound card is in the callback right now */
+    std::atomic<bool> working { false }; /* the thread of the sound card is in the callback right now */ std::atomic<int> player_ { 0 }; /* its number, as soon as it has come here */ int raised = 0; /* the last one that was put first */ std::atomic<bool> before { false };
     std::atomic<juce::uint32> asked { 0 }, period { 0 }; /* when the sound card asked last, and for how many milliseconds */ bool asking() const { const auto t = asked.load(); return t != 0 && juce::Time::getMillisecondCounter() - t < 100 + 3 * period; }
 
     Plugins& plugins; std::unique_ptr<Engine> eng; std::unique_ptr<Player> play; std::mutex prefetchLock; double projectRate = 48000; std::atomic<double> deviceRate { 48000 }; std::atomic<int> outputDelay { 0 }; /* of the device, in its samples */ juce::TimeSliceThread disk { "Yosegi recording" };

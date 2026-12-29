@@ -44,6 +44,7 @@ public:
     bool moreThanOneInstanceAllowed() override { return looks() || hosts(); } // the one that only looks at a plugin, or runs one, is nobody's window
     void initialise (const String& args) override
     {
+        os::forgetCurrentFolder();
         if (looks()) { juce::MessageManager::callAsync ([q = juce::File (args.fromFirstOccurrenceOf (lookAtPluginSwitch, false, false).trim().unquoted())] { os::endNow (lookAtPlugin (q)); }); return; }
         if (hosts()) { hostPlugin (args.fromFirstOccurrenceOf (pluginHostSwitch, false, false).trim()); return; }
         juce::LookAndFeel::setDefaultLookAndFeel (&look); clearTemporary(); // left over only after a crash

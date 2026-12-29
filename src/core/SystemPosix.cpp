@@ -27,6 +27,7 @@
  #include <sys/time.h>
  #include <TargetConditionals.h>
 #else
+ #include <dlfcn.h>
  #include <elf.h>
  #include <linux/audit.h>
  #include <linux/filter.h>
@@ -196,13 +197,51 @@ void crashQuietly()
     task_set_exception_ports (mach_task_self(), EXC_MASK_CRASH | EXC_MASK_BAD_ACCESS | EXC_MASK_BAD_INSTRUCTION | EXC_MASK_ARITHMETIC | EXC_MASK_SOFTWARE | EXC_MASK_BREAKPOINT, MACH_PORT_NULL, EXCEPTION_DEFAULT, THREAD_STATE_NONE);
    #endif
 }
+void forgetCurrentFolder() {} // only Windows looks there
+#if defined (__APPLE__)
+int thisThread() { return 0; } bool letPlay (int) { return true; }
+#else
+int thisThread() { return (int) syscall (SYS_gettid); }
+/** Threads that RealtimeKit has put first. It asks for a limit in return: one that calculates for a tenth of a second without a pause is told, and for two tenths the kernel ends the program. That would be a plugin that hangs, and nobody should lose a recording by that. So all of them go back to where the others are, and Yosegi deals with the plugin as it always does. */
+static std::array<std::atomic<int>, 64> first {};
+static void tooLong (int) { const int e = errno; const sched_param none {}; for (auto& t : first) if (const int id = t.exchange (0)) syscall (SYS_sched_setscheduler, id, SCHED_OTHER | SCHED_RESET_ON_FORK, &none); errno = e; }
+/** Asks RealtimeKit, which desktops have for just this. Whoever sits at the computer needs no right and no setting for it. The library for talking to it is only looked for here, so Yosegi starts without it as well. */
+static bool askKit (int thread)
+{
+    struct Error { const char* name; const char* message; unsigned bits; void* more; }; static_assert (sizeof (Error) == 32); // as DBusError is laid out on 64 bit
+    static auto* const lib = dlopen ("libdbus-1.so.3", RTLD_NOW | RTLD_LOCAL); if (lib == nullptr) return false; bool all = true; auto get = [&all] (auto& f, const char* n) { f = reinterpret_cast<std::remove_reference_t<decltype (f)>> (dlsym (lib, n)); all = all && f != nullptr; };
+    int (*threads)(); void (*begin)(Error*); void (*forget)(Error*); void* (*connect)(int, Error*); void (*stay)(void*, unsigned); void* (*call)(const char*, const char*, const char*, const char*); unsigned (*add)(void*, int, ...); void* (*send)(void*, void*, int, Error*); void (*drop)(void*); void (*hangUp)(void*); void (*leave)(void*);
+    get (threads, "dbus_threads_init_default"); get (begin, "dbus_error_init"); get (forget, "dbus_error_free"); get (connect, "dbus_bus_get_private"); get (stay, "dbus_connection_set_exit_on_disconnect"); get (call, "dbus_message_new_method_call"); get (add, "dbus_message_append_args"); get (send, "dbus_connection_send_with_reply_and_block"); get (drop, "dbus_message_unref"); get (hangUp, "dbus_connection_close"); get (leave, "dbus_connection_unref"); if (! all) return false;
+
+    // First the limit that it wants, and what happens when it is reached.
+    struct sigaction was {}; if (sigaction (SIGXCPU, nullptr, &was) != 0) return false; if (was.sa_handler == SIG_DFL) { struct sigaction s {}; s.sa_handler = tooLong; s.sa_flags = SA_RESTART; sigemptyset (&s.sa_mask); if (sigaction (SIGXCPU, &s, nullptr) != 0) return false; } else if (was.sa_handler != tooLong) return false;
+    rlimit most {}; if (getrlimit (RLIMIT_RTTIME, &most) != 0) return false; most.rlim_max = std::min<rlim_t> (most.rlim_max, 200000); most.rlim_cur = std::min<rlim_t> (most.rlim_max / 2, 100000); if (setrlimit (RLIMIT_RTTIME, &most) != 0) return false;
+
+    threads(); Error e; begin (&e); auto* bus = connect (1 /* the one of the system */, &e); bool good = false;
+    if (bus != nullptr)
+    {
+        stay (bus, 0); const juce::uint64 id = (juce::uint64) thread; const juce::uint32 rank = 15; // behind the sound server, which has 20 or more
+        if (auto* m = call ("org.freedesktop.RealtimeKit1", "/org/freedesktop/RealtimeKit1", "org.freedesktop.RealtimeKit1", "MakeThreadRealtime")) { if (add (m, 't', &id, 'u', &rank, 0)) if (auto* answer = send (bus, m, 1000, &e)) { good = true; drop (answer); } drop (m); }
+        hangUp (bus); leave (bus);
+    }
+    forget (&e); for (auto& t : first) if (int id = t; id != 0 && syscall (SYS_sched_getscheduler, id) < 0) t.compare_exchange_strong (id, 0); // those that have ended
+    if (good) for (auto& t : first) { int none = 0; if (t.compare_exchange_strong (none, thread)) break; } return good;
+}
+bool letPlay (int thread)
+{
+    auto isFirst = [thread] { const int how = (int) syscall (SYS_sched_getscheduler, thread) & ~SCHED_RESET_ON_FORK; return how == SCHED_RR || how == SCHED_FIFO; }; if (isFirst()) return true; // JACK sees to its own
+    sched_param p {}; p.sched_priority = 20; if (syscall (SYS_sched_setscheduler, thread, SCHED_RR | SCHED_RESET_ON_FORK, &p) == 0) return true;
+    static std::mutex one; const std::lock_guard g (one); static bool never = false; if (! never && askKit (thread) && isFirst()) return true; never = true; /* it will not say anything else the next time */
+    setpriority (PRIO_PROCESS, (id_t) thread, -11); return false; // this only works where the system allows it to this user
+}
+#endif
 void thisThreadPlays()
 {
    #if defined (__APPLE__)
     mach_timebase_info_data_t b {}; mach_timebase_info (&b); auto ticks = [&] (double s) { return (uint32_t) (s * 1e9 * b.denom / b.numer); };
     thread_time_constraint_policy_data_t p { ticks (0.0029), ticks (0.0010), ticks (0.0026), 1 }; thread_policy_set (pthread_mach_thread_np (pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t) &p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
    #else
-    sched_param p {}; p.sched_priority = 20; if (pthread_setschedparam (pthread_self(), SCHED_RR | SCHED_RESET_ON_FORK, &p) != 0) setpriority (PRIO_PROCESS, (id_t) syscall (SYS_gettid), -11); // both only work where the system allows it to this user
+    letPlay (thisThread());
    #endif
 }
 static std::atomic<int> guardId { 0 }; int guard() { return guardId; }
@@ -542,6 +581,11 @@ SaveLock::SaveLock (const juce::File& target, int ms)
 }
 SaveLock::~SaveLock() { if (handle) { ::unlink (raw (name.getFullPathName())); os::close (handle); } }
 
+bool onlyMine (const juce::File& folder)
+{
+    const auto path = folder.getFullPathName(); if (! folder.isDirectory()) { folder.getParentDirectory().createDirectory(); ::mkdir (raw (path), 0700); }
+    struct stat s {}; if (::stat (raw (path), &s) != 0 || ! S_ISDIR (s.st_mode) || s.st_uid != getuid()) return false; return (s.st_mode & 077) == 0 || ::chmod (raw (path), s.st_mode & 0700) == 0;
+}
 bool moveToNew (const juce::File& from, const juce::File& to) { toDisk (from); if (! renameToNew (raw (from.getFullPathName()), raw (to.getFullPathName()))) return false; toDisk (to.getParentDirectory()); return true; }
 juce::uint32 lastFileError() { return (juce::uint32) errno; }
 void saveStep (int k) { if (testStopAt == k) ::_exit (42); if (testAtStep) testAtStep (k); }

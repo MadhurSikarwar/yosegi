@@ -1,5 +1,6 @@
 #include "Audio.h"
 #include "core/Patience.h"
+#include "core/System.h"
 
 namespace yosegi
 {
@@ -205,6 +206,7 @@ void Audio::render (const Scene& scene, float* L, float* R, int n, Engine::Input
 void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&)
 {
     const struct Working { std::atomic<bool>& on; explicit Working (std::atomic<bool>& w) : on (w) { on = true; } ~Working() { on = false; } } now_ (working);
+    static thread_local bool known = false; if (! known) { known = true; player_ = os::thisThread(); } // each time that a card is opened it brings a new one
     const PatienceBlock time (std::max (32, n) / std::max (1.0, deviceRate.load())); // waiting for plugins ends at one moment, counted from here
     for (int c = 0; c < std::min (nIn, (int) inputPeaks.size()); ++c) { float m = inputPeaks[(size_t) c] * 0.9f; for (int i = 0; i < n; ++i) m = std::max (m, std::abs (in[c][i])); inputPeaks[(size_t) c] = m; }
     const auto& scene = adopt(); auto* const play_ = scene.play; asked = std::max (1u, juce::Time::getMillisecondCounter()); period = (juce::uint32) (1000.0 * n / deviceRate); hearKeys (n); const double perSample = rate / deviceRate; auto* recorder = rec && ! cut ? scene.recorder.get() : nullptr;
@@ -233,6 +235,8 @@ void Audio::audioDeviceIOCallbackWithContext (const float* const* in, int nIn, f
 
 void Audio::run()
 {
-    while (! threadShouldExit()) { { const std::lock_guard g (prefetchLock); const auto ahead = (int64) (projectRate * 3); const int64 pos = play->playing() ? play->rendering() : play->heard(); eng->prefetch (pos, ahead); } wait (120); }
+    // JUCE gives the thread of a sound card no rank on Linux. Without one, whatever else is busy makes it wait.
+    auto raise = [this] { if (const int t = player_; t != raised) { raised = t; before = os::letPlay (t); } };
+    while (! threadShouldExit()) { raise(); { const std::lock_guard g (prefetchLock); const auto ahead = (int64) (projectRate * 3); const int64 pos = play->playing() ? play->rendering() : play->heard(); eng->prefetch (pos, ahead); } wait (120); }
 }
 } // namespace yosegi
