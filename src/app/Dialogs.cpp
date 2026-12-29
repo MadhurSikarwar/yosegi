@@ -111,7 +111,7 @@ private:
 
 /* ---------- separation ---------- */
 /* ---------- extras ---------- */
-/** FFmpeg and Demucs are programs of their own. This installs them on request and says how they are. */
+/** FFmpeg and what separates songs are programs of their own. This installs them on request and says how they are. */
 class ExtrasDialog : public DialogBody
 {
 public:
@@ -121,7 +121,7 @@ public:
     }
     void paint (Graphics& g) override
     {
-        const char* names[] { "FFmpeg", "Vocal and instrument separation" }; const char* what[] { "Opens and saves audio files. Yosegi cannot import or export without it.", "Demucs with PyTorch and Python. Needs up to 6 GB of space and a good connection." };
+        const char* names[] { "FFmpeg", "Vocal and instrument separation" }; const char* what[] { "Opens and saves audio files. Yosegi cannot import or export without it.", "PyTorch and Python, which run the models. Needs up to 6 GB of space and a good connection." };
         for (size_t i = 0; i < 2; ++i) { auto r = row (i); const auto& q = part[i]; g.setColour (q.ready ? col::green : q.busy ? col::brass : col::faint); const juce::Point<float> c ((float) r.getX() + 9, (float) r.getY() + 13); if (q.ready || q.busy) g.fillPath (hexagon (c, 8)); else g.strokePath (hexagon (c, 7), juce::PathStrokeType (1.8f)); r.removeFromLeft (28); g.setColour (col::skin); g.setFont (type (14.5f, semibold)); g.drawText (names[i], r.removeFromTop (24).withTrimmedRight (120), Just::centredLeft); g.setColour (q.failed ? col::red.brighter (0.35f) : col::dim); g.setFont (type()); g.drawFittedText (q.note.isNotEmpty() ? q.note : String (what[i]), r.removeFromTop (38).withTrimmedRight (120), Just::topLeft, 2, 1.f); }
     }
     void resized() override { for (size_t i = 0; i < 2; ++i) part[i].go.setBounds (row (i).removeFromRight (104).withHeight (28).translated (0, 6)); }
@@ -175,22 +175,118 @@ private:
     }
 };
 
+/** What people read about the size of a model. */
+static String megabytes (int64 n) { return n < 1000000000 ? String (juce::roundToInt ((double) n / 1e6)) + " MB" : String ((double) n / 1e9, 1) + " GB"; }
+
 class SeparateDialog : public DialogBody
 {
 public:
     SeparateDialog (Session& x, const String& id) : s (x)
     {
-        opt.mediaId = id; title = "Separate " + s.project().media.at (id).name; wantWidth = 560; wantHeight = 372; for (auto& m : separationModels()) { auto* b = models.add (new juce::ToggleButton (m.label)); b->setRadioGroupId (7); b->onClick = [this, k = String (m.key)] { opt.model = k; repaint(); }; b->setToggleState (opt.model == m.key, juce::dontSendNotification); addAndMakeVisible (b); }
-        for (auto* c : std::initializer_list<juce::Component*> { &device, &passes, &place, &drums, &note, &problem }) addAndMakeVisible (c); passes.setItems ({ "1, fastest", "2 averaged, twice as long", "4 averaged, four times as long" }); passes.show (0); passes.onChange = [this] { opt.passes = 1 << passes.index(); }; bool used = false; for (auto& t : s.project().tracks) for (auto& c : t->clips) used |= c.mediaId == id; place.setButtonText (used ? "Put stems on new tracks and mute the original" : "Put stems on new tracks"); place.setToggleState (true, juce::dontSendNotification); place.onClick = [this] { opt.place = place.getToggleState(); drums.setVisible (opt.place); }; drums.labelWidth = 100; drums.show (0); drums.onEdit = [this] (double v, const String&) { opt.drumsDb = v; };
-        go = button ("Separate", [this] { s.separate (opt); close(); }, ui::Button::Style::primary); button ("Cancel", [this] { close(); }); fix = button ("Set it up", [&q = s] { juce::MessageManager::callAsync ([&q] { q.openDialog ("extras", {}); }); }); fix->setVisible (false); go->setEnabled (false); problem.set ("Checking the graphics card and models..."); device.setItems ({ "Checking..." }); device.show (0);
-        s.jobs.start ("Check separation", [] (const Job&) { return separationSupport(); }, [w = SafePointer<SeparateDialog> (this)] (const SeparationSupport& r) { if (! w) return; w->gpu = r.gpu.isNotEmpty(); w->problem.colour = r.ready ? col::brass : col::red; w->problem.set (r.ready && r.old ? "PyTorch " + r.torch + " is an older version with faults that are known. It can still be used here, because Yosegi reads the models itself. Set up extras has a newer one." : r.problem); w->go->setEnabled (r.ready); w->fix->setVisible (! r.ready || r.old); w->fix->setButtonText (r.ready ? "Update..." : "Set it up"); w->resized(); w->device.setItems (w->gpu ? juce::StringArray { "Graphics card, " + r.gpu, "Processor" } : juce::StringArray { "Processor (no CUDA graphics card found)" }); w->device.show (0); w->device.onChange = [w] { w->opt.device = ! w->gpu ? Device::cpu : w->device.index() ? Device::cpu : Device::gpu; }; });
+        opt.mediaId = id; title = "Separate " + s.project().media.at (id).name; wantWidth = 580; wantHeight = 536;
+        for (size_t i = 0; i <= separationPresets().size(); ++i)
+        {
+            auto* b = purposes.add (new juce::ToggleButton (i < separationPresets().size() ? separationPresets()[i].label : "Another model")); b->setRadioGroupId (7); b->onClick = [this, i] { choose (i); }; addAndMakeVisible (b);
+        }
+        juce::StringArray all; for (auto& m : separationModels()) all.add (m.label); model.setItems (all); model.onChange = [this] { purposes.getLast()->setToggleState (true, juce::dontSendNotification); use (separationModels()[(size_t) model.index()]); }; addAndMakeVisible (model);
+
+        bool used = false; for (auto& t : s.project().tracks) for (auto& c : t->clips) used |= c.mediaId == id;
+        place.setButtonText (used ? "Put stems on new tracks and mute the original" : "Put stems on new tracks"); place.setToggleState (true, juce::dontSendNotification); place.onClick = [this] { opt.place = place.getToggleState(); resized(); };
+        passes.setItems ({ "1, fastest", "2 averaged, twice as long", "4 averaged, four times as long" }); passes.show (0); passes.onChange = [this] { opt.passes = 1 << passes.index(); };
+        drums.labelWidth = 100; drums.show (0); drums.onEdit = [this] (double v, const String&) { opt.drumsDb = v; };
+        problem.set ("Checking the graphics card and models..."); device.setItems ({ "Checking..." }); device.show (0); for (auto* c : std::initializer_list<juce::Component*> { &device, &passes, &place, &drums, &note, &problem }) addAndMakeVisible (c);
+
+        go = button ("Separate", [this] { opt.stems.clear(); for (auto* b : stems) if (b->getToggleState()) opt.stems.add (b->getName()); s.separate (opt); close(); }, ui::Button::Style::primary); go->setEnabled (false); button ("Cancel", [this] { close(); });
+        fix = button ("Set it up", [&q = s] { juce::MessageManager::callAsync ([&q] { q.openDialog ("extras", {}); }); }); fix->setVisible (false);
+        purposes[0]->setToggleState (true, juce::dontSendNotification); choose (0);
+        s.jobs.start ("Check separation", [] (const Job&) { return separationSupport(); }, [w = SafePointer<SeparateDialog> (this)] (const SeparationSupport& r) { if (w) w->know (r); });
     }
     SeparateOptions opt; bool ready() const { return go->isEnabled(); }
-    void resized() override { auto r = getLocalBounds().withTrimmedTop (10); rows.clear(); for (auto* b : models) { auto q = r.removeFromTop (44); rows.push_back (q); b->setBounds (q.withHeight (24)); } r.removeFromTop (6); Column c { r, 100 }; c.field (device); c.field (passes); c.field (place); c.row (drums); r = c.r; r.removeFromTop (4); problem.setBounds (r.removeFromTop (problem.text.isEmpty() ? 0 : 38)); note.setBounds (r); }
-    void paint (Graphics& g) override { g.setFont (type (12.5f)); g.setColour (col::dim); for (size_t i = 0; i < rows.size(); ++i) { const auto& m = separationModels()[i]; juce::StringArray n; for (auto* q : m.stems) n.add (q); const auto last = n[n.size() - 1]; n.remove (n.size() - 1); auto text = n.joinIntoString (", ") + " and " + last; text = text.substring (0, 1).toUpperCase() + text.substring (1); g.drawText (text + ". " + m.note, rows[i].withTrimmedTop (22).withTrimmedLeft (22), Just::topLeft, true); } g.setFont (type()); g.drawText ("Run on", 0, device.getY(), 96, device.getHeight(), Just::centredLeft); g.drawText ("Passes", 0, passes.getY(), 96, passes.getHeight(), Just::centredLeft); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().withTrimmedTop (10); rows.clear();
+        for (auto* b : purposes) { auto q = r.removeFromTop (42); rows.push_back (q); b->setBounds (q.withHeight (24)); if (b == purposes.getLast()) { b->setBounds (q.removeFromLeft (150).withHeight (24)); model.setBounds (q.withHeight (26).withWidth (230)); r.removeFromTop (-10); } }
+        r.removeFromTop (4); auto line = r.removeFromTop (28); names = line.removeFromLeft (100); for (auto* b : stems) b->setBounds (line.removeFromLeft (76).withHeight (24));
+        r.removeFromTop (4); Column c { r, 100 }; c.field (device); c.field (passes); c.field (place); drums.setVisible (opt.place && picked ("drums")); if (drums.isVisible()) c.row (drums); r = c.r; r.removeFromTop (4);
+        problem.setBounds (r.removeFromTop (problem.text.isEmpty() ? 0 : 38)); note.setBounds (r);
+    }
+    void paint (Graphics& g) override
+    {
+        g.setFont (type (12.5f)); g.setColour (col::dim);
+        for (size_t i = 0; i < separationPresets().size(); ++i) g.drawText (separationPresets()[i].note, rows[i].withTrimmedTop (22).withTrimmedLeft (22), Just::topLeft, true);
+        g.setFont (type()); g.drawText ("Stems", names.withHeight (24), Just::centredLeft); g.drawText ("Run on", 0, device.getY(), 96, device.getHeight(), Just::centredLeft); g.drawText ("Passes", 0, passes.getY(), 96, passes.getHeight(), Just::centredLeft);
+    }
 
 private:
-    Session& s; juce::OwnedArray<juce::ToggleButton> models; std::vector<juce::Rectangle<int>> rows; Choice device { "Run on" }, passes { "Passes" }; juce::ToggleButton place; ParamRow drums { "Drums level", -60, 6, 0, 0.5, "dB" }; Text note { "Stems come from a neural network, not from filters. The drums stem holds the percussion it recognises, so a little may stay in Other. Lower it to leave room for your own playing.\nThe makers of the models have not settled whether they may be used commercially." }, problem { {} }; ui::Button *go, *fix; bool gpu = false;
+    bool picked (const char* stem) const { for (auto* b : stems) if (b->getName() == stem) return b->getToggleState(); return false; }
+    void choose (size_t i) { use (i < separationPresets().size() ? *separationModel (separationPresets()[i].model) : separationModels()[(size_t) std::max (0, model.index())]); }
+    /** Shows the stems that this model really makes, and what it needs. */
+    void use (const SeparationModel& m)
+    {
+        opt.model = m.key; for (size_t i = 0; i < separationModels().size(); ++i) if (&separationModels()[i] == &m) model.show ((int) i);
+        stems.clear(); for (auto* n : m.stems) { auto* b = stems.add (new juce::ToggleButton (String (n).substring (0, 1).toUpperCase() + String (n).substring (1))); b->setName (n); b->setToggleState (true, juce::dontSendNotification); b->onClick = [this] { resized(); allow(); }; addAndMakeVisible (b); }
+        tell(); allow(); resized(); repaint();
+    }
+    void allow() { bool any = false; for (auto* b : stems) any |= b->getToggleState(); go->setEnabled (works && any); }
+    void know (const SeparationSupport& r)
+    {
+        works = r.ready; gpu = r.gpu.isNotEmpty(); memory = r.memory; problem.colour = r.ready ? col::brass : col::red;
+        problem.set (r.ready && r.old ? "PyTorch " + r.torch + " is an older version with faults that are known. It can still be used here, because Yosegi reads the models itself. Set up extras has a newer one." : r.problem);
+        fix->setVisible (! r.ready || r.old); fix->setButtonText (r.ready ? "Update..." : "Set it up");
+        device.setItems (gpu ? juce::StringArray { "Graphics card, " + r.gpu, "Processor" } : juce::StringArray { "Processor (no graphics card that can be used)" }); device.show (0); device.onChange = [this] { opt.device = ! gpu || device.index() ? Device::cpu : Device::gpu; tell(); };
+        tell(); allow(); resized();
+    }
+    void tell()
+    {
+        const auto& m = *separationModel (opt.model); juce::StringArray t; const bool card = gpu && opt.device != Device::cpu; t.add (String (m.label) + " by " + m.maker + ". " + m.note + ".");
+        t.add (modelIsHere (m) ? "It is on this computer." : "It is downloaded once, " + megabytes (m.size()) + ".");
+        if (card && memory > 0) t.add (memory > m.memory + 500 ? "It needs " + megabytes ((int64) m.memory * 1000000) + " of the graphics card." : "The graphics card has little memory for it, so it works in shorter pieces."); else if (works) t.add ("On the processor a song can take many times its length.");
+        t.add (String (m.licence) == "MIT" ? "The model itself is free to use (MIT). As for all of them, nobody has settled what the recordings that it learned from allow." : "Its makers have not settled whether it may be used commercially."); note.set (t.joinIntoString (" ").replace ("..", ".") + "\nStems come from a neural network, not from filters. None of them knows a tabla: its strokes are mostly in Drums, and some of its ringing is in Other or Bass.");
+    }
+
+    Session& s; juce::OwnedArray<juce::ToggleButton> purposes, stems; std::vector<juce::Rectangle<int>> rows; juce::Rectangle<int> names; Choice model { "Model" }, device { "Run on" }, passes { "Passes" }; juce::ToggleButton place; ParamRow drums { "Drums level", -60, 6, 0, 0.5, "dB" };
+    Text note { {} }, problem { {} }; ui::Button *go, *fix; bool gpu = false, works = false; int memory = 0;
+};
+
+/** The networks that separate songs: which are on this computer, how much room they take, and getting or removing one. */
+class ModelsDialog : public DialogBody
+{
+public:
+    explicit ModelsDialog (Session& x) : s (x)
+    {
+        title = "Separation models"; wantWidth = 600; wantHeight = 90 + 46 * (int) separationModels().size(); button ("Close", [this] { close(); });
+        for (auto& m : separationModels()) { auto* b = buttons.add (new ui::Button ("Download")); b->setTitle (String ("Download ") + m.label); b->onClick = [this, &m] { modelIsHere (m) ? drop (m) : fetch (m); }; addAndMakeVisible (b); said.add (String()); } look();
+    }
+    void resized() override { for (int i = 0; i < buttons.size(); ++i) buttons[i]->setBounds (row (i).removeFromRight (104).withHeight (28).translated (0, 5)); }
+    void paint (Graphics& g) override
+    {
+        for (int i = 0; i < buttons.size(); ++i)
+        {
+            const auto& m = separationModels()[(size_t) i]; auto r = row (i); const juce::Point<float> c ((float) r.getX() + 9, (float) r.getY() + 12); const bool here = buttons[i]->getButtonText() == "Remove"; g.setColour (here ? col::green : col::faint); if (here) g.fillPath (hexagon (c, 7)); else g.strokePath (hexagon (c, 6), juce::PathStrokeType (1.6f));
+            r.removeFromLeft (26); r.removeFromRight (112); g.setColour (col::skin); g.setFont (type (14, semibold)); g.drawText (String (m.label) + ", " + megabytes (m.size()), r.removeFromTop (22), Just::centredLeft); g.setColour (col::dim); g.setFont (type (12.5f));
+            juce::StringArray n; for (auto* q : m.stems) n.add (q); g.drawText (said[i].isNotEmpty() ? said[i] : "Makes " + n.joinIntoString (", ") + ". By " + m.maker + ", licence " + m.licence + ".", r.removeFromTop (18), Just::centredLeft, true);
+        }
+        g.setColour (col::dim); g.setFont (type (12.5f)); g.drawText (total, getLocalBounds().removeFromBottom (24), Just::centredLeft);
+    }
+
+private:
+    juce::Rectangle<int> row (int i) const { return getLocalBounds().withTrimmedTop (12 + i * 46).withHeight (42); }
+    int indexOf (const SeparationModel& m) const { return (int) (&m - separationModels().data()); }
+    void tell (const SeparationModel& m, const String& t) { said.set (indexOf (m), t); repaint(); }
+    void look()
+    {
+        int64 all = 0; for (auto& m : separationModels()) { const bool here = modelIsHere (m); all += here ? m.size() : 0; auto* b = buttons[indexOf (m)]; b->setButtonText (here ? "Remove" : "Download"); b->setTitle ((here ? "Remove " : "Download ") + String (m.label)); }
+        total = (all > 0 ? "The models on this computer take " + megabytes (all) + ". " : String ("No model is on this computer. ")) + "Each one is also downloaded when it is needed first."; repaint();
+    }
+    void drop (const SeparationModel& m) { try { removeModel (m); tell (m, "Removed. What was separated with it stays."); } catch (const std::exception& e) { tell (m, e.what()); } look(); }
+    void fetch (const SeparationModel& m)
+    {
+        auto* b = buttons[indexOf (m)]; b->setEnabled (false); tell (m, "Starting..."); auto say_ = [w = SafePointer<ModelsDialog> (this), &m] (const String& t, bool done) { if (! w) return; w->tell (m, t); if (done) { w->buttons[w->indexOf (m)]->setEnabled (true); w->look(); } };
+        s.jobs.start ("Download " + String (m.label), [&m, say_] (const Job& j) { Job mine = j; mine.progress = [&j, say_] (double p, const String& t) { j.update (p, t); if (t.isNotEmpty()) juce::MessageManager::callAsync ([say_, t] { say_ (t, false); }); }; getModel (m, mine); return true; }, [say_] (bool) { say_ ("It is here, and is what its maker gave out.", true); }, Jobs::heavy, [say_] (const String& e) { say_ (e.isEmpty() ? String ("Stopped. The next try goes on from there.") : e, true); });
+    }
+
+    Session& s; juce::OwnedArray<ui::Button> buttons; juce::StringArray said; String total;
 };
 
 /* ---------- smaller dialogs ---------- */
@@ -296,7 +392,7 @@ private:
 
 std::unique_ptr<DialogBody> makeDialog (Session& s, const String& n, const String& arg)
 {
-    if (n == "export") return std::make_unique<ExportDialog> (s, arg); if (n == "convert") return convertDialog (s); if (n == "inspect") return inspectDialog (s, arg); if (n == "separate" && s.project().media.contains (arg)) return std::make_unique<SeparateDialog> (s, arg); if (n == "stored") return std::make_unique<StoredDialog> (s); if (n == "align") return std::make_unique<AlignDialog> (s, arg); if (n == "shortcuts") return std::make_unique<ShortcutsDialog>(); if (n == "about") return std::make_unique<AboutDialog>(); if (n == "recover") return std::make_unique<RecoverDialog> (s); if (n == "audio") return std::make_unique<AudioDialog> (s); if (n == "extras") return std::make_unique<ExtrasDialog> (s);
+    if (n == "export") return std::make_unique<ExportDialog> (s, arg); if (n == "convert") return convertDialog (s); if (n == "inspect") return inspectDialog (s, arg); if (n == "separate" && s.project().media.contains (arg)) return std::make_unique<SeparateDialog> (s, arg); if (n == "stored") return std::make_unique<StoredDialog> (s); if (n == "models") return std::make_unique<ModelsDialog> (s); if (n == "align") return std::make_unique<AlignDialog> (s, arg); if (n == "shortcuts") return std::make_unique<ShortcutsDialog>(); if (n == "about") return std::make_unique<AboutDialog>(); if (n == "recover") return std::make_unique<RecoverDialog> (s); if (n == "audio") return std::make_unique<AudioDialog> (s); if (n == "extras") return std::make_unique<ExtrasDialog> (s);
     if (n == "savechain") if (s.project().effectsOf (arg)) return std::make_unique<NameDialog> ("Save effect chain", (s.project().track (arg) ? s.project().track (arg)->name : s.project().clip (arg).second->name) + " chain", "Save", [&s, arg] (const String& name) { if (const auto* q = s.project().effectsOf (arg)) { s.saveChainPreset (name, *q); s.say ("Saved " + name); } }); return nullptr;
 }
 } // namespace yosegi

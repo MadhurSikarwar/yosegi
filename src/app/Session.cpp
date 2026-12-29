@@ -444,11 +444,11 @@ void Session::separate (const SeparateOptions& o)
             int at = uses.empty() ? (int) p.tracks.size() : p.indexOf (uses[0].track) + 1; for (size_t i = 0; i < r.sep.stems.size(); ++i)
             {
                 const auto& s = r.sep.stems[i]; Media m; for (auto& [k, x] : p.media) if (x.parentId == o.mediaId && x.model == o.model && x.stem == s.name) m = x; const auto label = s.name.substring (0, 1).toUpperCase() + s.name.substring (1);
-                if (m.id.isEmpty()) { m.id = newId(); m.name = src.name + " " + s.name; m.originalPath = src.originalPath; m.hash = src.hash + ":" + o.model + ":" + s.name; m.kind = Media::Kind::stem; m.info = src.info; m.info.codec = "pcm_f32le"; m.info.bitDepth = 32; m.info.channels = 2; m.parentId = o.mediaId; m.stem = s.name; m.model = o.model; } m.source = s.source; p.media[m.id] = m; if (! o.place) continue;
+                if (m.id.isEmpty()) { m.id = newId(); m.name = src.name + " " + s.name; m.originalPath = src.originalPath; m.hash = src.hash + ":" + o.model + ":" + s.name; m.kind = Media::Kind::stem; m.info = src.info; m.info.codec = "pcm_f32le"; m.info.bitDepth = 32; m.info.channels = 2; m.parentId = o.mediaId; m.stem = s.name; m.model = o.model; } m.source = s.source; p.media[m.id] = m; if (! o.place || (! o.stems.isEmpty() && ! o.stems.contains (s.name))) continue;
                 auto t = makeTrack (label, (int) p.tracks.size()); if (s.name == "drums") t.volumeDb = o.drumsDb; if (uses.empty()) t.clips = { clipFrom (m, 0) }; for (size_t u = 0; u < uses.size(); ++u) { Clip c = twinOf (uses[u].clip); c.takes.clear(); c.take = 0; c.locked = false; c.group.clear(); c.id = newId(); c.mediaId = m.id; c.name = m.name; c.edits.clear(); c.source = r.sources[i][u].first; c.dry = r.sources[i][u].second; t.clips.push_back (c); } p.add (t, at++);
             }
             for (auto& u : uses) if (auto* t = p.edit (u.track)) t->mute = true;
-        }); say ("Separated " + src.name + " into " + String (r.sep.stems.size()) + " stems" + (r.sep.cached ? " from an earlier run" : r.sep.device == "cuda" ? " on the graphics card" : " on the processor") + (was.empty() ? "" : ". The original track is muted."));
+        }); say ("Separated " + src.name + " into " + String (r.sep.stems.size()) + " stems" + (r.sep.cached ? " from an earlier run" : r.sep.device == "cpu" ? " on the processor" : " on the graphics card") + (was.empty() ? "" : ". The original track is muted."));
     }, Jobs::heavy);
 }
 

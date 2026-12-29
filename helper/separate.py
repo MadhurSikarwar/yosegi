@@ -1,7 +1,8 @@
-"""Splits a song into stems with Demucs. Yosegi starts this as a background program; there is no server and no network use
-besides the first download of a model, which comes from huggingface.co.
+"""Splits a song into stems with a neural network. Yosegi starts this as a background program; there is no server and no network
+use besides the first download of a model, which comes from huggingface.co or github.com.
 
 Usage: separate.py INPUT.f32 CHANNELS RATE MODEL DEVICE PASSES OUT_FOLDER
+       separate.py --get MODEL     only downloads it
 Prints progress as lines of @{json}. Audio is interleaved float32.
 
 A song is never in memory as a whole. It is read, separated and written in pieces, and what lies in between is kept on the
@@ -10,6 +11,8 @@ YOSEGI_CHUNK_FRAMES sets how many frames are read and written at once.
 """
 import gc
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -18,26 +21,63 @@ import time
 import urllib.request
 from fractions import Fraction
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 CHUNK = min(1 << 24, max(1 << 12, int(os.environ.get("YOSEGI_CHUNK_FRAMES") or 1 << 18)))
 RATE = 44100
 STEMS = ["drums", "bass", "other", "vocals"]
-# Where the models come from: the revision, and which part of a song each file is for. A file is used only if it is this one to the last bit.
-HUB = "https://huggingface.co/adefossez/{0}/resolve/{1}/{2}.safetensors"
+
+
+class File(NamedTuple):
+    """One file of a model. It is used only if it is this one to the last bit."""
+
+    name: str
+    url: str
+    size: int
+    sha256: str
+
+
+class Model(NamedTuple):
+    """What a model is. src/core/Separate.cpp has the same list with the words for people, and the tests compare both."""
+
+    network: str  # who knows how to run it: a name in PROVIDERS
+    stems: list
+    files: list
+    build: dict = {}  # what the network is made with. Demucs says that in its files
+    segment: int = 0  # how many samples it sees at once, as it was trained
+    memory: int = 0  # what it needs on a graphics card for that, in MB, as measured
+
+
+def demucs(repo: str, revision: str, *files) -> list:
+    return [File(f"{n}.safetensors", f"https://huggingface.co/adefossez/{repo}/resolve/{revision}/{n}.safetensors", size, digest) for n, size, digest in files]
+
+
+def released(name: str, tag: str, size: int, digest: str) -> list:
+    return [File(name, f"https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/{tag}/{name}", size, digest)]
+
+
 MODELS = {
-    "htdemucs": (STEMS, "HTDemucs", "cbc8a9b1a87023b7fd74e7b3412e6321c0eab003", ["955717e8"]),
-    "htdemucs_ft": (STEMS, "HTDemucs-ft", "d74ac89c3a1e874fc78f152555cf4d8533f06cd4", ["f7e0c4bc", "d12395a8", "92cfc3b6", "04573f0d"]),
-    "htdemucs_6s": (STEMS + ["guitar", "piano"], "HTDemucs-6s", "3c5ee475be622df764938de97e4281a7b07ffa58", ["5c90dfd2"]),
-}
-WEIGHTS = {
-    "955717e8": "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd",
-    "f7e0c4bc": "2c85ab3c62dd6edd8e0b965e38b16fd1cdde357cc25de6b6bc9ce7c83f60925f",
-    "d12395a8": "5b01a97567ae9a3178a6236fb520251045c03eb8834bc8c24a4eec11d6c8fb56",
-    "92cfc3b6": "a241863551f30d01c42bd7b97da40839922ead3acb0f1fcab25682f55b4eeb59",
-    "04573f0d": "68854b0d7c2b3274723b5761f6fd9f5aec5f1bcd3f0de7c1669546fdb7871b7c",
-    "5c90dfd2": "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411",
+    "htdemucs": Model("demucs", STEMS, demucs("HTDemucs", "cbc8a9b1a87023b7fd74e7b3412e6321c0eab003", ("955717e8", 84025440, "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd")), memory=800),
+    "htdemucs_ft": Model("demucs", STEMS, demucs(
+        "HTDemucs-ft", "d74ac89c3a1e874fc78f152555cf4d8533f06cd4",
+        ("f7e0c4bc", 84025440, "2c85ab3c62dd6edd8e0b965e38b16fd1cdde357cc25de6b6bc9ce7c83f60925f"),
+        ("d12395a8", 84025440, "5b01a97567ae9a3178a6236fb520251045c03eb8834bc8c24a4eec11d6c8fb56"),
+        ("92cfc3b6", 84025440, "a241863551f30d01c42bd7b97da40839922ead3acb0f1fcab25682f55b4eeb59"),
+        ("04573f0d", 84025440, "68854b0d7c2b3274723b5761f6fd9f5aec5f1bcd3f0de7c1669546fdb7871b7c")), memory=800),
+    "htdemucs_6s": Model("demucs", STEMS + ["guitar", "piano"], demucs("HTDemucs-6s", "3c5ee475be622df764938de97e4281a7b07ffa58", ("5c90dfd2", 54885744, "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411")), memory=850),
+    "scnet": Model("scnet", STEMS, released("scnet_checkpoint_musdb18.ckpt", "v.1.0.6", 42434986, "1bc0d1abb20bfdf966dcd07637bafd03e4bc13653d09ef18bc9b3e342eafe2aa"), {
+        "dims": [4, 32, 64, 128], "bands": [(0.175, 1, 3), (0.392, 4, 4), (0.433, 16, 16)], "depths": [3, 2, 1], "stems": 4, "layers": 6}, 485100, 1200),
+    "scnet_xl": Model("scnet", STEMS, released("model_scnet_ep_36_sdr_10.0891.ckpt", "v1.0.15", 214063778, "ac25975f0f5704f3d1a3c3c251505b7a0f417a22eafe82773440ee4f7e14b74f"), {
+        "dims": [4, 64, 128, 256], "bands": [(0.230, 1, 3), (0.370, 4, 4), (0.400, 4, 4)], "depths": [3, 3, 3], "stems": 4, "layers": 8}, 485100, 4700),
+    "bs_roformer": Model("roformer", STEMS, released("model_bs_roformer_ep_17_sdr_9.6568.ckpt", "v1.0.12", 527385512, "3e9daecd70aaed5b5a0d1f861cc4d77eaa45afb3fc6301b1cf32c1be0f5868fb"), {
+        "dim": 384, "depth": 8, "bands": [2] * 24 + [4] * 12 + [12] * 8 + [24] * 8 + [48] * 8 + [128, 129], "stems": 4, "factor": 2}, 485100, 2500),
+    # It was made for the voice alone. What is left when the voice is taken away is everything else.
+    "mel_roformer": Model("roformer", ["vocals", "other"], [File(
+        "MelBandRoformer.ckpt", "https://huggingface.co/KimberleyJSN/melbandroformer/resolve/ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt",
+        913106900, "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e")], {
+        "dim": 384, "depth": 6, "bands": 60, "stems": 1, "mask_depth": 3}, 352800, 2400),
 }
 
 
@@ -156,7 +196,7 @@ def read_tensors(data) -> tuple[dict, dict]:
     return out, about
 
 
-def read_model(path: Path, digest: str) -> tuple[dict, dict]:
+def read_checked(path: Path, digest: str) -> bytearray:
     """What is checked is what is used, and not what lies there a moment later."""
     size = path.stat().st_size
     if size > 1 << 30:
@@ -165,7 +205,11 @@ def read_model(path: Path, digest: str) -> tuple[dict, dict]:
     with open(path, "rb") as f:
         if f.readinto(data) != size or hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("The model has been changed")
-    return read_tensors(data)
+    return data
+
+
+def read_model(path: Path, digest: str) -> tuple[dict, dict]:
+    return read_tensors(read_checked(path, digest))
 
 
 def arguments(v):
@@ -175,65 +219,97 @@ def arguments(v):
     return [arguments(x) for x in v] if isinstance(v, list) else v
 
 
-class Demucs:
-    """The network. Everything that knows about PyTorch is in here."""
+def beside(name: str):
+    """Another file of the helper. It is named by its place, because Python was told to look nowhere by itself."""
+    spec = importlib.util.spec_from_file_location(f"yosegi_{name}", Path(__file__).resolve().with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def get(model: str) -> list:
+    """The files of a model, downloaded if they are not there yet."""
+    files, paths = MODELS[model].files, []
+    for k, f in enumerate(files):
+        to = model_folder() / f.name
+        if not to.exists() or sha256(to) != f.sha256:
+            to.unlink(missing_ok=True)
+            what = "Downloading the model" + (f", part {k + 1} of {len(files)}" if len(files) > 1 else "")
+            if shutil.disk_usage(to.parent).free < f.size + (1 << 28):
+                raise SystemExit(f"There is not enough room on the disk for the model. It takes {f.size >> 20} MB")
+            fetch(f.url, to, f.sha256, lambda a, b, what=what: say(progress=0.02, message=f"{what} ({a >> 20} of {b >> 20} MB)"))
+        paths.append(to)
+    return paths
+
+
+class Network:
+    """A model that is ready to run. What all of them have in common, and everything that knows about PyTorch.
+
+    A provider says in `make` how a network comes out of its files. The rest may stay as it is:
+
+    names       the stems, in the order in which they come out
+    segment     how many samples it sees at once
+    step        how far apart two such pieces begin
+    levels      whether it expects the song at one loudness, as Demucs does
+    shorter     whether it can also work on shorter pieces, when a graphics card has too little memory
+    """
+
+    levels, shorter = False, True
 
     def __init__(self, model: str):
         import torch
 
         self.torch = torch
-        self.model = model
-        self.names, repo, revision, files = MODELS[model]
-        self.files = []
-        for k, sig in enumerate(files):
-            f = model_folder() / f"{sig}.safetensors"
-            if not f.exists() or sha256(f) != WEIGHTS[sig]:
-                f.unlink(missing_ok=True)
-                what = "Downloading the model" + (f", part {k + 1} of {len(files)}" if len(files) > 1 else "")
-                fetch(HUB.format(repo, revision, sig), f, WEIGHTS[sig], lambda a, b, what=what: say(progress=0.02, message=f"{what} ({a >> 20} of {b >> 20} MB)"))
-            self.files.append(f)
+        self.model, self.about = model, MODELS[model]
+        self.names = list(self.about.stems)
+        self.files = get(model)
         self.load()
-        self.fingerprint = hashlib.sha256("".join(WEIGHTS[s] for s in files).encode()).hexdigest()
+        self.step = self.segment // 2
+        self.fingerprint = hashlib.sha256("".join(f.sha256 for f in self.about.files).encode()).hexdigest()
 
     def load(self) -> None:
-        from demucs.htdemucs import HTDemucs
+        self.parts = [self.make(p, f).float().eval() for p, f in zip(self.files, self.about.files)]
+        self.segment = self.about.segment
+        self.weights = np.ones((1, len(self.names)))
 
-        self.parts = []
-        for f in self.files:
-            try:
-                tensors, about = read_model(f, WEIGHTS[f.stem])
-            except ValueError as e:
-                raise SystemExit(f"The model cannot be used ({e}). Try again to download it once more") from None
-            if about.get("klass") != "demucs.htdemucs.HTDemucs":
-                raise SystemExit("This is another kind of model")
-            m = HTDemucs(*arguments(json.loads(about["args"])), **arguments(json.loads(about["kwargs"])))
-            m.load_state_dict({k: self.torch.from_numpy(v) for k, v in tensors.items()})
-            if list(m.sources) != self.names or m.samplerate != RATE:
-                raise SystemExit("This model makes other stems")
-            self.parts.append(m.float().eval())
-        # Where there are several, each was trained for one stem.
-        self.weights = np.eye(len(self.names)) if len(self.parts) > 1 else np.ones((1, len(self.names)))
-        # The transformer expects exactly its training length.
-        self.segment = int(round(float(self.parts[0].segment) * RATE))
+    def make(self, path: Path, file: File):
+        raise NotImplementedError
+
+    def card(self) -> str:
+        """The graphics card that there is, as PyTorch calls it, or nothing."""
+        if self.torch.cuda.is_available():
+            return "cuda"
+        return "mps" if self.torch.backends.mps.is_available() else ""
 
     def usable(self) -> bool:
-        return self.torch.cuda.is_available()
+        return bool(self.card())
 
     def guard(self, device: str, work):
         try:
             return work()
         except RuntimeError as e:  # running out of memory is one of these
-            if device != "cuda" or not any(k in str(e).lower() for k in ("cuda", "cudnn", "out of memory")):
+            if device == "cpu" or not any(k in str(e).lower() for k in ("cuda", "cudnn", "mps", "out of memory")):
                 raise
             raise Full(str(e).splitlines()[0]) from None
 
     def start(self, i: int, device: str) -> None:
-        self.guard(device, lambda: self.parts[i].to(device).eval())
+        def work():
+            if device == "cuda":
+                # Windows lends a card that is full the memory of the computer, which is many times slower than working in shorter pieces. So the card may only use what it has.
+                free, all_ = self.torch.cuda.mem_get_info()
+                self.torch.cuda.set_per_process_memory_fraction(min(1.0, max(0.05, (free + self.torch.cuda.memory_reserved()) / all_ * 0.97)))
+            self.parts[i].to(self.card() if device != "cpu" else device).eval()
+
+        self.guard(device, work)
+
+    def run(self, i: int, x):
+        """One network on one piece: (1, 2, samples) in, (stems, 2, samples) out."""
+        return self.parts[i](x)[0]
 
     def apply(self, i: int, x, device: str):
         def work():
             with self.torch.inference_mode():
-                return self.parts[i](self.torch.from_numpy(x)[None].to(device))[0].float().cpu().numpy()
+                return self.run(i, self.torch.from_numpy(x)[None].to(self.card() if device != "cpu" else device)).float().cpu().numpy()
 
         return self.guard(device, work)
 
@@ -247,11 +323,81 @@ class Demucs:
 
     def clean(self) -> None:
         gc.collect()
-        if self.torch.cuda.is_available():
-            try:
-                self.torch.cuda.empty_cache()
-            except RuntimeError:
-                pass
+        for card in (self.torch.cuda, self.torch.mps):
+            if card is self.torch.cuda and self.torch.cuda.is_available() or card is self.torch.mps and self.torch.backends.mps.is_available():
+                try:
+                    card.empty_cache()
+                except RuntimeError:
+                    pass
+
+
+class Demucs(Network):
+    levels, shorter = True, False  # the transformer expects exactly its training length
+
+    def load(self) -> None:
+        super().load()
+        # Where there are several, each was trained for one stem.
+        self.weights = np.eye(len(self.names)) if len(self.parts) > 1 else np.ones((1, len(self.names)))
+        self.segment = int(round(float(self.parts[0].segment) * RATE))
+
+    def __init__(self, model: str):
+        super().__init__(model)
+        self.step = self.segment * 3 // 4
+
+    def make(self, path: Path, file: File):
+        from demucs.htdemucs import HTDemucs
+
+        try:
+            tensors, about = read_model(path, file.sha256)
+        except ValueError as e:
+            raise SystemExit(f"The model cannot be used ({e}). Try again to download it once more") from None
+        if about.get("klass") != "demucs.htdemucs.HTDemucs":
+            raise SystemExit("This is another kind of model")
+        m = HTDemucs(*arguments(json.loads(about["args"])), **arguments(json.loads(about["kwargs"])))
+        m.load_state_dict({k: self.torch.from_numpy(v) for k, v in tensors.items()})
+        if list(m.sources) != self.names or m.samplerate != RATE:
+            raise SystemExit("This model makes other stems")
+        return m
+
+
+class Published(Network):
+    """The networks in networks.py, with weights as PyTorch stores them."""
+
+    def make(self, path: Path, file: File):
+        m = beside("networks").NETWORKS[self.about.network](**self.about.build)
+        try:
+            # Such a file can hold programs. This way of reading takes nothing but numbers out of it, and it is the file that was looked at when its checksum was written down.
+            data = self.torch.load(io.BytesIO(read_checked(path, file.sha256)), map_location="cpu", weights_only=True)
+            m.load_state_dict(data.get("state", data))
+        except (ValueError, KeyError, AttributeError, RuntimeError) as e:
+            raise SystemExit(f"The model cannot be used ({str(e).splitlines()[0][:200]}). Try again to download it once more") from None
+        return m
+
+    def run(self, i: int, x):
+        y = self.parts[i](x)[0]
+        return y if len(y) == len(self.names) else self.torch.cat([y, x - y.sum(0, keepdim=True)])
+
+
+PROVIDERS = {"demucs": Demucs, "scnet": Published, "roformer": Published}
+
+
+def in_pieces(net, i: int, x, device: str, cut: int):
+    """One piece for the network, or shorter ones that overlap by half when the card has no room for all of it."""
+    n = x.shape[1]
+    if cut == 1:
+        return net.apply(i, x, device)
+    size = -(-n // cut)
+    win = window(size)
+    out, sum_ = np.zeros((len(net.names), 2, n), np.float32), np.zeros(n, np.float32)
+    for s in range(-(size // 2), n, max(1, size // 2)):
+        a, b = max(0, s), min(n, s + size)
+        if b <= a:
+            continue
+        part = np.zeros((2, size), np.float32)
+        part[:, a - s:b - s] = x[:, a:b]
+        out[..., a:b] += net.apply(i, part, device)[..., a - s:b - s] * win[a - s:b - s]
+        sum_[a:b] += win[a - s:b - s]
+    return out / sum_
 
 
 class Disk:
@@ -296,6 +442,7 @@ def resample(read, frames: int, a: int, b: int, write, out_frames: int, tick=lam
 def separate(x: Disk, net, device: str, shifts: int, out: dict, say=say) -> str:
     """Adds the stems into out, before they are divided by weight(). Returns the device it ended on."""
     n, seg = x.frames, net.segment
+    cut = 1  # into how many pieces each piece is cut because the card is small
     total, square = 0.0, 0.0
     for s in range(0, n, CHUNK):
         total += float(x.data[s:s + CHUNK].mean(1, dtype=np.float64).sum())
@@ -303,7 +450,9 @@ def separate(x: Disk, net, device: str, shifts: int, out: dict, say=say) -> str:
     for s in range(0, n, CHUNK):
         square += float(((x.data[s:s + CHUNK].mean(1, dtype=np.float64) - mean) ** 2).sum())
     std = (square / n) ** 0.5 + 1e-8
-    win, plans = window(seg), plan(n, seg, shifts)
+    if not net.levels:
+        mean, std = 0.0, 1.0
+    win, plans = window(seg), plan(n, seg, shifts, net.step)
     steps, step = len(plans) * len(net.parts), 0
     for i in range(len(net.parts)):
         keep = [k for k in range(len(net.names)) if net.weights[i, k] > 0]
@@ -329,7 +478,7 @@ def separate(x: Disk, net, device: str, shifts: int, out: dict, say=say) -> str:
             y, tries = None, 0
             while y is None:
                 try:
-                    y = net.apply(i, buf, device)
+                    y = in_pieces(net, i, buf, device, cut if device != "cpu" else 1)
                     if not np.isfinite(y).all():  # some cards cannot calculate everything
                         if device == "cpu":
                             raise SystemExit("The model produced values that are no numbers")
@@ -339,12 +488,17 @@ def separate(x: Disk, net, device: str, shifts: int, out: dict, say=say) -> str:
                     tries += 1
                     y = None
                     net.clean()
-                    if tries > 1 or str(e) == "invalid values":
+                    if tries < 2 and str(e) != "invalid values":
+                        continue
+                    if net.shorter and cut < 8 and device != "cpu" and str(e) != "invalid values":
+                        cut, tries = cut * 2, 0
+                        say(message="The graphics card is small, working in shorter pieces", pieces=cut)
+                    else:
                         give_up(str(e))
             w = win[a - s:b - s, None]
             for k in keep:
                 out[net.names[k]].data[a:b] += (y[k][:, a - s:b - s].T * std + mean) * w * net.weights[i, k]
-            say(progress=0.08 + 0.82 * step / steps, message=f"Separating on {'GPU' if device == 'cuda' else 'CPU'}")
+            say(progress=0.08 + 0.82 * step / steps, message=f"Separating on {'CPU' if device == 'cpu' else 'GPU'}")
         net.rest(i)
     return device
 
@@ -354,11 +508,11 @@ def window(seg: int):
     return np.maximum(np.concatenate([up, up[::-1], np.zeros(seg - 2 * len(up), np.float32)]) / len(up), 1e-3)
 
 
-def plan(n: int, seg: int, shifts: int):
+def plan(n: int, seg: int, shifts: int, step: int):
     """Where each piece begins. Further passes begin at other places, which evens out what depends on the place."""
     rng = np.random.default_rng(0)
     offsets = [0] if shifts <= 1 else [0] + [int(v) for v in rng.integers(1, RATE // 2, shifts - 1)]
-    return [s for o in offsets for s in range(-o, n, seg * 3 // 4)]
+    return [s for o in offsets for s in range(-o, n, step)]
 
 
 def weight(a: int, b: int, plans, win):
@@ -371,6 +525,21 @@ def weight(a: int, b: int, plans, win):
     return w
 
 
+def step_back() -> None:
+    """Whatever else the computer does goes first, above all the sound that Yosegi plays meanwhile."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            kernel = ctypes.WinDLL("kernel32")
+            kernel.GetCurrentProcess.restype = ctypes.c_void_p
+            kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), 0x4000)  # below normal
+        else:
+            os.nice(10)
+    except (OSError, AttributeError):
+        pass  # it works all the same
+
+
 def main(path, ch, sr, model, device, shifts, out, net=None) -> None:
     ch, sr, shifts, out = int(ch), int(sr), int(shifts), Path(out)
     if model not in MODELS or ch not in (1, 2) or not 1000 <= sr <= 1000000 or not 1 <= shifts <= 20:
@@ -379,16 +548,16 @@ def main(path, ch, sr, model, device, shifts, out, net=None) -> None:
     frames = size // (4 * ch)
     if frames < 1 or size % (4 * ch):
         raise SystemExit("The recording is damaged")
-    names, n = MODELS[model][0], max(1, round(frames * RATE / sr))
+    names, n = MODELS[model].stems, max(1, round(frames * RATE / sr))
     need = 8 * (n * (len(names) + 1) + frames * len(names))
     if shutil.disk_usage(out).free < need + (1 << 28):
         raise SystemExit(f"There is not enough room on the disk. Separating this recording takes {need / (1 << 30):.1f} GB")
     say(progress=0.01, message="Loading model")
-    net = net or Demucs(model)
+    net = net or PROVIDERS[MODELS[model].network](model)
     if device == "auto":
         device = "cuda" if net.usable() else "cpu"
     if device == "cuda" and not net.usable():
-        raise SystemExit("CUDA was requested but no usable NVIDIA GPU was found")
+        raise SystemExit("A graphics card was asked for, but there is none that can be used")
     say(device=device, weights=net.fingerprint)
     work = []
     try:
@@ -412,7 +581,7 @@ def main(path, ch, sr, model, device, shifts, out, net=None) -> None:
         stems = {k: disk(f"{k}.tmp") for k in names}
         end = separate(x, net, device, shifts, stems)
         x.close()
-        win, plans = window(net.segment), sorted(plan(n, net.segment, shifts))
+        win, plans = window(net.segment), sorted(plan(n, net.segment, shifts, net.step))
         for i, k in enumerate(names):
             m = stems[k]
             done = out / f"{k}.part"
@@ -438,4 +607,9 @@ def main(path, ch, sr, model, device, shifts, out, net=None) -> None:
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    step_back()
+    if sys.argv[1:2] == ["--get"] and len(sys.argv) == 3 and sys.argv[2] in MODELS:
+        get(sys.argv[2])
+        say(progress=1, message="The model is here")
+    else:
+        main(*sys.argv[1:])

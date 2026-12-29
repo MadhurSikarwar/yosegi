@@ -135,7 +135,7 @@ def sbom(digests: dict[str, list[str]]) -> dict:
     cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
     juce, commit = re.search(r"JUCE_VERSION ([\d.]+)", cmake)[1], re.search(r"GIT_TAG ([0-9a-f]{40})", cmake)[1]
     version = re.search(r"project\(Yosegi VERSION ([\d.]+)", cmake)[1]
-    weights = dict(re.findall(r'"([0-9a-f]{8})": "([0-9a-f]{64})"', (HELPER / "separate.py").read_text(encoding="utf-8")))
+    weights = dict(re.findall(r'"([\w.-]+)"(?:, "[^"]+")?,\s+\d+, "([0-9a-f]{64})"', (HELPER / "separate.py").read_text(encoding="utf-8")))
     parts = [
         {"type": "library", "name": "JUCE", "version": juce, "purl": f"pkg:github/juce-framework/JUCE@{commit}", "scope": "required", "licenses": under("AGPL-3.0-only"), "description": "Compiled in"},
         *({"type": "library", "name": n, **({"version": v} if v else {}), "scope": "required", "licenses": under(k), "description": "Compiled in, comes with JUCE"} for n, v, k in WITH_JUCE),
@@ -148,7 +148,7 @@ def sbom(digests: dict[str, list[str]]) -> dict:
     for n, v in {**PACKAGES, **TORCH, **CUDA}.items():
         parts.append({"type": "library", "name": n, "version": v, "purl": f"pkg:pypi/{n}@{v}", "scope": "optional", "licenses": under(LICENCES[n]), "properties": [{"name": "yosegi:sha256", "value": d} for d in digests[n]]})
     for n, d in sorted(weights.items()):
-        parts.append({"type": "machine-learning-model", "name": f"demucs {n}", "scope": "optional", "licenses": under("Not settled by its makers, see docs/THIRD-PARTY.md"), "hashes": [{"alg": "SHA-256", "content": d}]})
+        parts.append({"type": "machine-learning-model", "name": n if "." in n else f"demucs {n}", "scope": "optional", "licenses": under("MIT" if "." in n else "Not settled by its makers, see docs/THIRD-PARTY.md"), "hashes": [{"alg": "SHA-256", "content": d}]})
     about = {"component": {"type": "application", "name": "Yosegi", "version": version, "licenses": under("AGPL-3.0-only"), "copyright": "Copyright (C) 2026 Madhur Sikarwar"}}
     # GitHub attests only a list with a number of its own. The same list always gets the same one.
     number_ = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/MadhurSikarwar/yosegi " + json.dumps([about, parts], sort_keys=True))

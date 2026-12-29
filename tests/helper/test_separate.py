@@ -6,6 +6,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -25,6 +26,8 @@ class Net:
     """Each stem is a fixed share of the input. Its mean is taken out before and added to each stem after, as Demucs is used to."""
 
     segment = 44100
+    step = 44100 * 3 // 4
+    levels, shorter = True, False
     fingerprint = "fake"
 
     def __init__(self, names=sep.STEMS, parts=1, fail=lambda n, device: None):
@@ -48,10 +51,11 @@ class Net:
     def apply(self, i, x, device):
         self.calls += 1
         self.devices.append(device)
-        assert x.dtype == np.float32 and x.shape == (2, self.segment)
+        assert x.dtype == np.float32 and x.shape[0] == 2 and (x.shape[1] == self.segment or self.shorter)
+        self.sizes = getattr(self, "sizes", []) + [x.shape[1]]
         bad = self.fail(self.calls, device)
         if bad == "nan":
-            return np.full((len(self.names), 2, self.segment), np.nan, np.float32)
+            return np.full((len(self.names), 2, x.shape[1]), np.nan, np.float32)
         if bad:
             raise bad
         return self.share[:, None, None].astype(np.float32) * x[None]
@@ -136,6 +140,40 @@ class Separating(unittest.TestCase):
         x, y, net = self.run_it(200000, 44100, net=Net(fail=lambda n, d: sep.Full("out of memory") if n == 2 else None))
         self.add_up(y, x, 1e-5)
         self.assertEqual(set(net.devices), {"cuda"})
+
+    def test_a_small_card_works_in_shorter_pieces(self):
+        """Only what fits: here nothing longer than a third of a piece does. No result is made on the processor."""
+        net = Net(fail=lambda n, d: None)
+        net.shorter = True
+        whole = net.apply
+
+        def apply(i, x, device):
+            if x.shape[1] > net.segment // 3:
+                raise sep.Full("out of memory")
+            return whole(i, x, device)
+
+        net.apply = apply
+        x, y, _ = self.run_it(200001, 44100, net=net)
+        self.add_up(y, x, 1e-5)
+        self.assertEqual(set(net.devices), {"cuda"})
+        self.assertEqual(set(net.sizes), {-(-net.segment // 4)})
+        self.assertEqual([s["pieces"] for s in self.said if "pieces" in s], [2, 4])
+
+    def test_a_card_that_is_too_small_for_anything_gives_way(self):
+        net = Net(fail=lambda n, d: sep.Full("out of memory") if d == "cuda" else None)
+        net.shorter = True
+        x, y, _ = self.run_it(100000, 44100, net=net)
+        self.add_up(y, x, 1e-5)
+        self.assertEqual([s["pieces"] for s in self.said if "pieces" in s], [2, 4, 8])
+        self.assertEqual(self.said[-1]["device"], "cpu")
+
+    def test_a_network_that_wants_the_song_as_it_is(self):
+        """Without taking the mean out, all stems together are the song and nothing more."""
+        net = Net(["vocals", "other"])
+        net.levels, net.step = False, net.segment // 2
+        x, y, _ = self.run_it(150000, 44100, net=net, model="mel_roformer")
+        self.same(y["vocals"] + y["other"], x, 1e-5)
+        self.same(y["vocals"], x / 3, 1e-5)
 
     def test_values_that_are_no_numbers(self):
         x, y, net = self.run_it(200000, 44100, net=Net(fail=lambda n, d: "nan" if d == "cuda" else None))
@@ -296,20 +334,111 @@ class Models(unittest.TestCase):
     def test_only_one_kind_of_model_is_made(self):
         with mock.patch.dict(sys.modules, {"demucs": mock.MagicMock(), "demucs.htdemucs": mock.MagicMock()}):
             net = sep.Demucs.__new__(sep.Demucs)
-            net.files, net.names, net.torch = [self.at], sep.STEMS, mock.MagicMock()
+            net.names, net.torch = sep.STEMS, mock.MagicMock()
             data = tensors({"a": np.zeros(1, "<f4")}, {"klass": "os.system", "args": "[]", "kwargs": "{}"})
+            file = sep.File("m", "", len(data), hashlib.sha256(data).hexdigest())
             self.at.write_bytes(data)
-            with mock.patch.dict(sep.WEIGHTS, {self.at.stem: hashlib.sha256(data).hexdigest()}), self.assertRaisesRegex(SystemExit, "another kind"):
-                net.load()
+            with self.assertRaisesRegex(SystemExit, "another kind"):
+                net.make(self.at, file)
             self.at.write_bytes(data + b"!")
-            with mock.patch.dict(sep.WEIGHTS, {self.at.stem: hashlib.sha256(data).hexdigest()}), self.assertRaisesRegex(SystemExit, "has been changed"):
-                net.load()
+            with self.assertRaisesRegex(SystemExit, "has been changed"):
+                net.make(self.at, file)
 
-    def test_every_file_has_a_checksum_and_a_fixed_revision(self):
-        self.assertEqual({s for m in sep.MODELS.values() for s in m[3]}, set(sep.WEIGHTS))
-        self.assertTrue(all(len(v) == 64 for v in sep.WEIGHTS.values()))
-        self.assertTrue(all(len(m[2]) == 40 for m in sep.MODELS.values()))
-        self.assertTrue(sep.HUB.startswith("https://"))
+    def test_every_file_has_a_checksum_and_a_fixed_place(self):
+        files = [f for m in sep.MODELS.values() for f in m.files]
+        self.assertEqual(len({f.name for f in files}), len(files))  # they share a folder
+        for f in files:
+            with self.subTest(f.name):
+                self.assertRegex(f.sha256, "^[0-9a-f]{64}$")
+                self.assertGreater(f.size, 1 << 20)
+                self.assertRegex(f.url, r"^https://(huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/|github\.com/[^/]+/[^/]+/releases/download/v[^/]+/)[^/]+$")
+                self.assertRegex(f.name, r"^[\w.-]+\.(safetensors|ckpt)$")
+
+    def test_every_model_has_somebody_who_can_run_it(self):
+        for key, m in sep.MODELS.items():
+            with self.subTest(key):
+                self.assertIn(m.network, sep.PROVIDERS)
+                self.assertEqual(len(set(m.stems)), len(m.stems))
+                self.assertTrue((m.network == "demucs") == (not m.build) == (m.segment == 0))
+
+    def test_yosegi_has_the_same_list(self):
+        """What people read about a model in the window is about the one that runs."""
+        text = (Path(__file__).resolve().parents[2] / "src/core/Separate.cpp").read_text(encoding="utf-8")
+        text = text[text.index("separationModels()"):text.index("separationModel (const String& key)")]
+        listed = {m[1]: m[0] for m in re.finditer(r'\{ "(\w+)",.*', text)}
+        self.assertEqual(list(listed), list(sep.MODELS))
+        for key, m in sep.MODELS.items():
+            with self.subTest(key):
+                stems = re.search(r'\{ ((?:"\w+"(?:, )?)+) \}, \{', listed[key])[1]
+                self.assertEqual(set(re.findall(r'"(\w+)"', stems)), set(m.stems))
+                self.assertEqual([(n, int(b)) for n, b in re.findall(r'\{ "([\w.-]+\.\w+)", (\d+) \}', listed[key])], [(f.name, f.size) for f in m.files])
+                self.assertEqual(int(re.search(r"/\* MB \*/ (\d+)", listed[key])[1]), m.memory)
+
+
+class Networks(unittest.TestCase):
+    """The networks with PyTorch itself, where it is installed: very small ones with random weights."""
+
+    def setUp(self):
+        try:
+            import torch
+        except ImportError:
+            if os.environ.get("YOSEGI_NEED_TORCH"):
+                raise
+            self.skipTest("PyTorch is not installed. CI has it")
+        self.torch = torch
+        torch.manual_seed(3)
+        self.n = sep.beside("networks")
+
+    def small(self):
+        n = self.n
+        bands = [2] * 24 + [4] * 12 + [12] * 8 + [24] * 8 + [48] * 8 + [128, 129]
+        sc = [(0.23, 1, 3), (0.37, 4, 4), (0.4, 16, 16)]
+        return {"bs": (n.RoFormer(16, 2, bands, 4, 2, 2, 8), 4), "mel": (n.RoFormer(16, 2, 60, 1, 2, 2, 8, mask_depth=3), 1), "scnet": (n.SCNet([4, 8, 16], sc, [2, 1, 1], 4, 2), 4)}
+
+    def test_every_length_comes_back(self):
+        for name, (net, stems) in self.small().items():
+            for n in (30000, 30001, 44100, 60637):
+                with self.subTest(name, n=n), self.torch.inference_mode():
+                    y = net.eval()(self.torch.randn(1, 2, n) * 0.1)
+                    self.assertEqual(tuple(y.shape), (1, stems, 2, n))
+                    self.assertTrue(bool(self.torch.isfinite(y).all()))
+
+    def test_silence_stays_silence(self):
+        for name, (net, _) in self.small().items():
+            if name != "scnet":  # that one adds, and the others only take away
+                with self.subTest(name), self.torch.inference_mode():
+                    self.assertEqual(float(net.eval()(self.torch.zeros(1, 2, 30000)).abs().max()), 0)
+
+    def test_the_bands_of_the_ear(self):
+        """The first and last band of the published model have these sizes. They are the shapes of its weights."""
+        counts = self.n.mel_bands(60, 44100, 2048).sum(1).tolist()
+        self.assertEqual([4 * c * 2 for c in (counts[0], counts[1], counts[18], counts[59])], [56, 48, 72, 1040])
+
+    def test_a_model_from_a_file(self):
+        net = self.small()["mel"][0]
+        with tempfile.TemporaryDirectory() as d:
+            at = Path(d) / "m.ckpt"
+            self.torch.save({"state": net.state_dict()}, at)
+            build = {"dim": 16, "depth": 2, "bands": 60, "stems": 1, "factor": 2, "heads": 2, "dim_head": 8, "mask_depth": 3}
+            file = sep.File("m.ckpt", "", 0, sep.sha256(at))
+            with mock.patch.dict(sep.MODELS, {"m": sep.Model("roformer", ["vocals", "other"], [file], build, 30000)}), mock.patch.object(sep, "get", lambda m: [at]):
+                one = sep.Published("m")
+                x = np.random.default_rng(1).normal(0, 0.1, (2, 30000)).astype(np.float32)
+                y = one.apply(0, x, "cpu")
+                np.testing.assert_allclose(y.sum(0), x, atol=1e-6)  # what is left is everything else
+                self.assertGreater(np.abs(y[0]).max(), 1e-4)
+                at.write_bytes(at.read_bytes()[:-1] + b"!")
+                with self.assertRaisesRegex(SystemExit, "has been changed"):
+                    sep.Published("m")
+
+                class Evil:
+                    def __reduce__(self):
+                        return os.system, ("exit 7",)
+
+                self.torch.save({"state": Evil()}, at)
+                with mock.patch.dict(sep.MODELS, {"m": sep.Model("roformer", ["vocals", "other"], [file._replace(sha256=sep.sha256(at))], build, 30000)}), self.assertRaises((SystemExit, Exception)) as e:
+                    sep.Published("m")
+                self.assertNotIsInstance(e.exception, AssertionError)
 
 
 class Download(unittest.TestCase):

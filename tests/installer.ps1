@@ -14,9 +14,9 @@ $setup = "$work\a\YosegiSetup.exe"; Check 'packing twice gives the same file' ((
 Check 'its checksum is beside it' ((Get-Content "$setup.sha256") -eq "$((Get-FileHash $setup).Hash.ToLower())  YosegiSetup.exe")
 
 # A new computer, a folder with a space, everything switched on.
-$to = "$work\My apps\Yosegi"; Check 'installs' ((Run $setup "/quiet /to `"$to`"") -eq 0); $want = 'Licence of Yosegi.txt', 'Licences.txt', 'Read me.md', 'Remove Yosegi.exe', 'Yosegi.exe', 'helper\requirements-cpu.txt', 'helper\requirements-cu126.txt', 'helper\requirements.txt', 'helper\separate.py', 'helper\setup.ps1', 'installed.txt'
+$to = "$work\My apps\Yosegi"; Check 'installs' ((Run $setup "/quiet /to `"$to`"") -eq 0); $want = 'Licence of Yosegi.txt', 'Licences.txt', 'Read me.md', 'Remove Yosegi.exe', 'Yosegi.exe', 'helper\networks.py', 'helper\requirements-cpu.txt', 'helper\requirements-cu126.txt', 'helper\requirements.txt', 'helper\separate.py', 'helper\setup.ps1', 'installed.txt'
 $have = (Get-ChildItem $to -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($to.Length + 1) } | Sort-Object) -join ', '; Check 'with exactly these files' ($have -eq (($want | Sort-Object) -join ', ')) $have
-foreach ($f in 'separate.py', 'setup.ps1', 'requirements.txt') { Check "$f is the right one" ((Get-FileHash "$to\helper\$f").Hash -eq (Get-FileHash "$root\helper\$f").Hash) }
+foreach ($f in 'separate.py', 'networks.py', 'setup.ps1', 'requirements.txt') { Check "$f is the right one" ((Get-FileHash "$to\helper\$f").Hash -eq (Get-FileHash "$root\helper\$f").Hash) }
 Check 'the program is the right one' ((Get-FileHash "$to\Yosegi.exe").Hash -eq (Get-FileHash "$Built\Yosegi_artefacts\Release\Yosegi.exe").Hash); Check 'Windows knows it' ((Get-ItemProperty $key -ErrorAction SilentlyContinue).InstallLocation -eq $to); Check 'there are shortcuts' (-not ($links | Where-Object { -not (Test-Path $_) }))
 '<FIND file="C:\nowhere.vst3"/>' | Set-Content "$work\q.xml"; $code = Run "$to\Yosegi.exe" "--look-at-plugin `"$work\q.xml`""; Check 'the program runs' ($code -eq 0 -and (Test-Path "$work\q.answer")) $code
 $plan = & powershell -NoProfile -ExecutionPolicy Bypass -File "$to\helper\setup.ps1" -Part separation -Plan -Cpu 2>&1; Check 'its setup finds its lists' ($LASTEXITCODE -eq 0 -and "$plan" -match 'requirements-cpu.txt') "$plan"

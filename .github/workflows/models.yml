@@ -1,0 +1,56 @@
+name: Models
+
+# Measures the models that separate songs, with songs whose stems are known. It downloads gigabytes and takes an hour, so nothing starts it but somebody who wants to know: by hand, or with a branch models-*.
+# docs/SEPARATION-BENCHMARKS.md says what came out.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["models-*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [htdemucs, htdemucs_ft, htdemucs_6s, scnet, scnet_xl, bs_roformer, mel_roformer]
+        on: [ubuntu-24.04]
+        songs: [50]
+        device: [cpu]
+        include:
+          - { model: htdemucs, on: macos-15, songs: 4, device: auto }
+          - { model: scnet, on: macos-15, songs: 4, device: auto }
+          - { model: bs_roformer, on: macos-15, songs: 4, device: auto }
+          - { model: bs_roformer, on: macos-15, songs: 4, device: cpu }
+          - { model: scnet, on: macos-15, songs: 4, device: cpu }
+    name: ${{ matrix.model }} on ${{ matrix.on }}, ${{ matrix.device }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What it needs
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; sudo apt-get install -y -q ffmpeg > /dev/null; kind=cpu; else brew install ffmpeg > /dev/null 2>&1; kind=mac; fi
+          python3 -m venv py; . py/bin/activate; pip install -q torch==2.14.1 $([ $kind = cpu ] && echo --index-url https://download.pytorch.org/whl/cpu); pip install -q --no-deps demucs==4.1.0 einops==0.8.2 julius==0.2.8 soxr==1.2.0; pip install -q numpy==2.4.2
+          bash scripts/bench/musdb.sh songs
+      - name: Measure
+        run: . py/bin/activate; python scripts/bench/separation.py run ${{ matrix.model }} ${{ matrix.device }} songs "${{ matrix.model }}-${{ matrix.on }}-${{ matrix.device }}.json" ${{ matrix.songs }} > said.log 2>&1 || { tail -30 said.log; printf '::error::%s\n' "$(tail -c 3000 said.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"; exit 1; }
+      - name: Say it
+        run: grep '^|' said.log | tee -a "$GITHUB_STEP_SUMMARY"; printf '::notice title=%s::%s\n' "${{ matrix.model }} ${{ matrix.on }} ${{ matrix.device }}" "$(grep '^|' said.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.model }}-${{ matrix.on }}-${{ matrix.device }}
+          path: |
+            *.json
+            said.log
+          retention-days: 90

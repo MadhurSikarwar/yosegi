@@ -11,7 +11,7 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ('yosegi-package-' + [guid]::NewGu
 try {
     New-Item -ItemType Directory (Join-Path $stage 'helper') -Force | Out-Null
     Copy-Item (Join-Path $Built 'Yosegi_artefacts\Release\Yosegi.exe') $stage; Copy-Item $stub (Join-Path $stage 'Remove Yosegi.exe'); Copy-Item "$root\README.md" (Join-Path $stage 'Read me.md'); Copy-Item "$root\LICENSE" (Join-Path $stage 'Licence of Yosegi.txt'); Copy-Item "$root\docs\LICENCES.txt" (Join-Path $stage 'Licences.txt') # all of them ask for that
-    Copy-Item "$root\helper\separate.py", "$root\helper\setup.ps1", "$root\helper\requirements.txt", "$root\helper\requirements-cpu.txt", "$root\helper\requirements-cu126.txt" (Join-Path $stage 'helper')
+    Copy-Item "$root\helper\separate.py", "$root\helper\networks.py", "$root\helper\setup.ps1", "$root\helper\requirements.txt", "$root\helper\requirements-cpu.txt", "$root\helper\requirements-cu126.txt" (Join-Path $stage 'helper')
     & "$PSScriptRoot\sign.ps1" (Join-Path $stage 'Yosegi.exe'), (Join-Path $stage 'Remove Yosegi.exe'); if ($LASTEXITCODE) { throw 'Signing failed' }
 
     # Always in the same order and with the same date, so that two people who build the same get the same.

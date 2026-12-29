@@ -220,7 +220,9 @@ jobs:
           # For real, with nothing on the PATH but Windows, as on a computer without Python.
           $data = "$env:RUNNER_TEMP\separation home"; $env:YOSEGI_HOME = $data; $path = $env:PATH; $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           scripts\ci-run.ps1 -Log separation.log "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File helper\setup.ps1 -Part separation; $code = $LASTEXITCODE; $env:PATH = $path; if ($code) { exit 1 }
-          scripts\ci-run.ps1 -Log separated.log pwsh -NoProfile -File tests\separation.ps1 $data "$PWD\helper"
+          scripts\ci-run.ps1 -Log separated.log pwsh -NoProfile -File tests\separation.ps1 $data "$PWD\helper"; $code = $LASTEXITCODE
+          # The networks that Yosegi has itself, with the PyTorch that people get.
+          $env:YOSEGI_NEED_TORCH = 1; scripts\ci-run.ps1 -Log networks.log (Get-ChildItem $data -Recurse -Filter python.exe | Select-Object -First 1).FullName tests\helper\test_separate.py Networks; if ($code -or $LASTEXITCODE) { exit 1 }
       - name: Known problems of the packages
         run: |
           scripts\ci-run.ps1 -Log known.log python scripts/lock.py --check
