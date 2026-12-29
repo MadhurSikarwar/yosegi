@@ -269,7 +269,7 @@ static void fault (int kind, siginfo_t* info, void* context)
 bool guarded (void (*f) (void*), void* with)
 {
     static const bool once = [] { struct sigaction s {}; s.sa_sigaction = fault; s.sa_flags = SA_SIGINFO | SA_NODEFER; sigemptyset (&s.sa_mask); for (size_t i = 0; i < 4; ++i) sigaction (faults[i], &s, &before[i]); return true; }(); juce::ignoreUnused (once);
-    sigjmp_buf here; auto* outer = wayOut; if (sigsetjmp (here, 0) != 0) { wayOut = outer; return false; } wayOut = &here; bool ok = true; try { f (with); } catch (...) { ok = false; } wayOut = outer; return ok;
+    sigjmp_buf here; auto* outer = wayOut; if (sigsetjmp (here, 0) != 0) { wayOut = outer; ++testFaultsCaught; return false; } wayOut = &here; bool ok = true; try { f (with); } catch (...) { ok = false; } wayOut = outer; return ok;
 }
 } // namespace os
 

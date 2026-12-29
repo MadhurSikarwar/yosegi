@@ -43,7 +43,7 @@ int thisThread() { return 1; } bool letPlay (int) { return true; }
 void breathe() { YieldProcessor(); }
 int guard() { return 0; }
 static int judge (unsigned long code) { return code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_BREAKPOINT || code == EXCEPTION_SINGLE_STEP ? 0 /* not one to go on after */ : 1; }
-bool guarded (void (*f) (void*), void* with) { __try { f (with); return true; } __except (judge (GetExceptionCode())) { return false; } }
+bool guarded (void (*f) (void*), void* with) { __try { f (with); return true; } __except (judge (GetExceptionCode())) { ++testFaultsCaught; return false; } }
 } // namespace os
 
 const juce::uint32 noSuchFolder = ERROR_PATH_NOT_FOUND;

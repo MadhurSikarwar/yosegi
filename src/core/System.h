@@ -1,5 +1,6 @@
 #pragma once
 #include "Juce.h"
+#include <atomic>
 #include <functional>
 
 namespace yosegi
@@ -61,6 +62,8 @@ int guard();
 void breathe();
 /** Calls something that may crash. A fault in there ends in false instead of the end of the program. What it was doing stays half done. */
 bool guarded (void (*f) (void*), void* with);
+/** For tests: how many faults it has caught. Where no plugin does anything wrong on purpose there must be none, or something would be wrong and nobody would hear of it. */
+inline std::atomic<int> testFaultsCaught { 0 };
 } // namespace os
 
 /** Where a program works that reads files of strangers. It gets the files it needs already open, and nothing else: it cannot open any by their names, reaches no network, starts no other program, and has only so much memory. So a file that takes the program over has won very little.

@@ -1125,6 +1125,7 @@ void cycles()
     };
     auto nothing = [] {}; auto recordings = [] { gui ([] { session->edit ([] (Project& p) { p = imported; }); }); idle(); }; const auto id = imported.tracks[0]->id;
 
+    const int faults = os::testFaultsCaught;
     startOver(); if (const auto left = test::learnWhatThreadsLeave(); ! left.empty()) std::cout << "     Every thread leaves something here, whoever starts it: " << left << ". That is not counted" << std::endl;
     const auto a = work.getChildFile ("cycle a.yosegi"), b = work.getChildFile ("cycle b.yosegi"); gui ([&] { session->save (a); session->edit ([] (Project& p) { p.id = "cycle b"; }); session->save (b); });
     again ("nothing at all", 40, recordings, [] (int) { rest (30); }); // what the window does by itself, to compare with
@@ -1157,6 +1158,7 @@ void cycles()
     }
     gui ([] { session->plugins.apart = false; });
     again ("the whole window opened and closed", 10, nothing, [&] (int) { closeShell(); openShell(); recordings(); });
+    check ("no plugin made a fault that was caught without a word", os::testFaultsCaught == faults, String (os::testFaultsCaught - faults));
 }
 } // namespace
 
@@ -1170,6 +1172,10 @@ int main (int argc, char** argv)
 {
    #if JUCE_MAC
     juce::initialiseNSApplication();
+   #endif
+   #if JUCE_LINUX
+    // JUCE takes a program for a real one when it knows how to make its application. Only then it sees to it that an error of the X server, such as one about a window that is gone already, is no reason to end. Yosegi is one, and so the tests have to be.
+    juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* { return nullptr; };
    #endif
     if (argc > 2 && String (argv[1]) == lookAtPluginSwitch) { juce::ScopedJuceInitialiser_GUI init; const int r = lookAtPlugin (File (String (argv[2]))); std::_Exit (r); }
     if (argc > 2 && String (argv[1]) == pluginHostSwitch) { if (rogueHost (argv[2])) return 0; juce::ScopedJuceInitialiser_GUI init; hostPlugin (argv[2]); juce::MessageManager::getInstance()->runDispatchLoop(); return 0; }
