@@ -154,7 +154,7 @@ target_link_libraries(yosegi_tests PRIVATE yosegi_core)
 # Stands in for Python, so that separation can go wrong in every way without PyTorch.
 add_executable(yosegi_fake_python tests/fake/python.cpp)
 target_compile_features(yosegi_fake_python PRIVATE cxx_std_20)
-target_compile_definitions(yosegi_tests PRIVATE YOSEGI_FAKE_PYTHON="$<TARGET_FILE:yosegi_fake_python>")
+target_compile_definitions(yosegi_tests PRIVATE YOSEGI_FAKE_PYTHON="$<TARGET_FILE:yosegi_fake_python>" YOSEGI_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
 add_dependencies(yosegi_tests yosegi_fake_python)
 put_helper_beside(yosegi_tests)
 
