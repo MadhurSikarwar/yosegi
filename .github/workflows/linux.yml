@@ -109,7 +109,7 @@ jobs:
         run: |
           # Without it, whatever else is busy makes the sound late. A desktop allows it through RealtimeKit to whoever sits at the computer. Nobody sits here, so a rule says yes instead.
           exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); sudo apt-get install -y -q rtkit dbus polkitd > /dev/null; echo 'polkit.addRule(function(a, s) { if (a.id.indexOf("org.freedesktop.RealtimeKit1.") == 0) return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/10-rank.rules > /dev/null; sudo systemctl restart polkit; sudo systemctl restart rtkit-daemon || sudo systemctl status rtkit-daemon | head -20
-          sum() { grep 'every core' "$1" | awk '{ n += $7; all += $9 } END { print n + 0 " of " all + 0 " blocks late" }'; }; kit=0
+          sum() { grep 'every core' "$1" | awk '{ n += $8; all += $10; m = $7 / $3 * 100; if (m > most) most = m } END { printf "%d of %d blocks late, the longest took %.0f %% of its time", n, all, most }'; }; kit=0
           YOSEGI_NEED_RANK=kit bash scripts/ci-run.sh rank-kit.log "$exe" "processes: a thread for sound" || kit=1; cat rank-kit.log
           sudo prlimit --pid $$ --rtprio=30:30; YOSEGI_NEED_RANK=system bash scripts/ci-run.sh rank-system.log "$exe" "processes: a thread for sound" || kit=1; "$exe" "bench: blocks" > ranked.log 2>&1 || true
           echo "::notice title=Every core busy, on Linux::without a rank $(sum speed.log), with one $(sum ranked.log)"; grep 'every core' ranked.log; exit $kit
