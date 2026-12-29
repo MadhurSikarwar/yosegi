@@ -25,11 +25,11 @@ jobs:
         songs: [50]
         device: [cpu]
         include:
-          - { model: htdemucs, on: macos-15, songs: 4, device: auto }
-          - { model: scnet, on: macos-15, songs: 4, device: auto }
-          - { model: bs_roformer, on: macos-15, songs: 4, device: auto }
-          - { model: bs_roformer, on: macos-15, songs: 4, device: cpu }
-          - { model: scnet, on: macos-15, songs: 4, device: cpu }
+          - { model: htdemucs, on: macos-26, songs: 4, device: cpu }
+          - { model: htdemucs, on: macos-26, songs: 4, device: mps } # the graphics part, which Yosegi does not use, to see whether that is still right
+          - { model: scnet, on: macos-26, songs: 4, device: cpu }
+          - { model: scnet, on: macos-26, songs: 4, device: mps }
+          - { model: bs_roformer, on: macos-26, songs: 4, device: cpu }
     name: ${{ matrix.model }} on ${{ matrix.on }}, ${{ matrix.device }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 180

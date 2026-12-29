@@ -234,7 +234,7 @@ private:
         works = r.ready; gpu = r.gpu.isNotEmpty(); memory = r.memory; problem.colour = r.ready ? col::brass : col::red;
         problem.set (r.ready && r.old ? "PyTorch " + r.torch + " is an older version with faults that are known. It can still be used here, because Yosegi reads the models itself. Set up extras has a newer one." : r.problem);
         fix->setVisible (! r.ready || r.old); fix->setButtonText (r.ready ? "Update..." : "Set it up");
-        device.setItems (gpu ? juce::StringArray { (onMac ? "Graphics part of the " : "Graphics card, ") + r.gpu, "Processor" } : juce::StringArray { "Processor (no graphics card that can be used)" }); device.show (0); device.onChange = [this] { opt.device = ! gpu || device.index() ? Device::cpu : Device::gpu; tell(); };
+        device.setItems (gpu ? juce::StringArray { "Graphics card, " + r.gpu, "Processor" } : juce::StringArray { onMac ? "Processor" : "Processor (no graphics card that can be used)" }); device.show (0); device.onChange = [this] { opt.device = ! gpu || device.index() ? Device::cpu : Device::gpu; tell(); };
         tell(); allow(); resized();
     }
     void tell()

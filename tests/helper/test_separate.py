@@ -11,6 +11,7 @@ import socket
 import sys
 import tempfile
 import threading
+import types
 import unittest
 from fractions import Fraction
 from pathlib import Path
@@ -166,6 +167,15 @@ class Separating(unittest.TestCase):
         self.add_up(y, x, 1e-5)
         self.assertEqual([s["pieces"] for s in self.said if "pieces" in s], [2, 4, 8])
         self.assertEqual(self.said[-1]["device"], "cpu")
+
+    def test_the_graphics_part_of_a_mac_is_left_alone(self):
+        """When it fails, PyTorch goes on with whatever is in the memory, and nobody is told. docs/SEPARATION-BENCHMARKS.md has the numbers."""
+        there = lambda yes: types.SimpleNamespace(is_available=lambda: yes)  # noqa: E731
+        for cuda, mps, card in ((False, True, ""), (True, False, "cuda"), (False, False, "")):
+            with self.subTest(cuda=cuda, mps=mps):
+                net = sep.Network.__new__(sep.Network)
+                net.torch = types.SimpleNamespace(cuda=there(cuda), mps=there(mps), backends=types.SimpleNamespace(mps=there(mps)))
+                self.assertEqual((net.card(), net.usable()), (card, bool(card)))
 
     def test_a_network_that_wants_the_song_as_it_is(self):
         """Without taking the mean out, all stems together are the song and nothing more."""

@@ -276,10 +276,13 @@ class Network:
         raise NotImplementedError
 
     def card(self) -> str:
-        """The graphics card that there is, as PyTorch calls it, or nothing."""
-        if self.torch.cuda.is_available():
-            return "cuda"
-        return "mps" if self.torch.backends.mps.is_available() else ""
+        """The graphics card that there is, as PyTorch calls it, or nothing.
+
+        The graphics part of a Mac ("mps") does not count. When it fails, PyTorch goes on with whatever is in the memory, and nobody
+        is told: on macOS 26 the stems were clearly worse than those of the processor, and one network took the program down.
+        docs/SEPARATION-BENCHMARKS.md has the numbers.
+        """
+        return "cuda" if self.torch.cuda.is_available() else ""
 
     def usable(self) -> bool:
         return bool(self.card())
@@ -323,12 +326,11 @@ class Network:
 
     def clean(self) -> None:
         gc.collect()
-        for card in (self.torch.cuda, self.torch.mps):
-            if card is self.torch.cuda and self.torch.cuda.is_available() or card is self.torch.mps and self.torch.backends.mps.is_available():
-                try:
-                    card.empty_cache()
-                except RuntimeError:
-                    pass
+        if self.card():
+            try:
+                getattr(self.torch, self.card()).empty_cache()
+            except RuntimeError:
+                pass
 
 
 class Demucs(Network):
