@@ -8,7 +8,7 @@ on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
     branches: ["hardening-*", "release-*"]
-    paths: [.github/workflows/release.yml, "src/setup/**", "helper/**", scripts/package.ps1, scripts/sign.ps1, scripts/verify.ps1, tests/released.ps1, tests/separation.ps1, scripts/package-linux.sh, scripts/sign-linux.sh, scripts/ffmpeg.sh, "docs/releases/**", docs/RELEASE-READINESS.md, docs/LICENCES.txt, CMakeLists.txt]
+    paths: [.github/workflows/release.yml, "src/setup/**", "helper/**", scripts/package.ps1, scripts/sign.ps1, scripts/verify.ps1, tests/released.ps1, tests/separation.ps1, scripts/package-linux.sh, scripts/sign-linux.sh, scripts/ffmpeg.sh, scripts/parts.py, docs/THIRD-PARTY.md, "docs/releases/**", docs/RELEASE-READINESS.md, docs/LICENCES.txt, CMakeLists.txt]
   workflow_dispatch:
 
 permissions:
@@ -51,13 +51,7 @@ jobs:
           grep -q "releases/download/v$version/YosegiSetup.exe)" README.md || fail "The download link in README.md is that of another version"
           grep -q "^## Known limitations" "docs/releases/$version.md" || fail "The text of the release does not say what is not possible yet"
           # Every part in the list has to be named with its licence, and the texts have to be those of the JUCE that is built.
-          python3 - <<'P' || fail "The list of parts is no good, or docs/THIRD-PARTY.md does not name all of it"
-          import json, re, sys
-          sbom = json.load(open("docs/sbom.cdx.json", encoding="utf-8")); text = open("docs/THIRD-PARTY.md", encoding="utf-8").read().lower(); parts = {c["name"].lower() for c in sbom["components"]}
-          # What GitHub looks for before it attests what is in the installer. That only runs for a tag, so it is checked here for every rehearsal.
-          if sbom.get("bomFormat") != "CycloneDX" or not sbom.get("specVersion") or not re.fullmatch(r"urn:uuid:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", sbom.get("serialNumber", "")): print("GitHub would not attest this list"); sys.exit(1)
-          missing = sorted(p for p in parts if {"torch": "pytorch"}.get(p, "demucs" if p.startswith("demucs ") else p) not in text); print("not named:", missing) if missing else None; sys.exit(bool(missing))
-          P
+          python3 scripts/parts.py || fail "The list of parts is no good, or docs/THIRD-PARTY.md does not name all of it"
           juce=$(sed -n 's/.*GIT_TAG \([0-9a-f]\{40\}\).*/\1/p' CMakeLists.txt | head -1); grep -q "$juce" docs/LICENCES.txt || fail "docs/LICENCES.txt belongs to another JUCE. Run scripts/licences.py"
           # Programs with JUCE in them are handed out under the AGPLv3, which asks for one.
           [ -s LICENSE ] || { no="The repository has no LICENSE file. The owner has to choose one before anything is published, see docs/THIRD-PARTY.md"; fail "$no"; }

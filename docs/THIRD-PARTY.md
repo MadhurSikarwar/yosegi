@@ -58,6 +58,10 @@ Yosegi does not contain or pass on any of these, apart from the FFmpeg above. Th
 | numpy, fsspec, jinja2, markupsafe, mpmath, networkx, sympy | pypi.org | BSD-3-Clause, numpy with parts under others | Used by the two above |
 | einops, julius, filelock, setuptools | pypi.org | MIT | The same |
 | typing-extensions | pypi.org | PSF-2.0 | The same |
+| Python 3.13.18 for Linux ("Python for x86_64-unknown-linux-gnu", and "Python for aarch64-unknown-linux-gnu", which is not supported), a build of python-build-standalone | github.com/astral-sh/python-build-standalone | PSF-2.0. It brings along libraries that Python itself uses, under licences of their own | Runs Demucs on Linux. It lies in the folder of Yosegi, and nothing else uses it |
+| cuda-bindings, cuda-pathfinder | pypi.org | Apache-2.0 | PyTorch for NVIDIA cards on Linux |
+| triton | pypi.org | MIT | The same |
+| nvidia-cublas-cu12, nvidia-cuda-cupti-cu12, nvidia-cuda-nvrtc-cu12, nvidia-cuda-runtime-cu12, nvidia-cudnn-cu12, nvidia-cufft-cu12, nvidia-cufile-cu12, nvidia-curand-cu12, nvidia-cusolver-cu12, nvidia-cusparse-cu12, nvidia-cusparselt-cu12, nvidia-nccl-cu12, nvidia-nvjitlink-cu12, nvidia-nvshmem-cu12, nvidia-nvtx-cu12 | pypi.org | **Terms of NVIDIA**, no free software. Whoever sets up separation on a Linux computer with an NVIDIA card gets them from NVIDIA's own packages | The same. On Windows they are inside PyTorch |
 
 ### The models of Demucs
 
