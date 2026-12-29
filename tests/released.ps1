@@ -16,8 +16,8 @@ Check 'its own licence is there, word for word' ((Get-FileHash "$to\Licence of Y
 $texts = Get-Content "$to\Licences.txt" -Raw -ErrorAction SilentlyContinue; foreach ($n in 'GNU AFFERO GENERAL PUBLIC LICENSE', 'VST3 SDK', 'Xiph', 'LunaSVG', 'SIL OPEN FONT LICENSE') { Check "the licences are there: $n" ($texts -and $texts.Contains($n)) }
 Check 'Windows knows which version it is' ((Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion -eq $from.version) (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion
 
-# Nothing of the computer that built it: no folder of a user or of the build in any file, and nothing that is only for finding mistakes.
-foreach ($f in Get-ChildItem $to -Recurse -File) { $all = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($f.FullName)); $found = [regex]::Matches("$all`n$($all.Replace("`0", ''))", '(?i)[a-z]:\\(users|a|actions-runner)\\[ -~]{0,60}|[ -~]{0,60}\.pdb') | Select-Object -First 3; Check "$($f.Name) names no folder of another computer" (-not $found) "$found" }
+# Nothing of the computer that built it: no folder of a user or of the build in any file, and nothing that is only for finding mistakes. The bare names of two files are allowed, by which a crash finds the one that explains it. Those files themselves are not in here.
+foreach ($f in Get-ChildItem $to -Recurse -File) { $all = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($f.FullName)); $found = [regex]::Matches("$all`n$($all.Replace("`0", ''))", '(?i)[a-z]:\\(users|a|actions-runner)\\[ -~]{0,60}|[ -~]{0,60}\.pdb') | Where-Object { $_.Value -cnotin 'Yosegi.pdb', 'YosegiSetup.pdb' } | Select-Object -First 3; Check "$($f.Name) names no folder of another computer" (-not $found) "$found" }
 
 # The first start of somebody who has nothing: no settings, no FFmpeg, no plugins, and on these computers no sound card either. The window is read in the way that Windows offers to people who cannot see it.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [Windows.Automation.AutomationElement]; $path = $env:PATH; $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
