@@ -44,7 +44,7 @@ jobs:
       - name: Yosegi's own FFmpeg
         if: steps.made.outputs.cache-hit != 'true'
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y nasm zlib1g-dev; else bash scripts/ci-run.sh brew.log brew install nasm; fi
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y nasm zlib1g-dev; else bash scripts/ci-run.sh brew.log brew install nasm pkgconf; fi
           bash scripts/ci-run.sh ffmpeg.log scripts/ffmpeg.sh ffmpeg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
