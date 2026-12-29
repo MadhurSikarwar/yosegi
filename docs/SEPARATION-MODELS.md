@@ -51,8 +51,8 @@ Yosegi starts `helper/separate.py` in the Python that the setup has installed. I
 |---|---|
 | NVIDIA card, Windows | IMPLEMENTED AND VERIFIED for the networks on a GTX 1660 Ti, with random weights for the new ones. The whole way with downloaded models was not tried there |
 | NVIDIA card, Linux | IMPLEMENTED BUT UNVERIFIED. The setup has the packages for it, and no such computer was there to try |
-| Apple processor | See the measurements |
-| Processor, everywhere but on Macs with Intel | IMPLEMENTED AND VERIFIED |
+| Mac with an Apple processor | IMPLEMENTED AND VERIFIED on the processor. Its graphics part is UNSUPPORTED on purpose: it was tried, and [gave worse stems without a word](SEPARATION-BENCHMARKS.md#on-a-mac) |
+| Processor, Windows and Linux | IMPLEMENTED AND VERIFIED |
 | Macs with Intel | UNSUPPORTED. PyTorch has given up these computers, and the setup says so |
 | Other cards (AMD, Intel) | UNSUPPORTED. They would need another PyTorch, and nobody could try it |
 

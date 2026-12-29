@@ -165,4 +165,5 @@ What came later and what no computer at GitHub could try. None has been done.
 - [ ] 3. Pull the plug of the sound card while recording, and plug it in again.
 - [ ] 4. Put the computer to sleep while recording, and wake it.
 - [ ] 5. Load a VST3 plugin that you have, save, and open the project again.
-- [ ] 6. On a Mac: letters and lines are sharp on a Retina display, and `Cmd+S`, `Cmd+Z` and `Cmd+Q` do what they always do.
+- [ ] 6. On a Mac: separate a song. The dialog offers the processor only. With the folder of songs from [SEPARATION-BENCHMARKS.md](SEPARATION-BENCHMARKS.md#doing-it-again), measure `htdemucs` and `scnet` once with `cpu` and once with `mps`. If both give the same quality on real Macs, Yosegi can use their graphics part.
+- [ ] 7. On a Mac: letters and lines are sharp on a Retina display, and `Cmd+S`, `Cmd+Z` and `Cmd+Q` do what they always do.

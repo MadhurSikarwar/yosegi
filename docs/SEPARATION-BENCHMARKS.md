@@ -75,7 +75,23 @@ Times as long as the song. Less is better, and below 1 is quicker than listening
 
 **Half precision** was tried on that card and is not used: SCNet gave nothing but values that are no numbers, BS-RoFormer took 9.99 seconds instead of 2.60 for a piece, and Mel-Band RoFormer 5.44 instead of 1.65.
 
-APPLE
+### On a Mac
+
+Measured on Macs with an Apple processor at GitHub, macOS 26, with 4 of the 50 songs. **So the numbers for the quality must not be compared with those above, only with each other.** These are virtual computers with 3 cores, and a real Mac should be quicker.
+
+| Model | Run on | Voice | Drums | Bass | Other | Times the length | Memory |
+|---|---|---|---|---|---|---|---|
+| Demucs 4 | Processor | 10.35 | 6.44 | 11.04 | 3.41 | 0.89 | 1.9 GB |
+| Demucs 4 | Graphics part | 10.31 | 6.04 | **9.69** | 3.33 | 0.20 | 1.0 GB |
+| SCNet | Processor | 11.32 | 6.38 | 6.79 | 5.16 | 1.39 | 2.8 GB |
+| SCNet | Graphics part | **8.39** | 6.42 | 5.89 | 5.18 | 3.69 | 0.6 GB |
+| SCNet XL | Graphics part | **the program was ended by the system** | | | | | |
+| Mel-Band RoFormer | Processor | 13.93 | - | - | 16.87 | 5.21 | 2.9 GB |
+| BS-RoFormer | Processor | 13.06 | 7.59 | 5.72 | 3.60 | 4.26 | 3.3 GB |
+
+**So Yosegi does not use the graphics part of a Mac.** The same songs came out up to 2.9 dB worse on it, and nothing said that something was wrong. In the run with SCNet XL the system reported that work for the graphics part had ended with an error, and PyTorch went on all the same. That this is also what spoiled the other two is likely, and not proven. On macOS 15 Demucs gave the same on both, to the second digit. Whether a real Mac has the fault is not known, because there was none to try. Until somebody has shown that it calculates rightly, the processor does it: slower with Demucs, quicker with SCNet, and right.
+
+On the processor macOS 15 gave the same quality for SCNet and BS-RoFormer. BS-RoFormer took 10.8 times the length there instead of 4.3, because these computers are not equally quick.
 
 ## Doing it again
 
