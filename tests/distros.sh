@@ -4,7 +4,7 @@
 [ "$CI" ] || { echo "This installs Yosegi for real. It only runs in CI."; exit 1; }
 in="$(cd "$1" && pwd)"; work="$(mktemp -d)"; bad=0; export YOSEGI_HOME="$work/home" HOME="$work/home" DEBIAN_FRONTEND=noninteractive; mkdir -p "$HOME"; . /etc/os-release; echo "     $PRETTY_NAME, $(ldd --version | head -1)"
 check() { what="$1"; shift; if "$@" > "$work/said" 2>&1; then echo "ok   $what"; else bad=$((bad + 1)); echo "FAIL $what  [$(tail -3 "$work/said" | tr '\n' ' ' | cut -c1-400)]"; fi; }
-runs() { "$@" > "$work/log" 2>&1 & p=$!; for i in $(seq 24); do sleep 0.5; kill -0 $p 2> /dev/null || { echo "it ended after $i halves of a second"; tail -4 "$work/log"; return 1; }; done; kill $p; sleep 1; kill -9 $p 2> /dev/null; [ "$(ls "$YOSEGI_HOME")" ]; }
+runs() { "$@" > "$work/log" 2>&1 & p=$!; for i in $(seq 24); do sleep 0.5; kill -0 $p 2> /dev/null || { echo "it ended after $i halves of a second"; tail -4 "$work/log"; return 1; }; done; kill $p; sleep 1; for q in /proc/[0-9]*; do case "$(readlink "$q/exe")" in */Yosegi) kill -9 "${q#/proc/}";; esac; done 2> /dev/null; sleep 1; [ "$(ls "$YOSEGI_HOME")" ]; } # the next one would only wake the one that still runs
 tools() { "$1/ffmpeg" -v error -f lavfi -i sine=d=1 -c:a libmp3lame -y "$work/a.mp3" && "$1/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$work/a.mp3" | grep -q mp3; }
 if command -v apt-get > /dev/null; then
     apt-get update -q > /dev/null; check "the .deb installs, with everything that it needs" apt-get install -y "$in/Yosegi-Linux.deb"; check "nothing is missing" bash -c "! ldd /usr/lib/yosegi/Yosegi | grep 'not found'"; apt-get install -y xvfb > /dev/null 2>&1

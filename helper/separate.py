@@ -294,7 +294,7 @@ class Network:
 
     def start(self, i: int, device: str) -> None:
         def work():
-            if device == "cuda":
+            if device != "cpu" and self.card() == "cuda":
                 # Windows lends a card that is full the memory of the computer, which is many times slower than working in shorter pieces. So the card may only use what it has.
                 free, all_ = self.torch.cuda.mem_get_info()
                 self.torch.cuda.set_per_process_memory_fraction(min(1.0, max(0.05, (free + self.torch.cuda.memory_reserved()) / all_ * 0.97)))

@@ -26,8 +26,8 @@ bool fromWindows (const String& path) { return (path.length() > 2 && path[1] == 
 
 String nameInPath (const String& path)
 {
-    const auto p = onWindows || fromWindows (path) ? path.replaceCharacter ('\\', '/') : path;
-    return p.fromLastOccurrenceOf ("/", false, false);
+    bool strokes = fromWindows (path); if constexpr (onWindows) strokes = true; // elsewhere the other stroke is a letter like any other
+    return (strokes ? path.replaceCharacter ('\\', '/') : path).fromLastOccurrenceOf ("/", false, false);
 }
 juce::File mediaFolder (const juce::File& project) { return project.getSiblingFile (project.getFileNameWithoutExtension() + " media"); }
 

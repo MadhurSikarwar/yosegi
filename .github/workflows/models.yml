@@ -37,11 +37,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
       - name: What it needs
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; sudo apt-get install -y -q ffmpeg > /dev/null; kind=cpu; else brew install ffmpeg > /dev/null 2>&1; kind=mac; fi
-          python3 -m venv py; . py/bin/activate; pip install -q torch==2.14.1 $([ $kind = cpu ] && echo --index-url https://download.pytorch.org/whl/cpu); pip install -q --no-deps demucs==4.1.0 einops==0.8.2 julius==0.2.8 soxr==1.2.0; pip install -q numpy==2.4.2
-          bash scripts/bench/musdb.sh songs
+          {
+            set -x; if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q; sudo apt-get install -y -q ffmpeg; from="--index-url https://download.pytorch.org/whl/cpu"; else command -v ffmpeg || brew install ffmpeg; from=""; fi
+            python3 -m venv py; . py/bin/activate; pip install -q torch==2.14.1 $from; pip install -q --no-deps demucs==4.1.0 einops==0.8.2 julius==0.2.8 soxr==1.2.0; pip install -q numpy==2.4.2; bash scripts/bench/musdb.sh songs
+          } > needs.log 2>&1 || { printf '::error::%s\n' "$(tail -c 1500 needs.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"; exit 1; }
       - name: Measure
         run: . py/bin/activate; python scripts/bench/separation.py run ${{ matrix.model }} ${{ matrix.device }} songs "${{ matrix.model }}-${{ matrix.on }}-${{ matrix.device }}.json" ${{ matrix.songs }} > said.log 2>&1 || { tail -30 said.log; printf '::error::%s\n' "$(tail -c 3000 said.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"; exit 1; }
       - name: Say it

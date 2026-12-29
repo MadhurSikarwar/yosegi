@@ -60,7 +60,7 @@ The installer is not signed yet, so [read how to install it](#install) first. Al
 - **Slice** a recording by taking out its silence or splitting it at every stroke, with a preview on the clip.
 - **Keep time** with tempo changes, beat detection that can follow a live performance, and echoes locked to the beat.
 - **Paint** in the spectrogram. Draw a box or use a brush to lower, raise or remove a single sound, or repair the spot so that a squeak or a cough drops to the level of the music around it.
-- **Separate** a song into vocals, drums, bass, guitar, piano and the rest with the Demucs neural network, on an NVIDIA graphics card or the processor.
+- **Separate** a song into vocals, drums, bass, guitar, piano and the rest with one of seven neural networks: Demucs, SCNet, BS-RoFormer or Mel-Band RoFormer. You say what you want, and Yosegi takes the one that [did it best when measured](docs/SEPARATION-BENCHMARKS.md). On an NVIDIA graphics card or the processor.
 - **Repair** clicks, clipped peaks, hum, noise and pitch.
 
 ![A box around a whistle in the spectrogram, about to be lowered by 12 dB](docs/images/spectrogram.png)
@@ -347,7 +347,7 @@ The tests download nothing. Where Demucs is installed, the real one is tried onl
 | `src/core` | Engine, effects, audio files, analysis, export. No interface code |
 | `src/app` | The window: timeline, mixer, spectrogram, effects, dialogs. Also the sound card and plugins |
 | `src/setup` | The installer |
-| `helper` | The script that runs Demucs, the script that installs the extras, and the lists of packages with their checksums |
+| `helper` | The script that separates songs, the networks that it has itself, the script that installs the extras, and the lists of packages with their checksums |
 | `scripts` | Building, packaging, signing, installing, and keeping the package lists |
 | `tests` | Engine tests, window tests, the search for races, the fuzzer, and two small test plugins |
 | `docs` | How it works inside, what was hardened, and what Yosegi is made of (`sbom.cdx.json`) |

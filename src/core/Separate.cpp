@@ -13,7 +13,7 @@ const std::vector<SeparationModel>& separationModels()
         { "htdemucs_6s", "Demucs 4 six-stem", "Adds guitar and piano. Piano is the weakest stem.", { "vocals", "drums", "bass", "guitar", "piano", "other" }, { { "5c90dfd2.safetensors", 54885744 } }, /* MB */ 850, "HT-Demucs", "Meta", "not settled by its makers", "Drums", 0.5 },
         { "scnet", "SCNet", "Small and quick, and cleaner voices than Demucs", { "vocals", "drums", "bass", "other" }, { { "scnet_checkpoint_musdb18.ckpt", 42434986 } }, /* MB */ 1200, "SCNet", "starrytong", "MIT", "Other", 0.4 },
         { "scnet_xl", "SCNet XL", "The cleanest drums and accompaniment of all that were measured, and ten times slower than SCNet", { "vocals", "drums", "bass", "other" }, { { "model_scnet_ep_36_sdr_10.0891.ckpt", 214063778 } }, /* MB */ 4700, "SCNet", "ZFTurbo", "MIT", "Other", 3.9 },
-        { "bs_roformer", "BS-RoFormer", "Large, slow without a graphics card", { "vocals", "drums", "bass", "other" }, { { "model_bs_roformer_ep_17_sdr_9.6568.ckpt", 527385512 } }, /* MB */ 2500, "BS-RoFormer", "ZFTurbo", "MIT", "HANDS", 0 },
+        { "bs_roformer", "BS-RoFormer", "Good drums and voices, but SCNet XL was better in every stem when both were measured", { "vocals", "drums", "bass", "other" }, { { "model_bs_roformer_ep_17_sdr_9.6568.ckpt", 527385512 } }, /* MB */ 2500, "BS-RoFormer", "ZFTurbo", "MIT", "Drums", 5.9 },
         { "mel_roformer", "Mel-Band RoFormer", "Made for the voice alone. Other is everything else. Slow without a graphics card", { "vocals", "other" }, { { "MelBandRoformer.ckpt", 913106900 } }, /* MB */ 2400, "Mel-Band RoFormer", "KimberleyJSN", "MIT", "Other", 5.5 } };
     return m;
 }
