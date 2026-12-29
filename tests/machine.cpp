@@ -18,6 +18,9 @@
  #include <libproc.h>
  #include <mach-o/dyld.h>
  #include <mach/mach.h>
+#else
+ #include <poll.h>
+ #include <sys/syscall.h>
 #endif
 extern char** environ;
 #endif
@@ -93,7 +96,8 @@ bool alive (int id)
    #if defined (__APPLE__)
     proc_bsdinfo b {}; return proc_pidinfo (id, PROC_PIDTBSDINFO, 0, &b, sizeof (b)) == (int) sizeof (b) && b.pbi_status != 5;
    #else
-    const auto s = File ("/proc/" + String (id) + "/stat").loadFileAsString().fromLastOccurrenceOf (")", false, false).trim(); return s.isNotEmpty() && ! s.startsWithChar ('Z') && ! s.startsWithChar ('X');
+    // What /proc says is about its first thread, which can be over a little before the others. The program has ended once all of them have, and that is what this tells, to Yosegi as well.
+    const int fd = (int) syscall (SYS_pidfd_open, id, 0); if (fd < 0) return false; pollfd p { fd, POLLIN, 0 }; const bool over = ::poll (&p, 1, 0) != 0; ::close (fd); return ! over;
    #endif
 }
 int childrenNamed (const String& start)
@@ -102,7 +106,7 @@ int childrenNamed (const String& start)
    #if defined (__APPLE__)
     std::vector<pid_t> all (4096); const int k = proc_listchildpids (getpid(), all.data(), (int) (all.size() * sizeof (pid_t))); for (int i = 0; i < k && i < (int) all.size(); ++i) { char name[256] {}; proc_name (all[(size_t) i], name, sizeof (name)); n += all[(size_t) i] != os::guard() && alive (all[(size_t) i]) && String (name).startsWith (start); }
    #else
-    for (const auto& d : juce::RangedDirectoryIterator (File ("/proc"), false, "*", File::findDirectories)) if (const auto id = d.getFile().getFileName(); id.containsOnly ("0123456789") && id.getIntValue() != os::guard()) { const auto s = d.getFile().getChildFile ("stat").loadFileAsString(), rest = s.fromLastOccurrenceOf (") ", false, false); n += s.fromFirstOccurrenceOf ("(", false, false).startsWith (start) && juce::StringArray::fromTokens (rest, " ", {})[1].getIntValue() == getpid() && ! rest.startsWithChar ('Z'); }
+    for (const auto& d : juce::RangedDirectoryIterator (File ("/proc"), false, "*", File::findDirectories)) if (const auto id = d.getFile().getFileName(); id.containsOnly ("0123456789") && id.getIntValue() != os::guard()) { const auto s = d.getFile().getChildFile ("stat").loadFileAsString(), rest = s.fromLastOccurrenceOf (") ", false, false); n += s.fromFirstOccurrenceOf ("(", false, false).startsWith (start) && juce::StringArray::fromTokens (rest, " ", {})[1].getIntValue() == getpid() && alive (id.getIntValue()); }
    #endif
     return n;
 }
