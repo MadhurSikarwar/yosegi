@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "core/Places.h"
 #include "core/System.h"
 
 namespace yosegi
@@ -57,7 +58,7 @@ bool Session::save (const File& target, bool anyway)
     auto f = target.withFileExtension ("yosegi"); Expected there; if (f != file) { there.hash = contentOf (f); there.kind = anyway || there.hash.isEmpty() ? Expected::nothing : Expected::content; /* what was agreed to be replaced a moment ago */ } else if (onDisk.isNotEmpty()) there = { Expected::content, onDisk };
     Project p = withPluginState(); if (p.name == "Untitled" || file == File()) p.name = f.getFileNameWithoutExtension(); auto v = toVar (p);
     // Relative paths let a project folder be moved or copied to another computer.
-    if (auto* a = v["media"].getArray()) for (auto& m : *a) if (const auto o = reachable (m["originalPath"].toString(), f); o.existsAsFile() && o.getFullPathName().substring (0, 2) == f.getFullPathName().substring (0, 2)) m.getDynamicObject()->setProperty ("relativePath", o.getRelativePathFrom (f.getParentDirectory()));
+    addRelativePaths (v, f);
     const auto done = writeSafely (f, juce::JSON::toString (v), f.getSiblingFile (f.getFileName() + ".bak"), 5, there, anyway);
     if (done.conflict) { say (there.kind == Expected::nothing ? f.getFileName() + " has just been made by another program. Saving now replaces that. The other version gets a name of its own." : f.getFileName() + " has been changed by another program or on another computer since this version of it was opened. Saving now replaces that. The other version gets a name of its own.", true, "Save anyway", [this, f] { save (f, true); }); return false; }
     tellKept (done, f); if (! done) { sayNotSaved (done, f); return false; } if (done.other != File()) say ("The other version is now " + done.other.getFileName(), false, "Show", [o = done.other] { o.revealToUser(); });
@@ -74,16 +75,24 @@ void Session::open (const File& f)
     {
         if (const auto back = putBack (f)) say (f.getFileName() + " was found under another name, because saving it was broken off. It is the version before that.", true);
         else if (back.state == Recovery::State::failed) { say (back.problem (f) + ".", true, "Show", [v = back.version] { v.revealToUser(); }); return; }
-        String was; auto v = readJson (f, mostBytes, &was); if (auto* a = v["media"].getArray()) for (auto& m : *a) if (auto* o = m.getDynamicObject(); o && ! reachable (m["originalPath"].toString(), f).existsAsFile()) if (const auto r = m["relativePath"].toString(); r.isNotEmpty()) if (const auto x = reachable (f.getParentDirectory().getChildFile (r).getFullPathName(), f); x.existsAsFile()) o->setProperty ("originalPath", x.getFullPathName());
+        String was; auto v = readJson (f, mostBytes, &was); followPaths (v, f);
         restore (projectFrom (v), f, false, was);
     }
     catch (const std::exception& e) { say (f.existsAsFile() ? f.getFileName() + ": " + e.what() : notFound (f), true); }
 }
 
+/** Takes the copy of a stem that lies beside the project, if it fits the recording. Then the song need not be separated again. */
+static bool useKept (Media& m, const Media& parent, const File& project, int rate, const Job& job)
+{
+    const auto f = reachable (m.kept, project); if (! f.existsAsFile()) return false;
+    try { const auto x = importMedia (f, rate, job); if (x.source.frames != parent.source.frames || x.source.channels != 2) return false; m.source = x.source; return true; }
+    catch (const Cancelled&) { throw; } catch (const std::exception&) { return false; }
+}
+
 /** Rebuilds whatever the cache no longer holds, then shows the project. */
 void Session::restore (Project p, const File& f, bool unsaved, const String& was, const File& copy)
 {
-    keepOwnCache (p); if (! mayOpen (p.exporting.cover, f)) p.exporting.cover.clear(); struct Result { Project project; juce::StringArray missing, worn; /* damaged, but all there is */ juce::StringArray unmade; String why; /* clips that could not be prepared */ };
+    keepOwnCache (p); const auto noCover = p.exporting.cover.isNotEmpty() && ! mayOpen (p.exporting.cover, f) ? nameInPath (p.exporting.cover) : String(); if (noCover.isNotEmpty()) p.exporting.cover.clear(); struct Result { Project project; juce::StringArray missing, worn; /* damaged, but all there is */ juce::StringArray unmade; String why; /* clips that could not be prepared */ };
     // Projects are read side by side, and a small one is ready before a large one. What was asked for last is what counts.
     const int mine = ++openings; if (opening) opening->cancelled = true;
     opening = jobs.start ("Open " + p.name, [p, f, &host = plugins] (const Job& job)
@@ -93,16 +102,16 @@ void Session::restore (Project p, const File& f, bool unsaved, const String& was
             if ((m.kind == Media::Kind::stem) != (pass == 1)) continue; job.update ((double) n++ / (double) (q.media.size() + 1), "Loading " + m.name);
             // That a file is there says nothing about what is in it. Its name does, or the list beside it.
             bool damaged = false; if (pass == 0) { if (const auto d = decoded (m, q.sampleRate, job, &damaged)) { m.source = *d; continue; } if (m.hash.isEmpty() && present (m.source)) continue; } else if (const auto o = q.media.find (m.parentId); o != q.media.end() && present (o->second.source) ? stemFits (m, o->second, q.sampleRate, job) : present (m.source)) continue;
-            try { if (pass == 0) { if (! reachable (m.originalPath, f).existsAsFile() && f != File()) for (auto& nextTo : { f.getParentDirectory(), f.getSiblingFile (f.getFileNameWithoutExtension() + " media") }) if (const auto x = nextTo.getChildFile (File (m.originalPath).getFileName()); x.existsAsFile()) { m.originalPath = x.getFullPathName(); break; } const auto x = importMedia (reachable (m.originalPath, f), q.sampleRate, job, m.timed); if (x.hash != m.hash) r.missing.add (m.name + " (the file has changed)"); m.source = x.source; m.hash = x.hash; m.sha = x.sha; } else if (const auto o = q.media.find (m.parentId); o != q.media.end()) for (auto& s : yosegi::separate (o->second.source, q.sampleRate, m.model, Device::automatic, 1, job).stems) if (s.name == m.stem) m.source = s.source; }
+            try { if (pass == 0) { if (! reachable (m.originalPath, f).existsAsFile() && f != File()) if (const auto x = findNear (f, m.originalPath, {}); x != File()) m.originalPath = x.getFullPathName(); const auto x = importMedia (reachable (m.originalPath, f), q.sampleRate, job, m.timed); if (x.hash != m.hash) r.missing.add (m.name + " (the file has changed)"); m.source = x.source; m.hash = x.hash; m.sha = x.sha; } else if (const auto o = q.media.find (m.parentId); o != q.media.end()) if (! useKept (m, o->second, f, q.sampleRate, job)) for (auto& s : yosegi::separate (o->second.source, q.sampleRate, m.model, Device::automatic, 1, job).stems) if (s.name == m.stem) m.source = s.source; }
             catch (const Cancelled&) { throw; } catch (const std::exception&) { if (damaged && present (m.source)) r.worn.add (m.name); else r.missing.add (m.name); }
         }
         std::vector<String> ids; for (auto& t : q.tracks) ids.push_back (t->id);
-        for (auto& id : owners (q)) { const auto lostRoom = [] (const Effect& e) { return e.impulse.frames > 0 && ! present (e.impulse); }; if (const auto& fx = *q.effectsOf (id); std::none_of (fx.begin(), fx.end(), lostRoom)) continue; for (auto& e : *q.editEffects (id)) if (lostRoom (e)) { try { e.impulse = importMedia (reachable (e.impulsePath, f), q.sampleRate, job).source; } catch (const Cancelled&) { throw; } catch (const std::exception&) { r.missing.add (File (e.impulsePath).getFileName()); } } }
+        for (auto& id : owners (q)) { const auto lostRoom = [] (const Effect& e) { return e.impulse.frames > 0 && ! present (e.impulse); }; if (const auto& fx = *q.effectsOf (id); std::none_of (fx.begin(), fx.end(), lostRoom)) continue; for (auto& e : *q.editEffects (id)) if (lostRoom (e)) { try { e.impulse = importMedia (reachable (e.impulsePath, f), q.sampleRate, job).source; } catch (const Cancelled&) { throw; } catch (const std::exception&) { r.missing.add (nameInPath (e.impulsePath)); } } }
         for (auto& id : ids) for (auto& c : q.edit (id)->clips) if (const auto m = q.media.find (c.mediaId); m != q.media.end() && present (m->second.source)) { /* found in the cache when nothing has changed, and made again when the recording or the way of editing has */ try { const auto s = renderRecipe (m->second.source, q.sampleRate, { c.speed, c.semitones, c.keepPitch, c.reversed, c.edits, c.evenLevel }, job); c.source = s.first; c.dry = s.second; } catch (const Cancelled&) { throw; } catch (const std::exception& e) { r.unmade.addIfNotAlreadyThere (c.name.isEmpty() ? m->second.name : c.name); r.why = String::fromUTF8 (e.what()); c.source = c.dry = Source(); /* rather silent than something else that lies there */ } }
         host.tryOut (q, job.part (0.99, 1, "Trying the plugins out")); return r;
-    }, [this, f, unsaved, before = current, was, copy, mine] (const Result& r)
+    }, [this, f, unsaved, before = current, was, copy, mine, noCover] (const Result& r)
     {
-        auto show = [this, f, unsaved, r, was, copy, mine] { if (mine != openings) return; replace (r.project, f, unsaved); onDisk = was; recovered = copy; if (copy != File()) ownCopies.insert (copy.getFullPathName()); if (f != File()) remember (f); if (! r.missing.isEmpty()) { const bool gone = ! missing().empty(); say ((gone ? "Could not find: " : "Changed since last time: ") + r.missing.joinIntoString (", ") + (gone ? ". Those clips stay silent until you show where the files are." : ""), gone, gone ? "Search a folder..." : "", [this] { if (openDialog) openDialog ("search", {}); }); }
+        auto show = [this, f, unsaved, r, was, copy, mine, noCover] { if (mine != openings) return; if (noCover.isNotEmpty()) say ("The cover " + noCover + " is not on this computer. Exports have none until you choose one.", true); replace (r.project, f, unsaved); onDisk = was; recovered = copy; if (copy != File()) ownCopies.insert (copy.getFullPathName()); if (f != File()) remember (f); if (! r.missing.isEmpty()) { const bool gone = ! missing().empty(); say ((gone ? "Could not find: " : "Changed since last time: ") + r.missing.joinIntoString (", ") + (gone ? ". Those clips stay silent until you show where the files are." : ""), gone, gone ? "Search a folder..." : "", [this] { if (openDialog) openDialog ("search", {}); }); }
             if (! r.worn.isEmpty()) say ("The copies of these recordings in the cache are damaged, and the recordings are not where they were: " + r.worn.joinIntoString (", ") + ". What is left of them is played.", true, "Search a folder...", [this] { if (openDialog) openDialog ("search", {}); });
             if (! r.unmade.isEmpty()) say ("These clips could not be prepared, so they are silent: " + r.unmade.joinIntoString (", ") + ". " + r.why + ". Your edits are kept. Open the project again when that is solved.", true);
             if (const auto far = strangePlaces (r.project, f); ! far.isEmpty() && ! r.missing.isEmpty()) askForPlaces (far, [this, f] { if (f != File()) safely ([this, f] { open (f); }); /* there may be work in it by now */ }); tellMissingPlugins(); };
@@ -123,7 +132,7 @@ std::vector<String> Session::missing() const { std::vector<String> v; for (auto&
 
 void Session::searchFolder (const File& folder)
 {
-    struct Want { String id, name; }; std::vector<Want> want; for (auto& id : missing()) want.push_back ({ id, File (current->media.at (id).originalPath).getFileName() }); if (want.empty()) return;
+    struct Want { String id, name; }; std::vector<Want> want; for (auto& id : missing()) want.push_back ({ id, nameInPath (current->media.at (id).originalPath) }); if (want.empty()) return;
     allowPlace (folder.getFullPathName()); jobs.start ("Search " + folder.getFileName(), [want, folder] (const Job& j)
     {
         std::map<String, File> found; int n = 0;
@@ -139,7 +148,7 @@ void Session::relink (const std::map<String, File>& found, bool lookAround)
     struct Result { std::map<String, Media> media; struct Made { Recipe from; Source source, dry; }; std::map<String, Made> clips; juce::StringArray changed; };
     jobs.start ("Load found files", [found, lookAround, p = *current] (const Job& job)
     {
-        Result r; auto files = found; if (lookAround && ! found.empty()) for (auto& [id, m] : p.media) if (m.kind != Media::Kind::stem && ! present (m.source) && ! files.contains (id)) if (const auto f = found.begin()->second.getSiblingFile (File (m.originalPath).getFileName()); f.existsAsFile()) files[id] = f;
+        Result r; auto files = found; if (lookAround && ! found.empty()) for (auto& [id, m] : p.media) if (m.kind != Media::Kind::stem && ! present (m.source) && ! files.contains (id)) if (const auto f = found.begin()->second.getSiblingFile (nameInPath (m.originalPath)); f.existsAsFile()) files[id] = f;
         int n = 0; for (auto& [id, f] : files) { job.update ((double) n++ / (double) files.size(), f.getFileName()); auto m = p.media.at (id); const auto x = importMedia (f, p.sampleRate, job, m.timed); if (m.hash.isNotEmpty() && x.hash != m.hash) r.changed.add (m.name); m.source = x.source; m.info = x.info; m.hash = x.hash; m.sha = x.sha; m.originalPath = f.getFullPathName(); r.media[id] = m; }
         for (auto& [id, m] : p.media) if (m.kind == Media::Kind::stem && ! present (m.source) && r.media.contains (m.parentId)) { auto stem = m; for (auto& s : yosegi::separate (r.media[m.parentId].source, p.sampleRate, m.model, Device::automatic, 1, job).stems) if (s.name == m.stem) stem.source = s.source; stem.originalPath = r.media[m.parentId].originalPath; r.media[id] = stem; }
         for (auto& t : p.tracks) for (auto& c : t->clips) if (const auto m = r.media.find (c.mediaId); m != r.media.end()) { const Recipe how { c.speed, c.semitones, c.keepPitch, c.reversed, c.edits, c.evenLevel }; const auto s = renderRecipe (m->second.source, p.sampleRate, how, job); r.clips[c.id] = { how, s.first, s.second }; }
@@ -188,15 +197,52 @@ void Session::deletePreset (const char* kind, const String& n) { keepPreset (kin
 std::vector<std::pair<String, ExportSettings>> Session::exportPresets() const { std::vector<std::pair<String, ExportSettings>> r; for (auto& [n, v] : readPresets (presetFile ("export"))) r.emplace_back (n, exportFrom (v)); return r; }
 void Session::saveExportPreset (const String& n, const ExportSettings& s) { auto c = s; c.tags.clear(); c.cover.clear(); keepPreset ("export", n, toVar (c)); }
 
+/** Copies a recording into a folder, under its name or one like it, and returns where it is. It gets its name when all of it is there. */
+static File copyBeside (const File& folder, const File& f, const Job& j)
+{
+    if (f.getParentDirectory() == folder) return f; if (! f.existsAsFile()) throw std::runtime_error (("File not found: " + f.getFullPathName()).toStdString());
+    auto t = folder.getChildFile (f.getFileName()); if (t.existsAsFile() && ! t.hasIdenticalContentTo (f)) t = t.getNonexistentSibling(); if (t.existsAsFile()) return t;
+    Temps own; const auto part = own.add (t.getSiblingFile (t.getFileName() + "." + newId().substring (0, 8) + ".part")); copyInto (f, part, j); part.setLastModificationTime (f.getLastModificationTime());
+    if (! moveToNew (part, t)) throw std::runtime_error (("Could not write " + t.getFullPathName() + ". " + fileProblem (lastFileError())).toStdString()); return t;
+}
+/** Writes a stem as a WAV file with every bit of it. */
+static File writeStem (const File& folder, const Media& m, int rate, const Job& j)
+{
+    Temps own; const auto part = own.add (folder.getChildFile (newId().substring (0, 8) + ".part")); const auto pcm = PcmFile::open (m.source); if (pcm == nullptr) throw std::runtime_error (("Could not read " + m.name).toStdString());
+    {
+        auto o = std::make_unique<juce::FileOutputStream> (part); if (! o->openedOk()) throw std::runtime_error (("Could not write to " + folder.getFullPathName() + ". " + fileProblem (lastFileError())).toStdString()); std::unique_ptr<juce::OutputStream> out = std::move (o);
+        juce::WavAudioFormat wav; const auto w = wav.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (32).withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint)); if (! w) throw std::runtime_error ("Could not write a WAV file");
+        juce::AudioBuffer<float> b (2, 1 << 16); for (int64 at = 0; at < m.source.frames; at += b.getNumSamples()) { const int n = (int) std::min<int64> (b.getNumSamples(), m.source.frames - at); pcm->read (at, n, b.getWritePointer (0), b.getWritePointer (1)); if (! w->writeFromAudioSampleBuffer (b, 0, n)) throw std::runtime_error (("Could not write to " + folder.getFullPathName() + ". " + fileProblem (lastFileError())).toStdString()); j.check(); }
+    }
+    auto t = folder.getChildFile (File::createLegalFileName (m.name + ".wav")); if (t.existsAsFile() && t.hasIdenticalContentTo (part)) return t; if (t.existsAsFile()) t = t.getNonexistentSibling();
+    if (! moveToNew (part, t)) throw std::runtime_error (("Could not write " + t.getFullPathName() + ". " + fileProblem (lastFileError())).toStdString()); return t;
+}
+
+/** Puts everything that the project needs from this computer beside it: recordings, stems, sounds of rooms and samplers, and the cover. */
 void Session::collect()
 {
-    if (file == File()) { say ("Save the project first"); return; } if (const auto far = strangePlaces (*current, file); ! far.isEmpty()) { askForPlaces (far, [this] { collect(); }); return; } const auto folder = file.getSiblingFile (file.getFileNameWithoutExtension() + " media"); std::map<String, File> from; for (auto& [id, m] : current->media) if (m.kind != Media::Kind::stem) from[id] = File (m.originalPath); for (auto& o : owners (*current)) for (auto& e : *current->effectsOf (o)) if (e.impulse.frames > 0) from["fx:" + o + ":" + e.id] = File (e.impulsePath);
-    jobs.start ("Copy media", [folder, from] (const Job& j) { folder.createDirectory(); { int64 all = 0; for (auto& [id, f] : from) if (f.getParentDirectory() != folder) all += f.getSize(); needRoom (folder, all); } std::map<String, String> to; for (auto& [id, f] : from) { j.update ((double) to.size() / (double) from.size(), f.getFileName()); if (f.getParentDirectory() == folder) continue; if (! f.existsAsFile()) throw std::runtime_error (("File not found: " + f.getFullPathName()).toStdString()); auto t = folder.getChildFile (f.getFileName()); if (t.existsAsFile() && ! t.hasIdenticalContentTo (f)) t = t.getNonexistentSibling(); if (! t.existsAsFile()) { /* it gets its name when all of it is there */ Temps own; const auto part = own.add (t.getSiblingFile (t.getFileName() + "." + newId().substring (0, 8) + ".part")); copyInto (f, part, j); part.setLastModificationTime (f.getLastModificationTime()); if (! moveToNew (part, t)) throw std::runtime_error (("Could not write " + t.getFullPathName() + ". " + fileProblem (lastFileError())).toStdString()); } to[id] = t.getFullPathName(); } return to; },
-        [this, folder, project = current->id, name = file.getFileName()] (const std::map<String, String>& to)
+    if (file == File()) { say ("Save the project first"); return; } if (const auto far = strangePlaces (*current, file); ! far.isEmpty()) { askForPlaces (far, [this] { collect(); }); return; }
+    const auto folder = mediaFolder (file); std::map<String, File> from; std::map<String, Media> stems;
+    for (auto& [id, m] : current->media) if (m.kind != Media::Kind::stem) from[id] = File (m.originalPath); else if (present (m.source)) stems[id] = m;
+    for (auto& o : owners (*current)) for (auto& e : *current->effectsOf (o)) if (e.impulse.frames > 0) from["fx:" + o + ":" + e.id] = File (e.impulsePath);
+    if (const auto c = reachable (current->exporting.cover, file); c.existsAsFile()) from["cover"] = c;
+    jobs.start ("Copy media", [folder, from, stems, rate = current->sampleRate] (const Job& j)
+    {
+        folder.createDirectory(); int64 all = 0; for (auto& [id, f] : from) if (f.getParentDirectory() != folder) all += f.getSize(); for (auto& [id, m] : stems) all += m.source.frames * 8; needRoom (folder, all);
+        std::map<String, String> to; const double steps = (double) (from.size() + stems.size()); for (auto& [id, f] : from) { j.update ((double) to.size() / steps, f.getFileName()); to[id] = copyBeside (folder, f, j).getFullPathName(); }
+        for (auto& [id, m] : stems) { j.update ((double) to.size() / steps, m.name); to[id] = writeStem (folder, m, rate, j).getFullPathName(); } return to;
+    }, [this, folder, project = current->id, name = file.getFileName()] (const std::map<String, String>& to)
+    {
+        if (! stillOpen (project)) { say ("The recordings of " + name + " are copied, but another project was opened before that was done. Open it and collect them once more, so that it uses the copies.", false, "Show in folder", [folder] { folder.revealToUser(); }); return; }
+        edit ([&] (Project& p)
         {
-            if (! stillOpen (project)) { say ("The recordings of " + name + " are copied, but another project was opened before that was done. Open it and collect them once more, so that it uses the copies.", false, "Show in folder", [folder] { folder.revealToUser(); }); return; }
-            edit ([&] (Project& p) { for (auto& [id, path] : to) if (auto it = p.media.find (id); it != p.media.end()) it->second.originalPath = path; else if (id.startsWith ("fx:")) if (auto* fx = p.editEffects (id.substring (3).upToFirstOccurrenceOf (":", false, false))) for (auto& e : *fx) if (id.endsWith (e.id)) e.impulsePath = path; }); save (file); say ("Copied the recordings next to the project", false, "Show in folder", [folder] { folder.revealToUser(); });
+            for (auto& [id, path] : to)
+                if (auto it = p.media.find (id); it != p.media.end()) (it->second.kind == Media::Kind::stem ? it->second.kept : it->second.originalPath) = path;
+                else if (id == "cover") p.exporting.cover = path;
+                else if (id.startsWith ("fx:")) if (auto* fx = p.editEffects (id.substring (3).upToFirstOccurrenceOf (":", false, false))) for (auto& e : *fx) if (id.endsWith (e.id)) e.impulsePath = path;
         });
+        save (file); say ("Everything that this project needs lies next to it now. Copy both to take it to another computer.", false, "Show in folder", [folder] { folder.revealToUser(); });
+    });
 }
 
 /* ---------- export ---------- */

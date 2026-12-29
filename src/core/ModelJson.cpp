@@ -129,11 +129,11 @@ Track track (const var& v)
 var toVar (const Media& m)
 {
     Obj i; i ("codec", m.info.codec) ("container", m.info.container) ("sampleRate", m.info.sampleRate) ("channels", m.info.channels) ("bitDepth", m.info.bitDepth) ("bitRate", m.info.bitRate) ("duration", m.info.duration);
-    Obj o; o ("id", m.id) ("name", m.name) ("originalPath", m.originalPath) ("hash", m.hash) ("kind", (int) m.kind) ("source", toVar (m.source)) ("info", (var) i) ("parentId", m.parentId) ("stem", m.stem) ("model", m.model); if (m.sha.isNotEmpty()) o ("sha256", m.sha); if (m.timed) o ("sourceTiming", true); return o;
+    Obj o; o ("id", m.id) ("name", m.name) ("originalPath", m.originalPath) ("hash", m.hash) ("kind", (int) m.kind) ("source", toVar (m.source)) ("info", (var) i) ("parentId", m.parentId) ("stem", m.stem) ("model", m.model); if (m.sha.isNotEmpty()) o ("sha256", m.sha); if (m.kept.isNotEmpty()) o ("keptPath", m.kept); if (m.timed) o ("sourceTiming", true); return o;
 }
 Media media (const var& v)
 {
-    Media m; m.id = words (v["id"]); m.name = words (v["name"]); m.originalPath = path (v["originalPath"]); m.hash = words (v["hash"]); if (const auto k = words (v["sha256"]); k.length() == 64 && k.containsOnly ("0123456789abcdef")) m.sha = k; m.kind = pick (v["kind"], Media::Kind::recording); m.source = source (v["source"]); auto& i = v["info"];
+    Media m; m.id = words (v["id"]); m.name = words (v["name"]); m.originalPath = path (v["originalPath"]); m.kept = path (v["keptPath"]); m.hash = words (v["hash"]); if (const auto k = words (v["sha256"]); k.length() == 64 && k.containsOnly ("0123456789abcdef")) m.sha = k; m.kind = pick (v["kind"], Media::Kind::recording); m.source = source (v["source"]); auto& i = v["info"];
     m.info = { words (i["codec"]), words (i["container"]), number (i, "sampleRate", 0, 10000000, 0), number (i, "channels", 0, maxChannels, 0), number (i, "bitDepth", 0, 64, 0), number (i, "bitRate", 0, 2000000000, 0), num (i, "duration", 0, 1e9, 0) }; m.timed = (bool) v["sourceTiming"]; m.parentId = words (v["parentId"]); m.stem = words (v["stem"]); if (const auto k = words (v["model"]); safeName (k)) m.model = k; /* it becomes part of a folder's name */ return m;
 }
 

@@ -798,6 +798,23 @@ void preview()
         gui ([mode] { session->startSlicing (mode); session->changeSlicing ([] (Slicing& z) { z.picked = true; z.threshold = -24; z.gap = 0.04; z.before = 0.005; z.after = 0.02; }); }); until ("it has listened again", [] { return session->slicing && session->slicing->ready(); }); gui ([] { session->applySlicing(); }); const auto all = now().track (id)->clips; bool out = all.size() > 4, inside = false; for (auto& c : all) { if (c.start < range.start) out &= c.start == 0 && c.end() == range.start; else if (c.start >= range.end) out &= c.start == range.end && c.end() == 12 * SR; else inside |= c.end() <= range.end; } check ("applying it changes only the selected part", out && inside, String ((int) all.size()) + " clips"); key ('Z', ctrl); check ("and is one undo step", gui ([&] { return session->project().track (id)->clips.size() == 1; })); key (juce::KeyPress::escapeKey);
     }
 }
+/** A project goes to another computer: its folder is somewhere else, nothing is in the cache, and songs cannot be separated there. */
+void moving()
+{
+    const auto here = work.getChildFile ("Here"), there = work.getChildFile ("There"); for (auto& d : { here, there }) { d.deleteRecursively(); d.createDirectory(); }
+    const auto own = here.getChildFile (String::fromUTF8 ("Gar\xc3\xa7on \xe0\xa4\xa4\xe0\xa4\xac\xe0\xa4\xb2\xe0\xa4\xbe.wav")), f = here.getChildFile ("Trip.yosegi"), room = work.getChildFile ("A room.wav"); song.copyFileTo (own); ff ({ "-f", "lavfi", "-i", "anoisesrc=d=0.4:r=48000:seed=3,volume='exp(-9*t)':eval=frame", "-ac", "2", room.getFullPathName() });
+    gui ([&] { session->newProject(); session->importFiles ({ own.getFullPathName() }, 0); }); idle(); until ("a clip is there", [] { return ! session->project().tracks.empty() && ! session->project().tracks[0]->clips.empty(); });
+    const auto media = now().media.begin()->first; gui ([&] { SeparateOptions o; o.mediaId = media; o.model = "htdemucs"; o.stems = { "vocals", "drums" }; session->separate (o); }); until ("it is separated", [] { return session->project().media.size() == 5; }, 150000); idle(); check ("only the chosen stems are on tracks", now().tracks.size() == 3, String ((int) now().tracks.size()));
+    const auto reverb = makeEffect (FxType::room); gui ([&] { session->addEffect (session->project().tracks[0]->id, reverb); session->loadRoom (session->project().tracks[0]->id, reverb.id, room); }); idle(); check ("a room is loaded", gui ([&] { for (auto& e : session->project().tracks[0]->effects) if (e.id == reverb.id) return e.impulse.frames > 0; return false; }));
+    const auto drums = gui ([] { for (auto& [k, m] : session->project().media) if (m.stem == "drums") return m; return Media(); }); const auto was = PcmFile::open (drums.source); std::vector<float> before (was->data(), was->data() + was->frames * 2); check ("it is saved", gui ([&] { return session->save (f); })); gui ([] { session->collect(); }); idle(); rest (150);
+    const auto kept = gui ([] { int n = 0; for (auto& [k, m] : session->project().media) n += m.kept.isNotEmpty() && File (m.kept).existsAsFile(); return n; }); check ("the stems lie beside the project", kept == 4, String (kept));
+    // Away with everything that only this computer has.
+    gui ([] { session->newProject(); }); idle(); const auto to = there.getChildFile ("Folder of somebody else"); check ("the folder is moved", here.moveFileTo (to)); room.deleteFile(); for (auto* c : { "stems", "pcm", "clips" }) for (auto& x : Folders::cache (c).findChildFiles (File::findFilesAndDirectories, false)) x.deleteRecursively();
+    const auto python = juce::SystemStats::getEnvironmentVariable ("YOSEGI_PYTHON", {}); test::setEnv ("YOSEGI_PYTHON", onWindows ? "C:\\nowhere\\python.exe" : "/nowhere/python"); gui ([] { while (! session->notices.empty()) session->dismiss (session->notices.front().id); }); gui ([&] { session->open (to.getChildFile ("Trip.yosegi")); }); until ("it opens there", [] { return session->project().tracks.size() == 3; }, 60000); idle(); rest (150); test::setEnv ("YOSEGI_PYTHON", python.toRawUTF8());
+    check ("nothing is missing", gui ([] { return session->missing().empty() && session->notices.empty(); }), gui ([] { return session->notices.empty() ? String() : session->notices.back().text; }));
+    bool all = true; for (auto& t : now().tracks) for (auto& c : t->clips) all &= present (c.source); check ("every clip can be heard", all); check ("the room is there as well", gui ([&] { for (auto& e : session->project().tracks[0]->effects) if (e.id == reverb.id) return present (e.impulse); return false; }));
+    const auto after = gui ([] { for (auto& [k, m] : session->project().media) if (m.stem == "drums") return m; return Media(); }); const auto now_ = present (after.source) ? PcmFile::open (after.source) : nullptr; check ("the stem is the same to the last bit", now_ != nullptr && now_->frames * 2 == (int64) before.size() && std::equal (before.begin(), before.end(), now_->data()));
+}
 /** What the microphone hears has to come out of the speakers, whatever rate the sound card runs at. */
 void monitoring()
 {
@@ -805,6 +822,19 @@ void monitoring()
     {
         FakeCard::whistle = true; FakeCard::wantRate = rate; const String at = " at " + String (rate / 1000, 1) + " kHz"; gui ([] { auto s = session->audio.devices.getAudioDeviceSetup(); session->audio.devices.closeAudioDevice(); s.sampleRate = 0; session->audio.devices.setAudioDeviceSetup (s, true); }); if (rate == SR) { key ('T', ctrl); const auto id = now().tracks.back()->id; gui ([&] { session->setArmed (id, true); session->editTrack (id, [] (Track& t) { t.monitor = true; }); }); } rest (400);
         FakeCard::heard.clear(); FakeCard::hearing = (int) rate; until ("a second is heard", [] { return FakeCard::hearing <= 0; }); const auto x = FakeCard::heard; double re = 0, im = 0, all = 0; for (size_t i = 0; i < x.size(); ++i) { const double p = 2 * pi * 1000 * (double) i / rate; re += x[i] * std::cos (p); im += x[i] * std::sin (p); all += (double) x[i] * x[i]; } const double n = (double) x.size(), level = 2 * std::hypot (re, im) / n, rest_ = std::sqrt (std::max (0.0, all / n - level * level / 2)); check ("the input is heard" + at, std::abs (level - 0.25) < 0.0005, String (level, 4)); check ("without gaps" + at, rest_ < 0.003, String (rest_, 5));
+    }
+    // The song goes the same way out, and has to be as loud as it is in the project. It goes through the converter once, and the microphone twice.
+    FakeCard::whistle = false;
+    for (int project : { 48000, 44100, 96000 })
+    {
+        const auto tone = work.getChildFile ("Quarter " + String (project) + ".wav"); ff ({ "-f", "lavfi", "-i", "aevalsrc=0.25*sin(2*PI*1000*t)|0.25*sin(2*PI*1000*t):s=" + String (project) + ":d=30", "-c:a", "pcm_f32le", tone.getFullPathName() }); /* the first recording decides on the rate of a project */
+        gui ([&] { session->newProject(); session->importFiles ({ tone.getFullPathName() }, 0); }); idle(); until ("the tone is there", [] { return ! session->project().tracks.empty() && ! session->project().tracks[0]->clips.empty(); }); check ("the project has the rate of its recording", now().sampleRate == project, String (now().sampleRate));
+        for (double rate : { 48000.0, 44100.0, 96000.0 })
+        {
+            FakeCard::wantRate = rate; gui ([] { auto s = session->audio.devices.getAudioDeviceSetup(); session->audio.devices.closeAudioDevice(); s.sampleRate = 0; session->audio.devices.setAudioDeviceSetup (s, true); session->seek (0); session->audio.player().play(); }); rest (500);
+            FakeCard::heard.clear(); FakeCard::hearing = (int) rate / 2; until ("half a second is heard", [] { return FakeCard::hearing <= 0; }); double all = 0; const auto x = FakeCard::heard; for (float v : x) all += (double) v * v; const double level = std::sqrt (2 * all / (double) x.size()); gui ([] { session->audio.player().stop(); });
+            check ("a song at " + String (project / 1000.0, 1) + " kHz is as loud as it is, on a card at " + String (rate / 1000, 1), std::abs (level - 0.25) < 0.0005, String (level, 4));
+        }
     }
 }
 /** Presets of the user are worth as much as projects. */
@@ -1091,7 +1121,7 @@ int main (int argc, char** argv)
                #if JUCE_WINDOWS
                 { "setup", setupPage },
                #endif
-                { "explained", explained }, { "stored", stored }, { "cards", realCards }, { "batch", batch }, { "converting", converting }, { "queue", queueing }, { "inspecting", inspecting }, { "saving", saving }, { "tape", tape }, { "many", many }, { "tabs", tabs }, { "preview", preview }, { "monitor", monitoring } };
+                { "explained", explained }, { "stored", stored }, { "cards", realCards }, { "batch", batch }, { "converting", converting }, { "queue", queueing }, { "inspecting", inspecting }, { "saving", saving }, { "moving", moving }, { "tape", tape }, { "many", many }, { "tabs", tabs }, { "preview", preview }, { "monitor", monitoring } };
             // Those that measure time for some minutes have to be asked for, with nothing beside them. Every group starts from what "import" has made.
             const auto asked = juce::StringArray::fromTokens (only, ",", {}); auto wanted = [&] (const String& n) { return n == "import" || (only.isEmpty() ? n != "apart-speed" && n != "apart-matrix" : asked.contains (n)); };
             for (auto& [n, f] : all) if (wanted (n)) ++groupsWanted;

@@ -32,7 +32,7 @@ struct Media
     Kind kind = Kind::audio;
     Source source;
     MediaInfo info;
-    String parentId, stem, model; // stems only
+    String parentId, stem, model, kept; // stems only. `kept` is a copy beside the project, so that another computer has it without separating the song again
     bool timed = false; // the pauses that the file has in its timing are silence in the source, see SourceTiming
 };
 
