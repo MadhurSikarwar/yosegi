@@ -49,12 +49,12 @@ private:
         const auto order = StartOrder::from (m.text); juce::PluginDescription d; const auto x = order ? juce::parseXML (order->plugin) : nullptr; if (plugin || ! x || ! d.loadFromXml (*x) || order->rate != shared->rate) leave (2);
         String problem; plugin = startHere (formats, d, order->state, order->rate, problem, order->patient); if (! plugin) { juce::MemoryOutputStream o; o << problem.fromFirstOccurrenceOf ("(", false, false).upToLastOccurrenceOf (")", false, false).substring (0, 900); o.flush(); if (o.getDataSize() == 0) leave (3); say (Word::problem, m.number, o.getMemoryBlock()); return; }
         About a; a.delay = plugin->latency(); const int count = std::min (plugin->paramCount(), About::maxParams); for (int i = 0; i < count; ++i) { a.values.push_back ((float) plugin->paramValue (i)); a.names.add (plugin->paramName (i)); if (i < Crossing::maxValues) shared->value[(size_t) i] = a.values.back(); } shared->delay = a.delay;
-        plugin->ear = this; quit = os::signal(); sound = std::thread ([this, patient = order->patient] { play (patient); }); say (Word::started, m.number, a.text());
+        plugin->ear = this; quit = os::signal(); juce::WaitableEvent ready; sound = std::thread ([this, patient = order->patient, &ready] { play (patient, ready); }); ready.wait (-1); say (Word::started, m.number, a.text());
     }
-    void play (bool patient)
+    void play (bool patient, juce::WaitableEvent& ready)
     {
         // As in Yosegi: sound that somebody listens to goes before everything else, and what is too quiet to hear counts as silence.
-        if (! patient) os::thisThreadPlays(); const juce::ScopedNoDenormals fast; juce::uint32 last = 0; const os::Handle all[] { quit, asked };
+        if (! patient) os::thisThreadPlays(); ready.signal(); /* on Linux another program may be asked for that, and the first block must not wait for its answer */ const juce::ScopedNoDenormals fast; juce::uint32 last = 0; const os::Handle all[] { quit, asked };
         while (os::wait (all, 2, -1) == 1 && ! over) for (;;) { const auto a = answer (*shared, last, *plugin); if (a == Answer::given) os::give (done); else if (a == Answer::impossible) leave (3); else break; }
     }
     void moved (int i, float v) override { if (juce::isPositiveAndBelow (i, Crossing::maxValues)) shared->value[(size_t) i].store (v, std::memory_order_relaxed); shared->touched.fetch_add (1, std::memory_order_release); }
