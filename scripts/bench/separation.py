@@ -156,7 +156,7 @@ def run(model: str, device: str, songs: Path, to: Path, most: int) -> None:
     # A short clip is mostly beginning and end, so the time is taken with a minute of music.
     long_ = np.concatenate([sum(read(f).values()) for f in folders[:9]])
     separate(np.tile(long_, (-(-60 * RATE // len(long_)), 1))[: 60 * RATE], True)
-    r = {"model": model, "files": [x.name for x in sep.MODELS[model].files], "asked": device, "device": sorted(ended), "torch": net.torch.__version__, "threads": net.torch.get_num_threads(), "seconds": seconds, "spent": spent, "clips": clips, "tabla": strokes}
+    r = {"model": model, "files": [x.name for x in sep.MODELS[model].files], "asked": device, "device": sorted(net.card() if x == "cuda" else x for x in ended), "torch": net.torch.__version__, "threads": net.torch.get_num_threads(), "seconds": seconds, "spent": spent, "clips": clips, "tabla": strokes}
     try:
         import resource
 
