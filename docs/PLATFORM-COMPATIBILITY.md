@@ -13,13 +13,13 @@ As of 29 December 2026, for the state of `main`. **Tried** means that a computer
 | Separating songs, on a graphics card | NVIDIA: networks tried on a GTX 1660 Ti with random weights. The whole way: BLOCKED BY HARDWARE at GitHub | NVIDIA: IMPLEMENTED BUT UNVERIFIED | APPLEGPU | UNSUPPORTED |
 | Installing, starting, removing | IMPLEMENTED AND VERIFIED, also over older versions | IMPLEMENTED AND VERIFIED on Ubuntu 24.04 and 26.04, Debian 12 and 13, Mint 22, and Fedora with the AppImage | IMPLEMENTED AND VERIFIED, by opening the disk image and starting it | IMPLEMENTED AND VERIFIED, the same way |
 | Projects from other systems | IMPLEMENTED AND VERIFIED | IMPLEMENTED AND VERIFIED | IMPLEMENTED AND VERIFIED | IMPLEMENTED AND VERIFIED |
-| Sound in time | No block late in any of 12 sizes | the same | [Nearly none](PERFORMANCE.md), on a shared computer | [Nearly none](PERFORMANCE.md), on a shared computer |
+| Sound in time | No block late in any of 12 sizes | the same | [Nearly none](PERFORMANCE.md), on a shared computer | PARTIALLY SUPPORTED. [Many at 96 kHz with short blocks](PERFORMANCE.md) in one run, on a shared computer that stands still by itself |
 | Signed | DEFERRED WITH JUSTIFICATION: needs a certificate that only the owner can get | not usual there | the same as Windows. A Mac warns before the first start | the same |
 | **May it be released?** | **Yes, as a beta, after the six tests by hand** | **Yes, as a beta, after one person has recorded with it** | **As an experiment, and said so** | **As an experiment, and said so** |
 
 ## What is the same everywhere
 
-- **The sound.** One mix with nearly every effect, stretching, another pitch and a painted edit is made on each system and compared with the one of Windows, sample by sample (`tests/reference.cpp`). REFERENCE
+- **The sound.** One mix with nearly every effect, stretching, another pitch and a painted edit is made on each system and compared with the one of Windows, sample by sample (`tests/reference.cpp`). Linux and a Mac with Intel give the same to the last bit. A Mac with an Apple processor rounds differently: 42 % of the samples are the same to the last bit, the loudest difference is at -102 dB, and all of it together lies 113 dB below the mix. The loudness is the same, -16.83 LUFS. Nobody can hear that.
 - **The loudness**, for every pair of 44.1, 48 and 96 kHz of project and sound card, for songs and for a microphone that is heard.
 - **Projects.** A project says where its files lie seen from itself, in a way that all systems read. **File, Copy recordings next to the project** puts recordings, stems, sounds of rooms and samplers and the cover beside it. Copy both to the other computer. Large and small letters and the two ways to write an accent do not matter. A plugin that is not there is left out of the sound and named, and its settings stay in the project.
 

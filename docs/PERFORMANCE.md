@@ -14,6 +14,8 @@ Eight tracks with an EQ, a compressor and a reverb each, a bus, and a multiband 
 | Apple Mac, GitHub | 0.29 / 0.60 / 1.61 | 0.18 / 0.47 / 3.06 | 0.30 / 1.01 / 1.69 | 0.55 / 2.00 / 7.29 | 0.36 / 1.67 / 3.25 | 14 of 16,529 |
 | Intel Mac, GitHub | 0.20 / 0.32 / 0.37 | 0.22 / 0.34 / 0.41 | 0.39 / 0.57 / 0.60 | 0.73 / 1.12 / 1.14 | 0.39 / 0.99 / 6.81 | 15 of 16,529 |
 
+The table shows one run, and the Macs differ from run to run. In a later one 8 blocks came late on the Apple Mac. On the one with Intel it was 233, all of them at 96 kHz with 64 or 128 frames, with single waits of up to 19 ms. There the test failed, and its limit was left as it is.
+
 It takes 9 to 16 % of one core here at 44.1 and 48 kHz, 23 to 30 % at 96 kHz, and no block is late even when every core is kept busy by something else.
 
 The thread that plays takes no memory, waits for no lock, opens no file and starts nothing. A test watches that. Separating songs, exporting, waveforms and spectrograms run elsewhere, and separating lets everything else go first.
