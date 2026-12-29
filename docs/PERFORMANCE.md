@@ -18,6 +18,8 @@ The table shows one run, and the Macs differ from run to run. In a later one 8 b
 
 It takes 9 to 16 % of one core here at 44.1 and 48 kHz, 23 to 30 % at 96 kHz, and no block is late even when every core is kept busy by something else.
 
+**On Linux that is not certain.** On GitHub, with every core kept busy by something else, 7 of 8 sizes missed their limit in [one run](https://github.com/MadhurSikarwar/yosegi/actions/runs/52580229709) (more than one block in a hundred took longer than it lasts), and none did in the two runs before. With nothing else going on, no block was late in any of them. Yosegi asks Linux to let the thread that plays go first, and does without when the system does not allow that to this user. That is the likely reason, but it was not proven for that run. Until now the page of a run left these rows out, and now it shows them. Whoever hears gaps while the computer is busy can allow it with a line for `rtprio` in `/etc/security/limits.d`. Some systems have a group for this, such as `realtime` or `audio`.
+
 The thread that plays takes no memory, waits for no lock, opens no file and starts nothing. A test watches that. Separating songs, exporting, waveforms and spectrograms run elsewhere, and separating lets everything else go first.
 
 ## Plugins in processes of their own

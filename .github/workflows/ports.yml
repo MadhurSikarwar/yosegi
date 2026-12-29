@@ -104,7 +104,7 @@ jobs:
         if: always()
         run: |
           # Only measured. What a shared computer manages says little about one that somebody has.
-          exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); perl -e 'alarm 240; exec @ARGV' "$exe" "bench: blocks" > speed.log 2>&1 || true; cat speed.log; printf '::notice title=How much time the engine needs, ${{ matrix.name }}::%s\n' "$(grep -v 'every core' speed.log | cut -c1-90 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+          exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); perl -e 'alarm 240; exec @ARGV' "$exe" "bench: blocks" > speed.log 2>&1 || true; cat speed.log; printf '::notice title=How much time the engine needs, ${{ matrix.name }}::%s\n' "$(cut -c1-90 speed.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
       - name: The setup script
         if: always()
         run: bash scripts/ci-run.sh helper.log python3 -m unittest -k Elsewhere tests/helper/test_setup.py
