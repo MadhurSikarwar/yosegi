@@ -14,18 +14,12 @@ costs()
     a=$(used); sleep 10; b=$(used); m=$(ps -o rss= -p "$id"); echo "it is there after $((u - t)) ms, takes $((m / 1024)) MB, and $(awk -v a="$a" -v b="$b" 'BEGIN { printf "%.1f", (b - a) * 10 }') % of one processor when nothing happens" | tee "$work/costs"; pkill -x Yosegi; sleep 1; pkill -9 -x Yosegi; return 0
 }
 tools() { "$1/ffmpeg" -v error -f lavfi -i sine=d=1 -af aresample=44100:resampler=soxr -c:a libmp3lame -y "$work/a.mp3" && "$1/ffprobe" -v error -show_entries stream=codec_name -of csv=p=0 "$work/a.mp3" | grep -q mp3; }
-sums() { (cd "$in" && if command -v sha256sum > /dev/null; then sha256sum -c "$1.sha256"; else shasum -a 256 -c "$1.sha256"; fi); }
+sums() { (cd "$in" && sha256sum -c "$1.sha256"); }
 no_paths() { ! grep -aoE '/(home|Users)/runner[a-z]*/[A-Za-z0-9_./-]{4,60}' "$1" | grep -v juce-src | sort -u | head -3 | grep .; }
-if [ "$(uname)" = Darwin ]; then
-    check "the checksum fits" sums Yosegi-macOS.dmg; check "it opens" hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/disk" "$in/Yosegi-macOS.dmg"; check "it has the app and the folder to drag it to" test -d "$work/disk/Yosegi.app" -a -L "$work/disk/Applications"
-    check "it can be copied" cp -R "$work/disk/Yosegi.app" "$work/"; hdiutil detach -quiet "$work/disk"; m="$work/Yosegi.app/Contents"; check "its signature is whole" codesign --verify --deep --strict "$work/Yosegi.app"; check "it is for both kinds of Mac" lipo "$m/MacOS/Yosegi" -verify_arch arm64 x86_64; check "so is FFmpeg" lipo "$m/MacOS/ffmpeg" -verify_arch arm64 x86_64
-    check "it says why it wants the microphone" /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$m/Info.plist"; check "it knows its projects" grep -q yosegi "$m/Info.plist"; check "FFmpeg works" tools "$m/MacOS"; check "it starts and goes on running" runs "$m/MacOS/Yosegi"; res="$m/Resources"; program="$m/MacOS/Yosegi"; check "what it costs" costs "$m/MacOS/Yosegi"; cat "$work/costs"
-else
-    check "the checksum of the .deb fits" sums Yosegi-Linux.deb; check "it installs, with everything that it needs" sudo apt-get install -y "$in/Yosegi-Linux.deb"; check "it is in the menu" desktop-file-validate /usr/share/applications/yosegi.desktop; check "it is on the PATH" command -v yosegi
-    check "FFmpeg works" tools /usr/lib/yosegi; check "it starts and goes on running" runs xvfb-run -a yosegi; res=/usr/lib/yosegi; program=/usr/lib/yosegi/Yosegi; check "nothing is missing" bash -c "! ldd $program | grep 'not found'"
-    check "what it costs" costs xvfb-run -a yosegi; cat "$work/costs"; check "the checksum of the AppImage fits" sums Yosegi-Linux.AppImage; chmod +x "$in/Yosegi-Linux.AppImage"; # as everybody has to do who downloads it
-    rm -rf "$YOSEGI_HOME"; mkdir -p "$YOSEGI_HOME"; check "the AppImage starts and goes on running" runs xvfb-run -a "$in/Yosegi-Linux.AppImage" --appimage-extract-and-run
-fi
+check "the checksum of the .deb fits" sums Yosegi-Linux.deb; check "it installs, with everything that it needs" sudo apt-get install -y "$in/Yosegi-Linux.deb"; check "it is in the menu" desktop-file-validate /usr/share/applications/yosegi.desktop; check "it is on the PATH" command -v yosegi
+check "FFmpeg works" tools /usr/lib/yosegi; check "it starts and goes on running" runs xvfb-run -a yosegi; res=/usr/lib/yosegi; program=/usr/lib/yosegi/Yosegi; check "nothing is missing" bash -c "! ldd $program | grep 'not found'"
+check "what it costs" costs xvfb-run -a yosegi; cat "$work/costs"; check "the checksum of the AppImage fits" sums Yosegi-Linux.AppImage; chmod +x "$in/Yosegi-Linux.AppImage"; # as everybody has to do who downloads it
+rm -rf "$YOSEGI_HOME"; mkdir -p "$YOSEGI_HOME"; check "the AppImage starts and goes on running" runs xvfb-run -a "$in/Yosegi-Linux.AppImage" --appimage-extract-and-run
 # Separating songs, set up for real and tried with strokes, a drone and a voice that are made up here.
 separates()
 {
@@ -34,7 +28,7 @@ separates()
 x = np.fromfile(sys.argv[1] + '/in.f32', '<f4'); s = [np.fromfile(sys.argv[1] + '/out/' + n + '.f32', '<f4') for n in ('vocals', 'drums', 'bass', 'other')]
 left = 10 * np.log10(np.square(x - sum(s)).mean() / np.square(x).mean()); print('the stems differ from the song by %.1f dB' % left); sys.exit(0 if left < -15 else 1)" "$work" || return 1; done # one network from the package of Demucs, and one of Yosegi's own
 }
-if [ "$(uname -sm)" != "Darwin x86_64" ]; then check "separating songs can be set up, and works" separates; else check "it says that separating needs an Apple processor" bash -c "sh '$res/helper/setup.sh' separation --cpu | grep -q 'Apple processor'"; fi
+check "separating songs can be set up, and works" separates
 for f in "Licence of Yosegi.txt" "Licences.txt" "Licence of FFmpeg.txt" helper/setup.sh helper/separate.py helper/networks.py helper/requirements.txt; do check "$f is there" test -s "$res/$f"; done; check "the licence is there, word for word" cmp "$res/Licence of Yosegi.txt" "$root/LICENSE"; check "it names no folder of the computer that built it" no_paths "$program"
-if [ "$(uname)" != Darwin ]; then check "it can be removed" sudo apt-get remove -y yosegi; check "and what is yours stays" test -d "$YOSEGI_HOME"; check "the program is gone" test ! -e /usr/lib/yosegi/Yosegi; fi
+check "it can be removed" sudo apt-get remove -y yosegi; check "and what is yours stays" test -d "$YOSEGI_HOME"; check "the program is gone" test ! -e /usr/lib/yosegi/Yosegi
 [ $bad = 0 ] && echo "all of it is good" || { echo "$bad PROBLEMS"; exit 1; }

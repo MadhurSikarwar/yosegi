@@ -27,9 +27,9 @@ JUCE contains more than that, among it LV2, AAX, Oboe, QuickJS and Box2D. They a
 
 This software is based in part on the work of the Independent JPEG Group.
 
-## Inside the packages for Linux and macOS: FFmpeg
+## Inside the packages for Linux: FFmpeg
 
-The packages for Linux and macOS bring an FFmpeg along, as two programs of their own beside Yosegi. `scripts/ffmpeg.sh` builds it from the unchanged sources, without a network and with only what Yosegi uses. Ready-made ones for the Mac lack the SoX Resampler Library, which Yosegi needs to change sample rates.
+The packages for Linux bring an FFmpeg along, as two programs of their own beside Yosegi. `scripts/ffmpeg.sh` builds it from the unchanged sources, without a network and with only what Yosegi uses.
 
 | Part | Version | Licence |
 |---|---|---|

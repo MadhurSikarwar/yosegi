@@ -2,6 +2,8 @@
 
 Measured, and not promised. **Here** is the development computer: Ryzen 5 4600H with 12 threads, 16 GB, GTX 1660 Ti, Windows 11, on mains. **GitHub** means its shared computers with 3 or 4 threads. Those stand still now and then, the Macs above all, so their longest times say more about them than about Yosegi.
 
+The rows about Macs are history: [macOS is discontinued](PLATFORM-COMPATIBILITY.md#macos-discontinued), and they are not measured any more.
+
 ## The engine
 
 Eight tracks with an EQ, a compressor and a reverb each, a bus, and a multiband compressor and a limiter on the master: 28 effects, asked for at the pace of a sound card. The test is `yosegi_tests "bench: blocks"`. Milliseconds; "late" is a block that took longer than it lasts.

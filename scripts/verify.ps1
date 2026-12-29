@@ -35,9 +35,9 @@ try {
         "     version $($p.version), commit $($p.commit)$(if ($p.changed) { ', WITH CHANGES THAT ARE NOT IN IT' }), $($p.compiler)"; if ($p.changed) { $script:bad++ }
     } else { $script:bad++; 'FAIL there is no provenance beside it' }
     foreach ($n in 'Yosegi.exe', 'Remove Yosegi.exe') { if ($have.ContainsKey($n)) { $x = Join-Path $tmp $n; [IO.File]::WriteAllBytes($x, $have[$n]); Signature $x $n } else { $script:bad++; "FAIL $n is missing" } }
-    # The scripts and lists that it installs are those of the source. Those for Linux and macOS stay out of it.
+    # The scripts and lists that it installs are those of the source. Those for Linux stay out of it.
     if ((Test-Path "$root\helper") -and (Test-Path "$root\docs\sbom.cdx.json")) {
-        $others = @(Get-ChildItem "$root\helper" -File | Where-Object Name -match '(\.sh|-(linux|mac)\.txt)$'); foreach ($f in $others) { Say "helper/$($f.Name) is not in it, as it is for another system" (-not $have.ContainsKey("helper/$($f.Name)")) }
+        $others = @(Get-ChildItem "$root\helper" -File | Where-Object Name -match '(\.sh|-linux\.txt)$'); foreach ($f in $others) { Say "helper/$($f.Name) is not in it, as it is for another system" (-not $have.ContainsKey("helper/$($f.Name)")) }
         foreach ($f in Get-ChildItem "$root\helper" -File | Where-Object { $_.Name -match '\.(py|ps1|txt)$' -and $_.Name -notin $others.Name }) { $n = "helper/$($f.Name)"; Say "$n is that of the source" ($have.ContainsKey($n) -and (Sha $have[$n]) -eq (Sha ([IO.File]::ReadAllBytes($f.FullName)))) }
         # Every checksum that is used to download something is in the list of parts, and the other way round.
         $bom = Get-Content "$root\docs\sbom.cdx.json" -Raw | ConvertFrom-Json; $known = @($bom.components | ForEach-Object { $_.hashes | ForEach-Object content; $_.properties | ForEach-Object value }) | Where-Object { $_ -match '^[0-9a-f]{64}$' } | Sort-Object -Unique

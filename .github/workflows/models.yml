@@ -24,12 +24,6 @@ jobs:
         on: [ubuntu-24.04]
         songs: [50]
         device: [cpu]
-        include:
-          - { model: htdemucs, on: macos-26, songs: 4, device: cpu }
-          - { model: htdemucs, on: macos-26, songs: 4, device: mps } # the graphics part, which Yosegi does not use, to see whether that is still right
-          - { model: scnet, on: macos-26, songs: 4, device: cpu }
-          - { model: scnet, on: macos-26, songs: 4, device: mps }
-          - { model: bs_roformer, on: macos-26, songs: 4, device: cpu }
     name: ${{ matrix.model }} on ${{ matrix.on }}, ${{ matrix.device }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 180
@@ -43,7 +37,7 @@ jobs:
       - name: What it needs
         run: |
           {
-            set -x; if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q; sudo apt-get install -y -q ffmpeg; from="--index-url https://download.pytorch.org/whl/cpu"; else command -v ffmpeg || brew install ffmpeg; from=""; fi
+            set -x; sudo apt-get update -q; sudo apt-get install -y -q ffmpeg; from="--index-url https://download.pytorch.org/whl/cpu"
             python3 -m venv py; . py/bin/activate; pip install -q torch==2.14.1 $from; pip install -q --no-deps demucs==4.1.0 einops==0.8.2 julius==0.2.8 soxr==1.2.0; pip install -q numpy==2.4.2; bash scripts/bench/musdb.sh songs
           } > needs.log 2>&1 || { printf '::error::%s\n' "$(tail -c 1500 needs.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"; exit 1; }
       - name: Measure

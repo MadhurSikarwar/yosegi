@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs a program in CI on Linux and macOS, keeps all it says in a file, and if it fails repeats the lines that say why as notes on the run, where everybody can read them. As ci-run.ps1 on Windows.
+# Runs a program in CI on Linux, keeps all it says in a file, and if it fails repeats the lines that say why as notes on the run, where everybody can read them. As ci-run.ps1 on Windows.
 # Usage: ci-run.sh name.log program arguments
 # GitHub shows ten notes of a step, so there are few: one with the names of all tests that failed, and one with the first reasons.
 # With CI_SECONDS it is ended after that long. GitHub throws the notes of a whole run away when the time of a job is over, so what may hang needs a shorter limit of its own.

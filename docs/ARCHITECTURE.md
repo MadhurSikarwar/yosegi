@@ -11,9 +11,9 @@ Yosegi is one native C++20 program built with JUCE 9. There is no browser, web s
 - **Render** (`Render.h`): the same engine without a sound card, for export and analysis. What you hear is what you export.
 - **Session** (`Session.h`): the open project, undo, jobs, and every action the interface offers.
 
-**Everything that Yosegi asks of the system itself goes through `core/System.h`**: programs and their protected space, what two processes talk through, exact clocks, and saving in one step. `System.cpp` keeps those promises on Windows and `SystemPosix.cpp` on Linux and macOS. No other file of the engine includes the headers of a system. In the app, `Power.cpp` hears about sleep and `Main.cpp` colours the title bar. The tests ask through `tests/Machine.h` in the same way.
+**Everything that Yosegi asks of the system itself goes through `core/System.h`**: programs and their protected space, what two processes talk through, exact clocks, and saving in one step. `System.cpp` keeps those promises on Windows and `SystemPosix.cpp` on Linux. No other file of the engine includes the headers of a system. In the app, `Power.cpp` hears about sleep and `Main.cpp` colours the title bar. The tests ask through `tests/Machine.h` in the same way.
 
-What differs: Linux locks FFmpeg away with Landlock and seccomp, and macOS with its sandbox, which has no limit for memory. Outside of Windows nobody can be kept from writing into a file that is open, so Yosegi compares the content before it replaces one. A lock with a name is a file there, and sounds of the cache that somebody plays are guarded by a lock on them.
+What differs: Linux locks FFmpeg away with Landlock and seccomp. (A few lines for macOS are left from before it was [discontinued](PLATFORM-COMPATIBILITY.md#macos-discontinued).) Outside of Windows nobody can be kept from writing into a file that is open, so Yosegi compares the content before it replaces one. A lock with a name is a file there, and sounds of the cache that somebody plays are guarded by a lock on them.
 
 ## Parts and processes
 

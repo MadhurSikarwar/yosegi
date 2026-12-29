@@ -3,7 +3,7 @@
 Usage: python scripts/bench/separation.py run MODEL DEVICE SONGS RESULT.json [HOW_MANY]
        python scripts/bench/separation.py table RESULT.json ...
 
-DEVICE is auto, cpu or cuda, as Yosegi gives it, or mps for the graphics part of a Mac, which Yosegi does not use.
+DEVICE is auto, cpu or cuda, as Yosegi gives it.
 
 SONGS is a folder with one folder for each song, in which drums.f32, bass.f32, other.f32 and vocals.f32 are what was recorded:
 44.1 kHz, stereo, 32-bit floats. The song that is separated is their sum, so the right answer is known to the last sample.
@@ -110,8 +110,6 @@ def tabla(n: int, seed: int) -> np.ndarray:
 def run(model: str, device: str, songs: Path, to: Path, most: int) -> None:
     sep = helper()
     net = sep.PROVIDERS[sep.MODELS[model].network](model)
-    if device == "mps":
-        net.card, device = lambda: "mps", "cuda"  # the helper says cuda to every card
     names = net.names
     clips, strokes, seconds, spent, ended = {}, {}, 0.0, 0.0, set()
 
@@ -164,7 +162,7 @@ def run(model: str, device: str, songs: Path, to: Path, most: int) -> None:
     try:
         import resource
 
-        r["ram"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 if sys.platform != "darwin" else 1 << 20)
+        r["ram"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     except ImportError:
         import psutil
 

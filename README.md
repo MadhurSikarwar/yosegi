@@ -2,11 +2,13 @@
 
 <h1 align="center">Yosegi</h1>
 
-<p align="center">A native Windows digital audio workstation for recording, editing, mixing and mastering, independently developed.</p>
+<p align="center">A native digital audio workstation for Windows and Linux, for recording, editing, mixing and mastering, independently developed.</p>
 
 <p align="center">
 <a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%2C%2064%20bit-2a6f97" alt="Windows 10 and 11, 64 bit">
+<a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/linux.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/linux.yml/badge.svg?branch=main" alt="Linux"></a>
+<img src="https://img.shields.io/badge/Linux-64%20bit-2a6f97" alt="Linux, 64 bit">
 <img src="https://img.shields.io/badge/status-beta-b5651d" alt="Beta">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0--only-3f7f5f" alt="Licence: AGPL-3.0-only"></a>
 </p>
@@ -22,10 +24,9 @@ Yosegi was made for people who film themselves playing an instrument to a backin
 | System | |
 |---|---|
 | **Windows 10 or 11, 64 bit** | **[Download YosegiSetup.exe](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe)** (0.1.0 Beta, 12 MB) and its [SHA-256](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe.sha256) |
-| Linux | In preparation, not released yet. A `.deb` for Ubuntu, Debian and Mint, and an AppImage for all others |
-| macOS | **Experimental: it may or may not work.** Not released yet, and nobody has tried it on a real Mac so far |
+| **Linux, 64 bit (x86_64)** | In preparation, not released yet. A `.deb` for Ubuntu, Debian and Mint, and an AppImage for all others |
 
-Yosegi is made and tested for Windows first. **The version for the Mac comes without any promise.** If it does not start, or something in it goes wrong, [tell us what you saw](https://github.com/MadhurSikarwar/yosegi/issues), and keep copies of your recordings. macOS also warns before the first start, because Yosegi is not signed with a certificate from Apple.
+These two are the systems that Yosegi is made and tested for. **There is no version for the Mac**: [work on it has ended](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued), because nobody here has one to test on.
 
 The installer is not signed yet, so [read how to install it](#install) first. All versions are on the [page of the releases](https://github.com/MadhurSikarwar/yosegi/releases).
 
@@ -181,14 +182,14 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 
 `scripts\install.ps1` copies a finished build to `Apps\Yosegi` in your user folder instead, and `install.ps1 -Remove` undoes it.
 
-### On Linux and macOS
+### On Linux
 
-Neither is released yet, and the version for the Mac [may or may not work](#download). You need CMake, Ninja, and GCC 12 or Clang. The step "What it needs to be built" in [ports.yml](.github/workflows/ports.yml) names the libraries.
+You need CMake, Ninja, and GCC 12 or Clang. The step "What it needs to be built" in [linux.yml](.github/workflows/linux.yml) names the libraries.
 
 ```bash
 cmake -B build -G Ninja && cmake --build build --target Yosegi
 scripts/ffmpeg.sh ffmpeg
-scripts/package-linux.sh build ffmpeg out   # on a Mac: package-mac.sh
+scripts/package-linux.sh build ffmpeg out
 ```
 
 ## Architecture

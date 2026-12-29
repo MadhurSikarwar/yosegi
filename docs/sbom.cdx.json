@@ -1,7 +1,7 @@
 {
  "bomFormat": "CycloneDX",
  "specVersion": "1.6",
- "serialNumber": "urn:uuid:16dfad25-ec1c-520b-bc1f-e016444f7705",
+ "serialNumber": "urn:uuid:5837d549-a3d2-5e98-ad7c-f6842054a30d",
  "version": 1,
  "metadata": {
   "component": {
@@ -382,27 +382,6 @@
    ]
   },
   {
-   "type": "application",
-   "name": "Python for aarch64-apple-darwin",
-   "version": "3.13.18",
-   "purl": "pkg:github/astral-sh/python-build-standalone@20261215",
-   "scope": "optional",
-   "licenses": [
-    {
-     "license": {
-      "id": "PSF-2.0"
-     }
-    }
-   ],
-   "description": "A program of its own, which only separation uses",
-   "hashes": [
-    {
-     "alg": "SHA-256",
-     "content": "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
-    }
-   ]
-  },
-  {
    "type": "library",
    "name": "demucs",
    "version": "4.1.0",
@@ -480,14 +459,6 @@
     },
     {
      "name": "yosegi:sha256",
-     "value": "8e4549f8a3c6d13d55041925e912bfd834285ef1dd64d6bc7d542583355e2e98"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "bd3a7a9f5847d2fb8c2c6d1c862fa109c31a9abeca1a3c2bd5a64572955b2979"
-    },
-    {
-     "name": "yosegi:sha256",
      "value": "c3cd545784805de05aafe1dde61752ea49a359ccba9760c1e5d1c88a93bbf2b7"
     },
     {
@@ -510,10 +481,6 @@
     }
    ],
    "properties": [
-    {
-     "name": "yosegi:sha256",
-     "value": "0dd13ee4fae09ab295b93378305b925f1c5fa86b55358a8e08c9362425e4c2c0"
-    },
     {
      "name": "yosegi:sha256",
      "value": "299ed264506711bd5d032eb287257f8e1dbd288d6abe9da459e6dd67280eed68"
@@ -613,10 +580,6 @@
     {
      "name": "yosegi:sha256",
      "value": "7018d4af1cd272e847aa5917983ab5e83e4f6579f9dbfecd4a79c0ca80b144c2"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "73e77980c7207854f00fc4e71fb1626868d5740ab4012623d55c7a99ad122a72"
     }
    ]
   },
@@ -771,10 +734,6 @@
     {
      "name": "yosegi:sha256",
      "value": "049cc7f36a5bc6f0f9c1e96ed5076f7b634d638a817b00bb1d882f3e172d3147"
-    },
-    {
-     "name": "yosegi:sha256",
-     "value": "82762c7527079f1e17a771684362ed51400e3bc72942df30217e40f27c6816d7"
     }
    ]
   },

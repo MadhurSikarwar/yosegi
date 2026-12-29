@@ -77,6 +77,8 @@ Times as long as the song. Less is better, and below 1 is quicker than listening
 
 ### On a Mac
 
+**This is history. [macOS is discontinued](PLATFORM-COMPATIBILITY.md#macos-discontinued)**, and nothing here is measured any more.
+
 Measured on Macs with an Apple processor at GitHub, macOS 26, with 4 of the 50 songs. **So the numbers for the quality must not be compared with those above, only with each other.** These are virtual computers with 3 cores, and a real Mac should be quicker.
 
 | Model | Run on | Voice | Drums | Bass | Other | Times the length | Memory |

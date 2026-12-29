@@ -1,8 +1,10 @@
-name: Linux and macOS
+name: Linux
+
+# Builds the packages for Linux, tests them, and installs them on systems that have never seen Yosegi. ci.yml does the same for Windows. Neither waits for the other, so what fails here is about Linux.
 
 on:
   push:
-    branches: [main, "linux-mac*", "release-*"]
+    branches: [main, "hardening-*", "release-*", "linux-*"]
   pull_request:
   workflow_dispatch:
 
@@ -10,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ports-${{ github.ref }}
+  group: linux-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -25,10 +27,8 @@ jobs:
         include:
           # The oldest Linux that GitHub has, so that what is built there runs on all newer ones.
           - { name: Linux, on: ubuntu-22.04 }
-          - { name: macOS, on: macos-15-intel }
     name: FFmpeg for ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
-    continue-on-error: ${{ contains(matrix.on, 'macos') }} # the version for the Mac is experimental, so it holds up nothing
     timeout-minutes: 45
     steps:
       - &checkout
@@ -44,7 +44,7 @@ jobs:
       - name: Yosegi's own FFmpeg
         if: steps.made.outputs.cache-hit != 'true'
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y nasm zlib1g-dev; else bash scripts/ci-run.sh brew.log brew install nasm pkgconf; fi
+          sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y nasm zlib1g-dev
           bash scripts/ci-run.sh ffmpeg.log scripts/ffmpeg.sh ffmpeg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -70,11 +70,8 @@ jobs:
       matrix:
         include:
           - { name: Linux, on: ubuntu-24.04, from: Linux }
-          - { name: macOS, on: macos-26, from: macOS }
-          - { name: a Mac with Intel, on: macos-15-intel, from: macOS }
     name: tests on ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
-    continue-on-error: ${{ contains(matrix.on, 'macos') }} # the version for the Mac is experimental, so it holds up nothing
     timeout-minutes: 60
     steps:
       - *checkout
@@ -82,8 +79,7 @@ jobs:
         name: What it needs to be built
         run: |
           # The libraries are for JUCE: sound, windows and fonts.
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y ninja-build nasm xvfb desktop-file-utils squashfs-tools zlib1g-dev libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libxfixes-dev libxss-dev libglu1-mesa-dev mesa-common-dev
-          else bash scripts/ci-run.sh brew.log brew install ninja nasm; fi
+          sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y ninja-build nasm xvfb desktop-file-utils squashfs-tools zlib1g-dev libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libxfixes-dev libxss-dev libglu1-mesa-dev mesa-common-dev
       - &ours
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -115,9 +111,9 @@ jobs:
         if: always()
         env: { CI_SECONDS: 1500 }
         run: |
-          exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1); [ -n "$exe" ] || exit 1; show=""; [ "$RUNNER_OS" = Linux ] && show="xvfb-run -a -s '-screen 0 1920x1200x24'"
+          exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1); [ -n "$exe" ] || exit 1; show="xvfb-run -a -s '-screen 0 1920x1200x24'"
           # If it crashes, the system keeps where it was. Programs that crash on purpose in these tests leave nothing.
-          if [ "$RUNNER_OS" = Linux ]; then command -v gdb > /dev/null || sudo apt-get install -y -q gdb > /dev/null; ulimit -c unlimited; echo "$PWD/core.%p" | sudo tee /proc/sys/kernel/core_pattern > /dev/null; export CI_PROGRAM="$exe"; fi
+          command -v gdb > /dev/null || sudo apt-get install -y -q gdb > /dev/null; ulimit -c unlimited; echo "$PWD/core.%p" | sudo tee /proc/sys/kernel/core_pattern > /dev/null; export CI_PROGRAM="$exe"
           eval bash scripts/ci-run.sh window.log $show "$exe"; code=$?; tail -1 window.log; exit $code
       - *logs
 
@@ -130,10 +126,8 @@ jobs:
         include:
           # The oldest Linux that GitHub has, so that what is built here runs on all newer ones.
           - { name: Linux, on: ubuntu-22.04, from: Linux, more: "-DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc'" }
-          - { name: macOS, on: macos-15-intel, from: macOS, more: "-DCMAKE_OSX_ARCHITECTURES='arm64;x86_64'" }
     name: package for ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
-    continue-on-error: ${{ contains(matrix.on, 'macos') }} # the version for the Mac is experimental, so it holds up nothing
     timeout-minutes: 75
     steps:
       - *checkout
@@ -146,7 +140,7 @@ jobs:
         run: bash scripts/ci-run.sh build.log cmake --build build --target Yosegi
       - name: Package
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then bash scripts/ci-run.sh package.log scripts/package-linux.sh build ffmpeg out; else bash scripts/ci-run.sh package.log scripts/package-mac.sh build ffmpeg out; fi; cat package.log
+          bash scripts/ci-run.sh package.log scripts/package-linux.sh build ffmpeg out; cat package.log
       - name: Keep the packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -164,11 +158,8 @@ jobs:
         include:
           - { name: Linux, on: ubuntu-24.04, from: Linux }
           - { name: a new Linux, on: ubuntu-26.04, from: Linux }
-          - { name: macOS, on: macos-26, from: macOS }
-          - { name: a Mac with Intel, on: macos-15-intel, from: macOS }
     name: installed on ${{ matrix.name }}
     runs-on: ${{ matrix.on }}
-    continue-on-error: ${{ contains(matrix.on, 'macos') }} # the version for the Mac is experimental, so it holds up nothing
     timeout-minutes: 30
     steps:
       - *checkout
@@ -178,7 +169,7 @@ jobs:
           path: out
       - name: Install and start what people will get
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; sudo apt-get install -y xvfb desktop-file-utils > /dev/null; fi
+          sudo apt-get update -q > /dev/null; sudo apt-get install -y xvfb desktop-file-utils > /dev/null
           bash scripts/ci-run.sh tried.log tests/packages.sh out; code=$?; echo "::notice title=What it costs on ${{ matrix.name }}::$(grep 'it is there after' tried.log | tail -1)"; exit $code
       - *logs
 

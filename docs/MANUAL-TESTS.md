@@ -154,16 +154,14 @@ What came later and what no computer at GitHub could try. None has been done.
 
 ### Between two systems
 
-- [ ] 1. On Windows, make a project with a recording, separated stems, a room and a cover. **File, Copy recordings next to the project**, and copy the project with its folder to a Linux computer or a Mac.
+- [ ] 1. On Windows, make a project with a recording, separated stems, a room and a cover. **File, Copy recordings next to the project**, and copy the project with its folder to a Linux computer.
 - [ ] 2. Open it there. Nothing is missing, and it sounds the same. Export it on both, and compare.
 - [ ] 3. Change something, save, and take it back.
 
-### On Linux, and on a Mac that somebody owns
+### On Linux
 
-- [ ] 1. Install the package as the README says. On a Mac, note every warning word for word.
+- [ ] 1. Install the package as the README says.
 - [ ] 2. **File, Audio settings**: all sound cards are there. Choose one with a microphone, and record while a song plays, with headphones. The take lies where it was played.
 - [ ] 3. Pull the plug of the sound card while recording, and plug it in again.
 - [ ] 4. Put the computer to sleep while recording, and wake it.
 - [ ] 5. Load a VST3 plugin that you have, save, and open the project again.
-- [ ] 6. On a Mac: separate a song. The dialog offers the processor only. With the folder of songs from [SEPARATION-BENCHMARKS.md](SEPARATION-BENCHMARKS.md#doing-it-again), measure `htdemucs` and `scnet` once with `cpu` and once with `mps`. If both give the same quality on real Macs, Yosegi can use their graphics part.
-- [ ] 7. On a Mac: letters and lines are sharp on a Retina display, and `Cmd+S`, `Cmd+Z` and `Cmd+Q` do what they always do.

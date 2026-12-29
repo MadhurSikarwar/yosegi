@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sets up what separates songs, on Linux and macOS. As setup.ps1 on Windows: nothing outside of Yosegi's folder is changed, nothing needs a password, and every file is used only if it is the very one that Yosegi was tested with.
+# Sets up what separates songs, on Linux. As setup.ps1 on Windows: nothing outside of Yosegi's folder is changed, nothing needs a password, and every file is used only if it is the very one that Yosegi was tested with.
 # Usage: sh setup.sh [ffmpeg|separation] [--cpu] [--plan] [--update]
 #   --cpu does without the graphics card, --plan only says what would be done, and --update puts the versions that Yosegi is tested with in the place of older ones that work.
 part=separation; cpu=; plan=; update=; for a in "$@"; do case "$a" in ffmpeg|separation) part=$a;; --cpu) cpu=1;; --plan) plan=1;; --update) update=1;; *) echo "I do not know $a"; exit 2;; esac; done
@@ -10,7 +10,7 @@ size() { [ -f "$1" ] && wc -c < "$1" | tr -d ' ' || echo 0; }
 
 if [ "$part" = ffmpeg ]; then
     # It comes with Yosegi. Only a copy that somebody has built without it gets here.
-    if [ "$system" = Darwin ]; then say "This copy of Yosegi came without FFmpeg. Download Yosegi again, or install FFmpeg with Homebrew: brew install ffmpeg"; else say "This copy of Yosegi came without FFmpeg. Download Yosegi again, or install FFmpeg with the software of your system"; fi; exit 1
+    say "This copy of Yosegi came without FFmpeg. Download Yosegi again, or install FFmpeg with the software of your system"; exit 1
 fi
 
 # A part of a file. Whatever this computer has for that: curl, wget, or the Python of the system. A connection that breaks off goes on from where it was, also the next time somebody tries.
@@ -67,8 +67,6 @@ version=3.13.18; release=20261215; kind=cpu; room=4
 case "$system-$machine" in
     Linux-x86_64) name=x86_64-unknown-linux-gnu; bytes=31647691; sha=ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7;;
     Linux-aarch64) name=aarch64-unknown-linux-gnu; bytes=27388148; sha=6ba18019c976442543df14609e3c8d32943a85dff417900cea3fc9290a61748d;;
-    Darwin-aarch64) name=aarch64-apple-darwin; bytes=22986874; sha=d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8; kind=mac;;
-    Darwin-x86_64) say "Separating songs needs a Mac with an Apple processor, because PyTorch is not made for Intel any more. Everything else in Yosegi works."; exit 1;;
     *) say "Separating songs is not possible on this kind of computer ($system, $machine). Everything else in Yosegi works."; exit 1;;
 esac
 [ "$system-$machine" = Linux-x86_64 ] && [ -z "$cpu" ] && command -v nvidia-smi > /dev/null && nvidia-smi -L > /dev/null 2>&1 && { kind=cu126-linux; room=14; }
@@ -84,7 +82,7 @@ if [ "$plan" ]; then say "  would download: $url"; elif [ "$("$python" -I -c 'im
     rm -rf "$new"; get_file Python "$url" "$data/python-$version.tar.gz" $bytes $sha; say "Unpacking Python..."; mkdir -p "$new" && tar -xzf "$data/python-$version.tar.gz" -C "$new" --strip-components 1 || { say "Python could not be unpacked. Is the disk full?"; exit 1; }
     [ "$("$python" -I -c 'import pip; print(1)' 2> /dev/null)" = 1 ] || { say "Python does not run on this computer"; exit 1; }; rm -f "$data/python-$version.tar.gz"
 fi
-case $kind in cpu|mac) index=https://download.pytorch.org/whl/cpu; say "This downloads about $([ $kind = mac ] && echo 150 || echo 300) MB.";; *) index=https://download.pytorch.org/whl/cu126; say "This downloads about 4 GB.";; esac
+case $kind in cpu) index=https://download.pytorch.org/whl/cpu; say "This downloads about 300 MB.";; *) index=https://download.pytorch.org/whl/cu126; say "This downloads about 4 GB.";; esac
 # The lists name every package with its version and the SHA-256 of its files. pip refuses a file that is any other, looks for nothing that is not in them, and takes only packages that are ready to use, so that none runs a program of its own now. Settings for other uses of pip on this computer do not count here.
 run_pip() { what_="$1"; shift; if [ "$plan" ]; then step "$what_" python3 -m pip install "$@"; else step "$what_" "$python" -I -m pip --isolated install --disable-pip-version-check --progress-bar raw --retries 10 --resume-retries 20 --no-input --require-hashes --no-deps --only-binary :all: "$@"; fi; }
 run_pip "Downloading PyTorch" --index-url $index --extra-index-url https://pypi.org/simple -r "$here/requirements-$kind.txt"

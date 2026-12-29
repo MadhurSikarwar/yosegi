@@ -21,12 +21,11 @@ from pathlib import Path
 PYTHON, PYTHON_BYTES = "3.13.17", 14826465
 PYTHON_SHA = "0e667928bb4f19573c6cd88f65133b2e07b243a5c716f335b56aa66bb9ec6f82328256d22c3a29e23a0276ac5c6a6d786211feab524890ad1e56629196c6b29c"
 PYTHONS = ("cp313",)
-# For Linux and macOS, from github.com/astral-sh/python-build-standalone: a folder with the same Python, and the SHA-256 that GitHub states.
+# For Linux, from github.com/astral-sh/python-build-standalone: a folder with the same Python, and the SHA-256 that GitHub states.
 PYTHON_ELSEWHERE, PYTHON_RELEASE = "3.13.18", "20261215"
 PYTHON_FILES = {
     "x86_64-unknown-linux-gnu": (31647691, "ff74eb4cbfedf13968cb04545b4626bbcd1c05bf976f7dbaa625cb5143ef44b7"),
     "aarch64-unknown-linux-gnu": (27388148, "6ba18019c976442543df14609e3c8d32943a85dff417900cea3fc9290a61748d"),
-    "aarch64-apple-darwin": (22986874, "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"),
 }
 # What PyTorch brings along for NVIDIA cards on Windows, and takes from packages of their own on Linux. The versions are those that torch and cuda-toolkit 12.6.3 name.
 CUDA = {
@@ -35,7 +34,7 @@ CUDA = {
     "nvidia-cusparselt-cu12": "0.7.1", "nvidia-nccl-cu12": "2.29.3", "nvidia-nvjitlink-cu12": "12.6.85", "nvidia-nvshmem-cu12": "3.4.5", "nvidia-nvtx-cu12": "12.6.77", "triton": "3.8.0",
 }
 # The lists of PyTorch: for whom, from which index, and how the version is called there.
-KINDS = {"cpu": ("cpu", "+cpu", ("win_amd64", "x86_64", "aarch64")), "cu126": ("cu126", "+cu126", ("win_amd64",)), "cu126-linux": ("cu126", "+cu126", ("x86_64",)), "mac": ("cpu", "", ("arm64",))}
+KINDS = {"cpu": ("cpu", "+cpu", ("win_amd64", "x86_64", "aarch64")), "cu126": ("cu126", "+cu126", ("win_amd64",)), "cu126-linux": ("cu126", "+cu126", ("x86_64",))}
 ONLY_WINDOWS = {"msvc-runtime"}
 TORCH = {"torch": "2.14.1"}
 INDEX = {"cpu": "https://download.pytorch.org/whl/cpu", "cu126": "https://download.pytorch.org/whl/cu126"}
@@ -85,13 +84,13 @@ def get(url: str, data: bytes | None = None) -> str:
     raise AssertionError
 
 
-def fits(name: str, wanted: tuple[str, ...] = ("win_amd64", "x86_64", "aarch64", "arm64")) -> bool:
-    """A wheel for a Python that the setup uses, on 64-bit Windows, on Linux, or on a Mac with an Apple processor."""
+def fits(name: str, wanted: tuple[str, ...] = ("win_amd64", "x86_64", "aarch64")) -> bool:
+    """A wheel for a Python that the setup uses, on 64-bit Windows or on Linux."""
     if not name.endswith(".whl"):
         return False
     python, abi, platform = name[:-4].split("-")[-3:]
     if platform != "any":
-        kind = "win_amd64" if platform == "win_amd64" else next((m for m in ("x86_64", "aarch64") if platform.startswith("manylinux") and platform.endswith(m)), "arm64" if re.fullmatch(r"macosx_\d+_\d+_(arm64|universal2)", platform) else "")
+        kind = "win_amd64" if platform == "win_amd64" else next((m for m in ("x86_64", "aarch64") if platform.startswith("manylinux") and platform.endswith(m)), "")
         if kind not in wanted:
             return False
     if "abi3" in abi or python.startswith("py"):
@@ -99,7 +98,7 @@ def fits(name: str, wanted: tuple[str, ...] = ("win_amd64", "x86_64", "aarch64",
     return any(p in python.split(".") for p in PYTHONS) and not abi.endswith("t")
 
 
-def from_pypi(name: str, version: str, wanted: tuple[str, ...] = ("win_amd64", "x86_64", "aarch64", "arm64")) -> list[str]:
+def from_pypi(name: str, version: str, wanted: tuple[str, ...] = ("win_amd64", "x86_64", "aarch64")) -> list[str]:
     """Wheels only. A package that comes as source would run its own program while it is installed."""
     good = [f for f in json.loads(get(f"https://pypi.org/pypi/{name}/{version}/json"))["urls"] if fits(f["filename"], wanted) and not f.get("yanked")]
     if not good:

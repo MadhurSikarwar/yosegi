@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
-# Linux and macOS: what is not said here is as on Windows.
 if(APPLE)
+    # Nothing is tested here any more. What is left lets somebody take it up again. docs/PLATFORM-COMPATIBILITY.md says more.
+    message(WARNING "Yosegi is made for Windows and Linux. The version for macOS is discontinued.")
     set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "The oldest macOS that Yosegi runs on")
 endif()
 project(Yosegi VERSION 0.1.0 LANGUAGES C CXX)
