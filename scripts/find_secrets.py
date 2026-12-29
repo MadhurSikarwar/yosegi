@@ -1,6 +1,6 @@
 """Looks for what must never be in the repository: keys, tokens, passwords, certificates with their keys, and folders of somebody's computer.
 
-Usage: python scripts/secrets.py [--history]
+Usage: python scripts/find_secrets.py [--history]
 Without an option it reads the files that git knows. With --history it reads every version of every file that was ever committed.
 It says where something is and of which kind, and never what it is. Ends with 1 if there is anything.
 """
@@ -45,10 +45,10 @@ def main() -> None:
         name, _, size = raw[at:end].decode().split()
         body, at = raw[end + 1 : end + 1 + int(size)], end + int(size) + 2
         path = files[name]
-        found = [kind for kind, what in KINDS.items() if re.search(what, body)] if path != "scripts/secrets.py" else []
+        found = [kind for kind, what in KINDS.items() if re.search(what, body)] if path != "scripts/find_secrets.py" else []
         if NAMES.search(path):
             found.append("a file that is a secret as a whole")
-        if path != "scripts/secrets.py" and HOME.search(body):
+        if path != "scripts/find_secrets.py" and HOME.search(body):
             found.append("the folder of a person")
         for kind in found:
             bad += 1
