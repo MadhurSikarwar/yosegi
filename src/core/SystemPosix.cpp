@@ -421,6 +421,8 @@ void Process::start (const juce::StringArray& args, const ProcessNeeds& needs, c
     posix_spawn_file_actions_t f; posix_spawn_file_actions_init (&f); posix_spawn_file_actions_adddup2 (&f, in, 0); posix_spawn_file_actions_adddup2 (&f, out, 1); posix_spawn_file_actions_adddup2 (&f, out, 2); for (size_t i = 0; i < files.size(); ++i) posix_spawn_file_actions_adddup2 (&f, files[i], (int) i + 3); for (int fd : given) posix_spawn_file_actions_addinherit_np (&f, fd); posix_spawn_file_actions_addchdir_np (&f, folder.c_str());
     pid_t id = 0; const int e = posix_spawn (&id, path.c_str(), &f, &a, argv.data(), settings); posix_spawn_file_actions_destroy (&f); posix_spawnattr_destroy (&a);
    #else
+    // Whether a program can be watched at all is found out with this one. If it cannot, nothing is started, because it could not be ended for sure.
+    if (const int me = fault == 3 ? -1 : watching (getpid()); me >= 0) shut (me); else { failed ("watching a program", Failure::notContained, fault == 3 ? EPERM : errno); shut (talk[0]); shut (talk[1]); shut (none); return; }
     const int rules = cage ? fence (program) : -1; const sock_fprog calls { (unsigned short) filter().size(), const_cast<sock_filter*> (filter().data()) };
     if (cage && (rules < 0 || calls.len == 0)) { failed ("making the cage", Failure::notContained, rules < 0 ? ENOSYS : ENOTSUP); shut (talk[0]); shut (talk[1]); shut (none); return; }
     sigset_t every, usual; sigfillset (&every); pthread_sigmask (SIG_BLOCK, &every, &usual); volatile int trouble = 0;
