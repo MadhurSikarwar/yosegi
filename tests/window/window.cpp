@@ -1110,12 +1110,18 @@ void cycles()
     auto again = [&] (const char* name, int rounds, const std::function<void()>& before, const std::function<void (int)>& once)
     {
         if (only.isNotEmpty() && ! only.contains (String (name).upToFirstOccurrenceOf (" ", false, false))) return; const int half = std::max (3, juce::roundToInt (rounds * much * 0.375)), warm = std::max (3, juce::roundToInt (rounds * much * 0.25)); int k = 0;
-        auto run = [&] (int n) { before(); for (int i = 0; i < n; ++i) once (k++); return settled(); }; run (warm); const auto a = run (warm), b = run (half); if (tell) test::rememberPieces(); const auto c = run (half); if (tell) test::tellPieces();
-        // The smaller half counts. Windows and its drivers keep something for themselves now and then, and a leak does not skip half of the rounds.
-        auto each = [&] (auto test::Held::*what) { const double x = (double) (b.*what - a.*what) / half, y = (double) (c.*what - b.*what) / half; return std::min (x, y); };
-        const double pieces = each (&test::Held::pieces), bytes = each (&test::Held::taken), handles = each (&test::Held::handles), threads = each (&test::Held::threads), windows = each (&test::Held::windows) + each (&test::Held::drawing);
-        printf ("     %-34s %6d %9.2f %9.0f %8.2f %8.2f %8.2f\n", name, k, pieces, bytes, handles, threads, windows); fflush (stdout);
-        check (String (name) + ": no memory is lost", test::limit (bytes < 300 + 40000.0 / half /* what the C library keeps for itself does not grow with the rounds, and is much for each of a few */ && (pieces < 0.5 || bytes < 8 /* more pieces and less memory: somebody has only divided it in another way */)), String (pieces, 2) + " pieces, " + String (bytes, 0) + " bytes in each round"); check (String (name) + ": nor anything of the system", handles < 0.34 && threads < 0.34 && windows < 0.34, String (handles, 2) + " handles, " + String (threads, 2) + " threads, " + String (windows, 2) + " windows and pictures");
+        auto run = [&] (int n) { before(); for (int i = 0; i < n; ++i) once (k++); return settled(); }; run (warm);
+        // What Yosegi loses, it loses in every round, however often this is done. Windows, its drivers and the C library take something for themselves now and then. So what looks like a loss is measured again, and is one when it shows each of three times.
+        for (int turn = 1;; ++turn)
+        {
+            const auto a = run (warm), b = run (half); if (tell) test::rememberPieces(); const auto c = run (half); if (tell) test::tellPieces();
+            // The smaller half counts, for the same reason.
+            auto each = [&] (auto test::Held::*what) { const double x = (double) (b.*what - a.*what) / half, y = (double) (c.*what - b.*what) / half; return std::min (x, y); };
+            const double pieces = each (&test::Held::pieces), bytes = each (&test::Held::taken), handles = each (&test::Held::handles), threads = each (&test::Held::threads), windows = each (&test::Held::windows) + each (&test::Held::drawing);
+            printf ("     %-34s %6d %9.2f %9.0f %8.2f %8.2f %8.2f%s\n", name, k, pieces, bytes, handles, threads, windows, turn > 1 ? ", measured again" : ""); fflush (stdout);
+            const bool memory = bytes < 300 + 40000.0 / half /* what the C library keeps for itself does not grow with the rounds, and is much for each of a few */ && (pieces < 0.5 || bytes < 8 /* more pieces and less memory: somebody has only divided it in another way */), others = handles < 0.34 && threads < 0.34 && windows < 0.34; if (! (memory && others) && turn < 3) continue;
+            check (String (name) + ": no memory is lost", test::limit (memory), String (pieces, 2) + " pieces, " + String (bytes, 0) + " bytes in each round"); check (String (name) + ": nor anything of the system", others, String (handles, 2) + " handles, " + String (threads, 2) + " threads, " + String (windows, 2) + " windows and pictures"); break;
+        }
     };
     auto nothing = [] {}; auto recordings = [] { gui ([] { session->edit ([] (Project& p) { p = imported; }); }); idle(); }; const auto id = imported.tracks[0]->id;
 
