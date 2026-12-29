@@ -15,7 +15,7 @@ int main (int argc, char** argv)
    #else
     juce::ScopedJuceInitialiser_GUI init;
    #endif
-    if (argc > 1 && juce::String (argv[1]).startsWith ("child:")) { juce::StringArray a; for (int i = 1; i < argc; ++i) a.add (juce::String::fromUTF8 (argv[i])); return child (a); }
+    if (argc > 1 && juce::String (argv[1]).startsWith ("child:")) { if (juce::String (argv[1]) == "child:lose") { static_cast<volatile char*> (std::memset (new char[1000], 1, 1000))[0]; return 0; } /* to see whether a check for lost memory finds any */ juce::StringArray a; for (int i = 1; i < argc; ++i) a.add (juce::String::fromUTF8 (argv[i])); return child (a); }
     // Tests keep their cache to themselves.
     yosegi::test::setEnv ("YOSEGI_HOME", yosegi::test::tempDir().getChildFile ("home").getFullPathName().toRawUTF8());
     yosegi::test::setEnv ("YOSEGI_CAGE", ("Yosegi.Tests." + juce::String (yosegi::test::ownName())).toRawUTF8()); const int failed = yosegi::test::runAll (argc > 1 ? argv[1] : ""); yosegi::Cage::remove(); return failed;

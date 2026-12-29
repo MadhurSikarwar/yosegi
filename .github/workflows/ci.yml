@@ -99,9 +99,13 @@ jobs:
           path: some other place/two
           persist-credentials: false
       - name: Build both and compare
+        env:
+          CMAKE_OPTIONS: -DYOSEGI_SYMBOLS=ON # as the ones that people get, which have files for reading a crash beside them
         run: |
           foreach ($d in 'one', 'some other place\two') { Push-Location $d; & "$env:GITHUB_WORKSPACE\one\scripts\ci-run.ps1" -Log build.log scripts\ci-build.cmd Yosegi YosegiSetup; if ($LASTEXITCODE) { exit 1 }; Pop-Location }
           foreach ($n in 'Yosegi', 'YosegiSetup') { $h = 'one', 'some other place\two' | ForEach-Object { (Get-FileHash "$_\build\${n}_artefacts\Release\$n.exe").Hash }; "$n $($h -join ' ')"; if ($h[0] -ne $h[1]) { "::error title=twice::$n.exe differs between two folders"; $bad = 1 } }; exit [int]$bad
+      - name: Whether the protections are really in the programs that people get
+        run: one\scripts\ci-run.ps1 -Log hardened.log python one\scripts\hardened.py one\build\Yosegi_artefacts\Release\Yosegi.exe one\build\YosegiSetup_artefacts\Release\YosegiSetup.exe; $code = $LASTEXITCODE; Get-Content hardened.log; exit $code
 
   upgrade:
     # From a real earlier version to this one, on a computer that is thrown away.
@@ -223,6 +227,8 @@ jobs:
           scripts\ci-run.ps1 -Log separated.log pwsh -NoProfile -File tests\separation.ps1 $data "$PWD\helper"; $code = $LASTEXITCODE
           # The networks that Yosegi has itself, with the PyTorch that people get.
           $env:YOSEGI_NEED_TORCH = 1; scripts\ci-run.ps1 -Log networks.log (Get-ChildItem $data -Recurse -Filter python.exe | Select-Object -First 1).FullName tests\helper\test_separate.py Networks; if ($code -or $LASTEXITCODE) { exit 1 }
+      - name: Nothing secret is in the repository
+        run: scripts\ci-run.ps1 -Log secrets.log python scripts/secrets.py; Get-Content secrets.log -Tail 1
       - name: Known problems of the packages
         run: |
           scripts\ci-run.ps1 -Log known.log python scripts/lock.py --check

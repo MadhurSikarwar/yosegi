@@ -13,14 +13,18 @@ struct Told { juce::int64 frame, bars; double seconds, bpm, beat, bar, loopStart
 struct Room { char word[16]; std::atomic<int> delay, count; Told told[8192]; };
 static Room* room()
 {
-    static Room* const r = []
+    // It is let go of when the plugin is unloaded, so that the tests can tell what Yosegi loses from what this one does.
+    static const struct Look
     {
+        Room* r = nullptr;
        #if JUCE_WINDOWS
-        char name[80] {}; HANDLE h = GetEnvironmentVariableA ("YOSEGI_TEST_PLUGIN_ROOM", name, sizeof (name)) > 0 ? OpenFileMappingA (FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name) : nullptr; return h ? static_cast<Room*> (MapViewOfFile (h, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof (Room))) : nullptr;
+        Look() { char name[80] {}; if (GetEnvironmentVariableA ("YOSEGI_TEST_PLUGIN_ROOM", name, sizeof (name)) == 0) return; if (HANDLE h = OpenFileMappingA (FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name)) { r = static_cast<Room*> (MapViewOfFile (h, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof (Room))); CloseHandle (h); } }
+        ~Look() { if (r) UnmapViewOfFile (r); }
        #else
-        const char* name = std::getenv ("YOSEGI_TEST_PLUGIN_ROOM"); const int fd = name ? shm_open (("/" + std::string (name).substr (0, 29)).c_str(), O_RDWR, 0600) : -1; if (fd < 0) return (Room*) nullptr; auto* p = mmap (nullptr, sizeof (Room), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0); close (fd); return p == MAP_FAILED ? nullptr : static_cast<Room*> (p);
+        Look() { const char* name = std::getenv ("YOSEGI_TEST_PLUGIN_ROOM"); const int fd = name ? shm_open (("/" + std::string (name).substr (0, 29)).c_str(), O_RDWR, 0600) : -1; if (fd < 0) return; auto* p = mmap (nullptr, sizeof (Room), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0); close (fd); if (p != MAP_FAILED) r = static_cast<Room*> (p); }
+        ~Look() { if (r) munmap (r, sizeof (Room)); }
        #endif
-    }(); return r;
+    } look; return look.r;
 }
 /** "load", "state", "play" and "window" crash there, "hang" does not come back until the word is gone, "slow" takes 8 ms for a block, "nan" gives out what is no sound, "loud" crashes most of a second after the level was turned all the way up, and "deaf" stops the thread that has the window. These work: "tell" writes down what the host says about the song, "rhythm" lets the first half of each beat through, "echo" holds the sound back by one beat, and with "arp" the instrument plays the notes that are held one after the other, each for a sixteenth. */
 static bool fault (const char* where) { return room() != nullptr && std::strncmp (room()->word, where, 16) == 0; }

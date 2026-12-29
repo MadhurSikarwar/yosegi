@@ -1,0 +1,1 @@
+# Memory that LeakSanitizer finds at the end of a program and that is not Yosegi's to give back. One line for each, with whose it is and why it is left. Nothing of Yosegi or of its tests belongs in here.

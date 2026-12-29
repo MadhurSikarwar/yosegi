@@ -1,0 +1,1 @@
+# What Valgrind finds in libraries that are not part of Yosegi. One entry for each, with whose it is and why it is left.

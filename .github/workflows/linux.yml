@@ -7,12 +7,15 @@ on:
     branches: [main, "hardening-*", "release-*", "linux-*"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # by release.yml, which only wants the packages. The rest has passed for that commit before
+    inputs:
+      packages_only: { type: boolean, default: false }
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-${{ github.ref }}
+  group: linux-${{ inputs.packages_only && 'release' || 'push' }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -64,7 +67,7 @@ jobs:
 
   tests:
     needs: ffmpeg
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.packages_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -101,6 +104,15 @@ jobs:
         run: |
           # Only measured. What a shared computer manages says little about one that somebody has.
           exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); perl -e 'alarm 240; exec @ARGV' "$exe" "bench: blocks" > speed.log 2>&1 || true; cat speed.log; printf '::notice title=How much time the engine needs, ${{ matrix.name }}::%s\n' "$(cut -c1-90 speed.log | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+      - name: The rank of the thread that plays
+        if: always()
+        run: |
+          # Without it, whatever else is busy makes the sound late. A desktop allows it through RealtimeKit to whoever sits at the computer. Nobody sits here, so a rule says yes instead.
+          exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); sudo apt-get install -y -q rtkit dbus polkitd > /dev/null; echo 'polkit.addRule(function(a, s) { if (a.id.indexOf("org.freedesktop.RealtimeKit1.") == 0) return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/10-rank.rules > /dev/null; sudo systemctl restart polkit; sudo systemctl restart rtkit-daemon || sudo systemctl status rtkit-daemon | head -20
+          sum() { grep 'every core' "$1" | awk '{ n += $7; all += $9 } END { print n + 0 " of " all + 0 " blocks late" }'; }; kit=0
+          YOSEGI_NEED_RANK=kit bash scripts/ci-run.sh rank-kit.log "$exe" "processes: a thread for sound" || kit=1; cat rank-kit.log
+          sudo prlimit --pid $$ --rtprio=30:30; YOSEGI_NEED_RANK=system bash scripts/ci-run.sh rank-system.log "$exe" "processes: a thread for sound" || kit=1; "$exe" "bench: blocks" > ranked.log 2>&1 || true
+          echo "::notice title=Every core busy, on Linux::without a rank $(sum speed.log), with one $(sum ranked.log)"; grep 'every core' ranked.log; exit $kit
       - name: The setup script
         if: always()
         run: bash scripts/ci-run.sh helper.log python3 -m unittest -k Elsewhere tests/helper/test_setup.py
@@ -115,6 +127,43 @@ jobs:
           # If it crashes, the system keeps where it was. Programs that crash on purpose in these tests leave nothing.
           command -v gdb > /dev/null || sudo apt-get install -y -q gdb > /dev/null; ulimit -c unlimited; echo "$PWD/core.%p" | sudo tee /proc/sys/kernel/core_pattern > /dev/null; export CI_PROGRAM="$exe"
           eval bash scripts/ci-run.sh window.log $show "$exe"; code=$?; tail -1 window.log; exit $code
+      - *logs
+
+  leaks:
+    # What is taken and never given back. LeakSanitizer looks at the end of each program for memory that nothing points to any more. It comes with AddressSanitizer, which stops at the first access outside of memory, and does not exist for Windows.
+    needs: ffmpeg
+    if: ${{ !cancelled() && !inputs.packages_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, on: ubuntu-24.04, from: Linux }
+    name: memory that is lost
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 120
+    env:
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=0:detect_stack_use_after_return=1:strict_string_checks=1
+      LSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/lsan.txt:print_suppressions=1
+    steps:
+      - *checkout
+      - *needs
+      - *ours
+      - *path
+      - name: Build
+        run: |
+          bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DYOSEGI_ASAN=ON
+          bash scripts/ci-run.sh build.log cmake --build build --target yosegi_tests yosegi_window_tests
+      - name: It finds one that is made on purpose
+        run: |
+          exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); "$exe" child:lose > lost.log 2>&1 && { echo "::error title=leaks::Nothing was found, so this says nothing"; exit 1; }; grep -q 'detected memory leaks' lost.log
+      - name: Engine
+        run: |
+          exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); all=""; for i in 1 2 3 4; do bash scripts/ci-run.sh "engine-$i.log" "$exe" "$i/4" > "said-$i.txt" & all="$all $!"; done; bad=0; for p in $all; do wait "$p" || bad=1; done; cat said-*.txt; exit $bad
+      - name: Window
+        if: always()
+        env: { CI_SECONDS: 4500 }
+        run: |
+          exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1); eval bash scripts/ci-run.sh window.log xvfb-run -a -s "'-screen 0 1920x1200x24'" "$exe"; code=$?; tail -1 window.log; exit $code
       - *logs
 
   package:
@@ -135,18 +184,27 @@ jobs:
       - *ours
       - *path
       - name: Configure
-        run: bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.more }}
+        run: bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DYOSEGI_SYMBOLS=ON ${{ matrix.more }}
       - name: Build Yosegi
         run: bash scripts/ci-run.sh build.log cmake --build build --target Yosegi
       - name: Package
         run: |
           bash scripts/ci-run.sh package.log scripts/package-linux.sh build ffmpeg out; cat package.log
+      - name: Whether the protections are really in the programs that people get
+        run: |
+          dpkg-deb -x out/Yosegi-Linux.deb inside; bash scripts/ci-run.sh hardened.log python3 scripts/hardened.py inside/usr/lib/yosegi/Yosegi inside/usr/lib/yosegi/ffmpeg inside/usr/lib/yosegi/ffprobe; code=$?; cat hardened.log; exit $code
       - name: Keep the packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ matrix.name }}
           path: out
           retention-days: 30
+      - name: Keep what a crash can be read with, apart from them
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: symbols-${{ matrix.name }}
+          path: symbols
+          retention-days: 90
       - *logs
 
   tried:
@@ -175,7 +233,7 @@ jobs:
 
   distros:
     needs: package
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.packages_only }}
     strategy:
       fail-fast: false
       matrix:

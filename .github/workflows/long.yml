@@ -1,0 +1,106 @@
+name: Long tests
+
+# What takes hours, and shows what only comes with time: memory and handles that grow, sound that is late once in a hundred thousand blocks, values that nobody has set. Every week, by hand, or with a branch long-*.
+# docs/MEMORY-SAFETY.md says what is looked for and what came out.
+
+on:
+  schedule:
+    - cron: "31 2 * * 0"
+  workflow_dispatch:
+  push:
+    branches: ["long-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: ${{ matrix.what }} on Windows
+    runs-on: windows-2022
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: the same again and again, group: cycles }
+          - { what: a long evening, group: endurance }
+    defaults:
+      run:
+        shell: pwsh
+    env: { FFMPEG: ffmpeg-9.1-full_build, FFMPEG_SHA256: f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: FFmpeg
+        run: |
+          Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/9.1/$env:FFMPEG.zip" -OutFile ffmpeg.zip
+          if ((Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash -ne $env:FFMPEG_SHA256) { throw 'This is not the FFmpeg that was expected' }
+          Expand-Archive ffmpeg.zip $env:RUNNER_TEMP; Remove-Item ffmpeg.zip; "$env:RUNNER_TEMP\$env:FFMPEG\bin" | Out-File $env:GITHUB_PATH -Append
+      - name: Build
+        run: scripts\ci-run.ps1 -Log build.log scripts\ci-build.cmd yosegi_window_tests
+      - name: Run
+        env: { YOSEGI_CYCLES: "10", YOSEGI_ENDURANCE_ROUNDS: "120" }
+        run: |
+          build\yosegi_window_tests_artefacts\Release\yosegi_window_tests.exe ${{ matrix.group }} *> long.log; $code = $LASTEXITCODE; $all = Get-Content long.log
+          "::notice title=${{ matrix.what }}, Windows::$((($all | Where-Object { $_ -match '^     ' } | Select-Object -Last 40) -join "`n") -replace '%', '%25' -replace "`n", '%0A')"
+          $all | Where-Object { $_ -cmatch '^FAIL ' } | Select-Object -First 8 | ForEach-Object { "::error title=${{ matrix.what }}::$_" }; $all[-1]; exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: long-windows-${{ matrix.group }}
+          path: "*.log"
+          retention-days: 90
+
+  linux:
+    name: ${{ matrix.what }} on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: the same again and again, group: cycles }
+          - { what: a long evening, group: endurance }
+          - { what: values that nobody has set, group: memcheck }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What it needs
+        run: sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y ninja-build nasm xvfb valgrind libc6-dbg zlib1g-dev libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libxfixes-dev libxss-dev libglu1-mesa-dev mesa-common-dev
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: made
+        with:
+          path: ffmpeg
+          key: ffmpeg-ubuntu-24.04-${{ hashFiles('scripts/ffmpeg.sh') }}
+      - name: Yosegi's own FFmpeg
+        run: "[ -x ffmpeg/ffmpeg ] || bash scripts/ci-run.sh ffmpeg.log scripts/ffmpeg.sh ffmpeg; chmod +x ffmpeg/ffmpeg ffmpeg/ffprobe; echo \"$PWD/ffmpeg\" >> \"$GITHUB_PATH\""
+      - name: Build
+        run: |
+          bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DYOSEGI_SYMBOLS=ON
+          bash scripts/ci-run.sh build.log cmake --build build --target ${{ matrix.group == 'memcheck' && 'yosegi_tests' || 'yosegi_window_tests' }}
+      - name: Run
+        env: { YOSEGI_CYCLES: "10", YOSEGI_ENDURANCE_ROUNDS: "120" }
+        run: |
+          if [ ${{ matrix.group }} = memcheck ]; then
+            # Thirty times as slow, so only what reads files of others and what hands memory around. AddressSanitizer does not see values that nobody has set, and this does.
+            exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); : > long.log; all=""
+            for t in untrusted crossing files: midi automation; do (valgrind --error-exitcode=9 --leak-check=full --errors-for-leak-kinds=definite --track-origins=yes --suppressions=tests/valgrind.txt --trace-children=no --num-callers=20 --log-file="memcheck-${t%:}.log" "$exe" "$t" > "said-${t%:}.log" 2>&1; echo "$? $t" >> codes.txt) & done; wait
+            for f in memcheck-*.log; do echo "     $f: $(grep -E 'ERROR SUMMARY' "$f" | sed 's/.*ERROR/ERROR/') $(grep -E 'definitely lost' "$f" | sed 's/.*definitely/definitely/')" | tee -a long.log; done; cat codes.txt; code=0; grep -q '^9 ' codes.txt && code=1
+            grep -hA12 'Invalid \|uninitialised\|definitely lost in' memcheck-*.log | head -40
+          else
+            exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1); xvfb-run -a -s '-screen 0 1920x1200x24' "$exe" ${{ matrix.group }} > long.log 2>&1; code=$?
+          fi
+          printf '::notice title=%s, Linux::%s\n' "${{ matrix.what }}" "$(grep '^     ' long.log | tail -40 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+          grep '^FAIL ' long.log | head -8 | sed 's/^/::error title=long::/'; tail -1 long.log; exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: long-linux-${{ matrix.group }}
+          path: "*.log"
+          retention-days: 90
