@@ -2,7 +2,9 @@
 # Runs a program in CI on Linux and macOS, keeps all it says in a file, and if it fails repeats the lines that say why as notes on the run, where everybody can read them. As ci-run.ps1 on Windows.
 # Usage: ci-run.sh name.log program arguments
 # GitHub shows ten notes of a step, so there are few: one with the names of all tests that failed, and one with the first reasons.
-log="$1"; shift; "$@" > "$log" 2>&1; code=$?
+# With CI_SECONDS it is ended after that long. GitHub throws the notes of a whole run away when the time of a job is over, so what may hang needs a shorter limit of its own.
+log="$1"; shift; [ "$CI_SECONDS" ] && set -- perl -e 'alarm shift; exec @ARGV or die "$ARGV[0]: $!"' "$CI_SECONDS" "$@"
+"$@" > "$log" 2>&1; code=$?
 grep -E '^(FAIL|SLOW) |threw|passed, |FAILED|error:|SUMMARY|DONE' "$log" | head -60 | cut -c1-400; [ $code = 0 ] && exit 0
 note() { [ "$2" ] && printf '::error title=%s::%s\n' "$1" "$(printf '%s' "$2" | tr '\n' '~' | sed 's/%/%25/g; s/~/%0A/g' | cut -c1-3800)"; }
 note "$log" "exit code $code. $(tail -1 "$log" | cut -c1-300)
