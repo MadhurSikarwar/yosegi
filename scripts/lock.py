@@ -6,6 +6,7 @@ Reads only the listings of pypi.org and download.pytorch.org. To move to other v
 with helper/setup.ps1, and separate a song. With --check nothing is written. The versions are compared
 with the known problems on osv.dev and nvd.nist.gov, and it ends with 1 if there are any.
 """
+import http.client
 import json
 import re
 import ssl
@@ -72,7 +73,7 @@ def get(url: str, data: bytes | None = None) -> str:
         try:
             with urllib.request.urlopen(q, timeout=60) as r:
                 return r.read().decode()
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:  # the second one is an answer that breaks off in the middle
             if data is None and isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError):
                 # An old certificate in the store of Windows confuses Python. curl asks Windows itself, which knows better.
                 r = subprocess.run(["curl", "-sSf", "--proto", "=https", "-m", "60", url], capture_output=True)
