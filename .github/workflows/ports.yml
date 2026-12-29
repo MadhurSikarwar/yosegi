@@ -100,6 +100,11 @@ jobs:
         run: |
           exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); parts=3; all=""
           for i in $(seq $parts); do bash scripts/ci-run.sh "engine-$i.log" "$exe" "$i/$parts" > "said-$i.txt" & all="$all $!"; done; bad=0; for p in $all; do wait "$p" || bad=1; done; cat said-*.txt; exit $bad
+      - name: How much time the engine needs
+        if: always()
+        run: |
+          # Only measured. What a shared computer manages says little about one that somebody has.
+          exe=$(find build -type f -name yosegi_tests -perm -u+x | head -1); perl -e 'alarm 240; exec @ARGV' "$exe" "bench: blocks" > speed.log 2>&1 || true; cat speed.log; printf '::notice title=How much time the engine needs, ${{ matrix.name }}::%s\n' "$(grep -v 'every core' speed.log | cut -c1-90 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
       - name: The setup script
         if: always()
         run: bash scripts/ci-run.sh helper.log python3 -m unittest -k Elsewhere tests/helper/test_setup.py
@@ -174,5 +179,29 @@ jobs:
       - name: Install and start what people will get
         run: |
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q > /dev/null; sudo apt-get install -y xvfb desktop-file-utils > /dev/null; fi
-          bash scripts/ci-run.sh tried.log tests/packages.sh out
+          bash scripts/ci-run.sh tried.log tests/packages.sh out; code=$?; echo "::notice title=What it costs on ${{ matrix.name }}::$(grep 'it is there after' tried.log | tail -1)"; exit $code
+      - *logs
+
+  distros:
+    needs: package
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Debian 12, image: "debian:12" }
+          - { name: Debian 13, image: "debian:13" }
+          - { name: Linux Mint 22, image: "linuxmintd/mint22-amd64" }
+          - { name: Fedora, image: "fedora:latest" }
+    name: installed on ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-Linux
+          path: out
+      - name: Install and start it on a system with nothing on it
+        run: bash scripts/ci-run.sh distro.log docker run --rm -e CI=1 -v "$PWD:/w" -w /w "${{ matrix.image }}" bash tests/distros.sh out; cat distro.log
       - *logs
