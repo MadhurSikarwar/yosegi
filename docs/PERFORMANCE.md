@@ -21,7 +21,14 @@ The table shows one run, and the Macs differ from run to run. In a later one 8 b
 
 It takes 9 to 20 % of one core here at 44.1 and 48 kHz, 19 to 30 % at 96 kHz, and no block is late even when every core is kept busy by something else.
 
-**On Linux the thread that plays had no rank until 30 December 2026.** JUCE sets one on Windows and none on Linux, so whatever else was busy could make sound late: on GitHub, with every core kept busy, 7 of 8 sizes missed their limit in [one run](https://github.com/MadhurSikarwar/yosegi/actions/runs/52580229709). Now Yosegi puts that thread first. The system may allow it to a user by itself (`rtprio` in `/etc/security/limits.d`). If not, Yosegi asks RealtimeKit, as PipeWire and Firefox do, which desktops have and which needs no setting. A plugin that hangs does not bring the program down by that: after a tenth of a second without a pause the thread goes back to where the others are. In [the run that compared both](https://github.com/MadhurSikarwar/yosegi/actions/runs/52605615595), with every core kept busy, the longest wait of each of the 8 sizes adds up to 18.1 ms without the rank and 4.5 ms with it. One block of 8092 was late without. Both ways of getting it were tried there, and also that a thread that hangs is set back.
+**On Linux the thread that plays had no rank until 30 December 2026.** JUCE sets one on Windows and none on Linux, so whatever else was busy could make sound late: on GitHub, with every core kept busy, 7 of 8 sizes missed their limit in [one run](https://github.com/MadhurSikarwar/yosegi/actions/runs/52580229709). Now Yosegi puts that thread first. The system may allow it to a user by itself (`rtprio` in `/etc/security/limits.d`). If not, Yosegi asks RealtimeKit, as PipeWire and Firefox do, which desktops have and which needs no setting. A plugin that hangs does not bring the program down by that: after a tenth of a second without a pause the thread goes back to where the others are. With every core kept busy, 8092 blocks of 8 sizes, each time without and with the rank on the same computer at GitHub:
+
+| | Late without | Longest without | Late with it | Longest with it |
+|---|---|---|---|---|
+| [One run](https://github.com/MadhurSikarwar/yosegi/actions/runs/52617702132) | 22 | 223 % of the time that the block lasts | **0** | 40 % |
+| [Another](https://github.com/MadhurSikarwar/yosegi/actions/runs/52612583177) | 0 | 66 % | **0** | 17 % |
+
+Both ways of getting it were tried there, and also that a thread that hangs is set back.
 
 The thread that plays takes no memory, waits for no lock, opens no file and starts nothing. A test watches that. Separating songs, exporting, waveforms and spectrograms run elsewhere, and separating lets everything else go first.
 

@@ -30,7 +30,7 @@ The two that look for losses are tried themselves: a leak that is made on purpos
 
 ## How `cycles` counts
 
-Every kind of work is done many times by itself, so what is lost has a name. Before each count the project is empty again. Letters that were drawn once, lists and the like come with the first rounds, so counting starts after a quarter. The rest is counted in two halves, and the smaller one counts: Windows and its drivers keep something now and then, and a real loss does not leave out half of the rounds.
+Every kind of work is done many times by itself, so what is lost has a name. Before each count the project is empty again. Letters that were drawn once, lists and the like come with the first rounds, so counting starts after a quarter. The rest is counted in two halves, and the smaller one counts: Windows and its drivers keep something now and then, and a real loss does not leave out half of the rounds. What still looks like a loss is measured twice more, and is one only when it shows every time.
 
 On Windows every single piece on the heap is counted, so a loss of 16 bytes for each round shows. `YOSEGI_CYCLES_TELL=1` prints what the pieces look like. That led to each of the finds below.
 
@@ -56,6 +56,19 @@ On Windows 11 here, on 30 December 2026. What is left after each round:
 | The whole window opened and closed | 14 | the same | **0** |
 
 Handles, threads, windows and programs: none more in any row.
+
+### A long evening
+
+`endurance` with 120 rounds, at GitHub on 30 December 2026: 7200 jumps, 14,400 steps of undo and redo, 120 exports, 720 projects opened, and 480 plugins ended by force, which all came back.
+
+| | First round | Last round | Late blocks |
+|---|---|---|---|
+| Linux | 43 MB, 18 open files, 20 threads | 46 MB, 18 open files, 20 threads | 0 of 20,573 |
+| Windows | 53 MB, 512 handles, 21 threads of Yosegi | 50 MB, 504 handles, 21 threads of Yosegi | 0 of 30,183 |
+
+Windows keeps a pool of threads for itself in every program. That went up and down between 14 and 31, and is shown but not counted.
+
+Under LeakSanitizer, all tests of the engine and all 70 groups of the window ended without a loss, with nothing on the list of exceptions. Memcheck found nothing either.
 
 ## What was found and repaired
 
