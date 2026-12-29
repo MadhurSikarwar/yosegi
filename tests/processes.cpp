@@ -42,13 +42,12 @@ struct BothSaved
     }
 };
 
-/** The first word of the file, which says which version it is. */
+/** The first word of the file, which says which version it is. While somebody saves, there may be no file for a moment, and a slow computer needs long for that. So it is looked for until it is there. */
 String versionIn (const File& f)
 {
-    String was;
-    for (int k = 0; was.isEmpty() && k < 2000; ++k)
-        if (juce::MemoryBlock b; readWhole (f, b, 1 << 24) == 0) was = b.toString().upToFirstOccurrenceOf (" ", false, false);
-    return was;
+    for (const auto start = now(); now() - start < 10000;)
+        if (juce::MemoryBlock b; readWhole (f, b, 1 << 24) == 0 && ! b.isEmpty()) return b.toString().upToFirstOccurrenceOf (" ", false, false);
+    return "nothing";
 }
 
 /** How a stranger saves, and how long it rests after that. Over a network everybody needs longer, so there it leaves longer pauses. */
@@ -73,7 +72,7 @@ int stranger (const File& f, int how, int saves, int mostMs)
         const auto mine = "S" + String (i) + String::repeatedString (" x", 3000); const auto was = versionIn (f); bool ok = false;
         if (how == writesInto || how == writesIntoSlowly) ok = writeInto (f, mine);
         else { const auto t = f.getSiblingFile ("stranger.tmp"); t.replaceWithText (mine, false, false, "\n"); ok = moveOver (t, f, 1) == 0; }
-        if (ok) { ++saved; said << "S" << i << " after " << was << "\n"; }
+        if (ok) { ++saved; said << "S" << i << " after " << was << "\n"; } else said << "not S" << i << "\n";
         juce::Thread::sleep (restOf (how, r));
     }
     f.getSiblingFile ("stranger.txt").replaceWithText (said);
@@ -89,7 +88,10 @@ int saver (const File& f, const File& bak, int who, int saves, int mostMs)
         juce::MemoryBlock b;
         if (readWhole (f, b, 1 << 24) != 0 || b.isEmpty()) continue;
         const auto was = b.toString().upToFirstOccurrenceOf (" ", false, false), mine = "Y" + String (who) + "." + String (n) + String::repeatedString (" y", 3000);
-        if (writeSafely (f, mine, bak, 3, { Expected::content, contentHash (b) }).ok) said << "Y" << who << "." << n++ << " after " << was << "\n";
+        const auto w = writeSafely (f, mine, bak, 3, { Expected::content, contentHash (b) });
+        if (w.ok) said << "Y" << who << "." << n++ << " after " << was << "\n";
+        else said << "not Y" << who << "." << n << ", it saw " << was << ": " << w.problem << (w.conflict ? " (conflict)" : "") << (w.survivor != File() ? ", survivor " + w.survivor.getFileName() : String()) << "\n";
+        for (auto& k : w.kept) said << "    kept " << k.getFileName() << ": " << versionIn (k) << "\n";
     }
     f.getSiblingFile ("saver" + String (who) + ".txt").replaceWithText (said);
     return n > 0 ? 0 : 3;
@@ -180,6 +182,7 @@ static void withStranger (const File& d, int how, const String& where, int saves
     // Each version says which one came before it. What the stranger wrote last before each of our saves has to be what we replaced.
     std::map<String, String> before; for (auto* n : { "saver0.txt", "stranger.txt" }) for (auto& l : juce::StringArray::fromLines (d.getChildFile (n).loadFileAsString())) if (l.contains (" after ")) before[l.upToFirstOccurrenceOf (" after ", false, false)] = l.fromFirstOccurrenceOf (" after ", false, false); int lost = 0, ours = 0, theirs = 0; String last;
     for (auto& [n, was] : before) { n.startsWithChar ('Y') ? ++ours : ++theirs; } for (int i = 1; i < 20000; ++i) { const auto me = "S" + String (i); if (! before.contains (me)) continue; auto at = before[me]; int steps = 0; while (at.startsWithChar ('Y') && before.contains (at) && steps++ < 10000) at = before[at]; const auto prev = [&] { for (int k = i - 1; k >= 0; --k) if (before.contains ("S" + String (k))) return "S" + String (k); return String ("S-1"); }(); if (at != prev) { ++lost; if (lost <= 3) printf ("     %s came after %s, by way of %s, and not after %s\n", me.toRawUTF8(), before[me].toRawUTF8(), at.toRawUTF8(), prev.toRawUTF8()); } }
+    if (lost > 0) for (auto* n : { "saver0.txt", "stranger.txt" }) printf ("----- %s\n%s", n, d.getChildFile (n).loadFileAsString().toRawUTF8());
     printf ("     %s: %d saves of ours, %d of the stranger, %d of those lost\n", where.toRawUTF8(), ours, theirs, lost); fflush (stdout); that (ours >= saves && theirs >= saves, "both could save", where + ": " + String (ours) + " and " + String (theirs), __LINE__); that (lost == 0, "nothing of the stranger is lost", where + ": " + String (lost), __LINE__);
 }
 TEST ("processes: somebody else who saves the same file")

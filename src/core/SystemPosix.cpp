@@ -552,7 +552,8 @@ juce::uint32 replaceHeld (const juce::File& part, const juce::File& target, cons
     // What lies aside is looked at once more, because another file may have been put here right before that. Then it goes back.
     if (! sameFile (held.handle, b.c_str())) return replacedMeanwhile; const auto away = target.getSiblingFile (asideName (target, juce::Uuid().toString().substring (0, 8))); const auto c = away.getFullPathName().toStdString(); if (! renameToNew (b.c_str(), c.c_str())) return problem();
     if (! sameFile (held.handle, c.c_str())) { if (! renameToNew (c.c_str(), b.c_str())) aside = away; return replacedMeanwhile; } saveStep (5);
-    if (moveToNew (part, target)) { aside = away; return 0; } const auto why = problem(); if (moveToNew (away, target)) return why; aside = away; return target.exists() ? nameIsTaken : why;
+    // Right now the file has no name. The new version is on the disk already, so nothing is waited for before one of the two has it again: a disk may need long for that.
+    auto name = [&] (const std::string& from) { if (! renameToNew (from.c_str(), b.c_str())) return false; toDisk (target.getParentDirectory()); return true; }; if (name (a)) { aside = away; return 0; } const auto why = problem(); if (name (c)) return why; aside = away; return target.exists() ? nameIsTaken : why;
 }
 std::vector<juce::File> leftBeside (const juce::File& target, const juce::String& ending)
 {
