@@ -87,12 +87,23 @@ Held held()
     PROCESSENTRY32W e {}; e.dwSize = sizeof (e);
     for (BOOL more = Process32FirstW (all, &e); more; more = Process32NextW (all, &e))
     {
-        if (e.th32ProcessID == id) h.threads = (int) e.cntThreads;
         if (e.th32ParentProcessID == id) ++h.programs;
     }
-    CloseHandle (all); return h;
+    CloseHandle (all); for (auto& [where, n] : threadsByOrigin()) (where == "ntdll.dll" ? h.pool : h.threads) += n; return h;
 }
 
+std::map<std::string, int> threadsByOrigin()
+{
+    using Ask = LONG (NTAPI*) (HANDLE, int, void*, ULONG, ULONG*); static const auto ask = reinterpret_cast<Ask> (GetProcAddress (GetModuleHandleW (L"ntdll.dll"), "NtQueryInformationThread")); std::map<std::string, int> r;
+    const auto all = CreateToolhelp32Snapshot (TH32CS_SNAPTHREAD, 0); if (all == INVALID_HANDLE_VALUE || ask == nullptr) return r; const auto id = GetCurrentProcessId(); THREADENTRY32 e {}; e.dwSize = sizeof (e);
+    for (BOOL more = Thread32First (all, &e); more; more = Thread32Next (all, &e))
+    {
+        if (e.th32OwnerProcessID != id) continue; const auto t = OpenThread (THREAD_QUERY_INFORMATION, FALSE, e.th32ThreadID); if (t == nullptr) continue; void* begin = nullptr; std::string where = "?"; HMODULE m = nullptr; char name[MAX_PATH] {};
+        if (ask (t, 9 /* where it began */, &begin, sizeof (begin), nullptr) == 0 && GetModuleHandleExA (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<const char*> (begin), &m)) { if (m == GetModuleHandleW (nullptr)) where = "Yosegi"; else if (GetModuleFileNameA (m, name, sizeof (name)) > 0) { where = name; where = where.substr (where.find_last_of ('\\') + 1); } }
+        CloseHandle (t); ++r[where];
+    }
+    CloseHandle (all); return r;
+}
 std::string childrenList()
 {
     std::string r; const auto id = GetCurrentProcessId(); const auto all = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W e {}; e.dwSize = sizeof (e);
@@ -122,7 +133,7 @@ static std::int64_t takenNow()
     return 0;
    #endif
 }
-std::string learnWhatThreadsLeave() { return {}; } void rememberPieces() {} void tellPieces() {} std::string childrenList() { return "see ps"; }
+std::string learnWhatThreadsLeave() { return {}; } void rememberPieces() {} void tellPieces() {} std::string childrenList() { return "see ps"; } std::map<std::string, int> threadsByOrigin() { return {}; }
 Held held() { Held h; h.taken = takenNow(); h.memory = memoryTaken(); h.handles = openThings(); h.threads = threadsNow(); h.cpu = workOfProgram(); h.programs = childrenNamed ({}); return h; }
 #endif
 bool endProgram (int id) { return endHard (id); }
