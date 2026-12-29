@@ -8,19 +8,24 @@ namespace yosegi
 const std::vector<SeparationModel>& separationModels()
 {
     static const std::vector<SeparationModel> m {
-        { "htdemucs", "Demucs 4", "Fast, good quality", { "vocals", "drums", "bass", "other" }, { { "955717e8.safetensors", 84025440 } }, /* MB */ 800, "HT-Demucs", "Meta", "not settled by its makers" },
-        { "htdemucs_ft", "Demucs 4 fine-tuned", "One network for each stem, so it takes four times as long", { "vocals", "drums", "bass", "other" }, { { "f7e0c4bc.safetensors", 84025440 }, { "d12395a8.safetensors", 84025440 }, { "92cfc3b6.safetensors", 84025440 }, { "04573f0d.safetensors", 84025440 } }, /* MB */ 800, "HT-Demucs", "Meta", "not settled by its makers" },
-        { "htdemucs_6s", "Demucs 4 six-stem", "Adds guitar and piano. Piano is the weakest stem.", { "vocals", "drums", "bass", "guitar", "piano", "other" }, { { "5c90dfd2.safetensors", 54885744 } }, /* MB */ 850, "HT-Demucs", "Meta", "not settled by its makers" },
-        { "scnet", "SCNet", "Small and quick", { "vocals", "drums", "bass", "other" }, { { "scnet_checkpoint_musdb18.ckpt", 42434986 } }, /* MB */ 1200, "SCNet", "starrytong", "MIT" },
-        { "scnet_xl", "SCNet XL", "A larger one", { "vocals", "drums", "bass", "other" }, { { "model_scnet_ep_36_sdr_10.0891.ckpt", 214063778 } }, /* MB */ 4700, "SCNet", "ZFTurbo", "MIT" },
-        { "bs_roformer", "BS-RoFormer", "Large, slow without a graphics card", { "vocals", "drums", "bass", "other" }, { { "model_bs_roformer_ep_17_sdr_9.6568.ckpt", 527385512 } }, /* MB */ 2500, "BS-RoFormer", "ZFTurbo", "MIT" },
-        { "mel_roformer", "Mel-Band RoFormer", "Made for the voice alone. Other is everything else", { "vocals", "other" }, { { "MelBandRoformer.ckpt", 913106900 } }, /* MB */ 2400, "Mel-Band RoFormer", "KimberleyJSN", "MIT" } };
+        { "htdemucs", "Demucs 4", "Fast, good quality", { "vocals", "drums", "bass", "other" }, { { "955717e8.safetensors", 84025440 } }, /* MB */ 800, "HT-Demucs", "Meta", "not settled by its makers", "Drums", 0.4 },
+        { "htdemucs_ft", "Demucs 4 fine-tuned", "One network for each stem, so it takes four times as long", { "vocals", "drums", "bass", "other" }, { { "f7e0c4bc.safetensors", 84025440 }, { "d12395a8.safetensors", 84025440 }, { "92cfc3b6.safetensors", 84025440 }, { "04573f0d.safetensors", 84025440 } }, /* MB */ 800, "HT-Demucs", "Meta", "not settled by its makers", "Drums", 1.7 },
+        { "htdemucs_6s", "Demucs 4 six-stem", "Adds guitar and piano. Piano is the weakest stem.", { "vocals", "drums", "bass", "guitar", "piano", "other" }, { { "5c90dfd2.safetensors", 54885744 } }, /* MB */ 850, "HT-Demucs", "Meta", "not settled by its makers", "Drums", 0.5 },
+        { "scnet", "SCNet", "Small and quick, and cleaner voices than Demucs", { "vocals", "drums", "bass", "other" }, { { "scnet_checkpoint_musdb18.ckpt", 42434986 } }, /* MB */ 1200, "SCNet", "starrytong", "MIT", "Other", 0.4 },
+        { "scnet_xl", "SCNet XL", "The cleanest drums and accompaniment of all that were measured, and ten times slower than SCNet", { "vocals", "drums", "bass", "other" }, { { "model_scnet_ep_36_sdr_10.0891.ckpt", 214063778 } }, /* MB */ 4700, "SCNet", "ZFTurbo", "MIT", "Other", 3.9 },
+        { "bs_roformer", "BS-RoFormer", "Large, slow without a graphics card", { "vocals", "drums", "bass", "other" }, { { "model_bs_roformer_ep_17_sdr_9.6568.ckpt", 527385512 } }, /* MB */ 2500, "BS-RoFormer", "ZFTurbo", "MIT", "HANDS", 0 },
+        { "mel_roformer", "Mel-Band RoFormer", "Made for the voice alone. Other is everything else. Slow without a graphics card", { "vocals", "other" }, { { "MelBandRoformer.ckpt", 913106900 } }, /* MB */ 2400, "Mel-Band RoFormer", "KimberleyJSN", "MIT", "Other", 5.5 } };
     return m;
 }
 const SeparationModel* separationModel (const String& key) { for (auto& m : separationModels()) if (key == m.key) return &m; return nullptr; }
 const std::vector<SeparationPreset>& separationPresets()
 {
-    static const std::vector<SeparationPreset> p { { "Fast", "", "htdemucs" }, { "High quality", "", "htdemucs_ft" }, { "Voice", "", "mel_roformer" }, { "Drums and percussion", "", "scnet_xl" }, { "Six stems", "", "htdemucs_6s" } };
+    static const std::vector<SeparationPreset> p {
+        { "Fast", "Four stems in the shortest time. Good for trying something out.", "scnet" },
+        { "High quality", "Four stems, clearly cleaner. Takes ten times longer.", "scnet_xl" },
+        { "Voice", "Takes the voice out of a song, or keeps only that.", "mel_roformer" },
+        { "Hand drums", "Percussion such as a tabla goes into Drums, and not into Other.", "htdemucs_ft" },
+        { "Six stems", "Also guitar and piano. The piano is the weakest stem.", "htdemucs_6s" } };
     return p;
 }
 juce::File modelsFolder() { return Folders::home().getChildFile ("models"); }

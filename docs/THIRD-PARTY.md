@@ -52,6 +52,7 @@ Yosegi does not contain or pass on any of these, apart from the FFmpeg above. Th
 | The runtime of Visual C++ (msvc-runtime 14.51) | pypi.org | Terms of Microsoft for the Visual C++ runtime | PyTorch needs it, and a new Windows does not have it |
 | Demucs 4.1.0, the code | pypi.org | MIT | Separation |
 | **The models of Demucs** | huggingface.co/adefossez | **Not settled**, see below | Separation |
+| The models SCNet, SCNet XL, BS-RoFormer and Mel-Band RoFormer | github.com/ZFTurbo, huggingface.co/KimberleyJSN | MIT, see below | Separation, each one only when somebody chooses it |
 | PyTorch (torch) 2.14.1 | download.pytorch.org | BSD-3-Clause, with parts under Apache-2.0, BSD-2-Clause, BSL-1.0 and MIT. The version for NVIDIA cards also has libraries of NVIDIA under NVIDIA's terms | Separation |
 | soxr | pypi.org | LGPL-2.1-or-later | Changing the sample rate for Demucs |
 | numpy, fsspec, jinja2, markupsafe, mpmath, networkx, sympy | pypi.org | BSD-3-Clause, numpy with parts under others | Used by the two above |
@@ -63,6 +64,22 @@ Yosegi does not contain or pass on any of these, apart from the FFmpeg above. Th
 The code of Demucs is under the MIT licence. **For the models its author does not say so.** The [README of Demucs](https://github.com/adefossez/demucs#license) says that the licence of the weights "is not clear", because they were trained with recordings that were only meant for research, and that the model with six stems probably falls under CC BY-NC, which rules out commercial use. The page of the models on Hugging Face has carried an MIT label for a time, and [a question about that](https://huggingface.co/adefossez/HTDemucs/discussions/1) has had no answer (looked at on 27 December 2026).
 
 So Yosegi does not hand the models out, and says in the dialog for separating that this is not settled. **Whoever wants to use separated stems commercially has to find out for themselves.** Everything else in Yosegi works without them.
+
+### The other models
+
+Their makers say themselves that they are under the MIT licence:
+
+| File | Maker | Where it is said |
+|---|---|---|
+| `scnet_checkpoint_musdb18.ckpt` (SCNet) | starrytong | [The maker's answer](https://github.com/starrytong/SCNet/issues/35) of 17 July 2026: the weights that were given out are under the MIT licence and may be passed on |
+| `model_scnet_ep_36_sdr_10.0891.ckpt` (SCNet XL) and `model_bs_roformer_ep_17_sdr_9.6568.ckpt` (BS-RoFormer) | ZFTurbo | [The maker's answer](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245) of 13 December 2026: trained by ZFTurbo alone, with nothing but MUSDB18-HQ. "Both licensed under MIT" |
+| `MelBandRoformer.ckpt` (Mel-Band RoFormer) | KimberleyJSN | [The page of the model](https://huggingface.co/KimberleyJSN/melbandroformer) says `license: mit` |
+
+**That is the licence of the models, and not of the recordings that they learned from.** MUSDB18-HQ was given out for research and teaching. Nobody has settled whether that reaches a model, and its makers say so. What the voice model learned from is not said anywhere. The dialog for separating says that as well. Yosegi does not hand any model out; each comes from its maker's own page, and is used only if it is the very file that was looked at.
+
+`helper/networks.py` is part of Yosegi. It is written after the code of BS-RoFormer (Copyright (c) 2023 Phil Wang), SCNet (Copyright (c) 2024 starrytong) and Music-Source-Separation-Training (Copyright (c) 2024 Roman Solovyev), all MIT, and has their notice in it.
+
+**Looked at and left out:** DeFormer by Meta (2026) has twelve stems, one of them a sitar. Its code and its weights are under CC BY-NC 4.0, which forbids commercial use, so it cannot be joined with a program under the AGPL. For the BS-RoFormer in the edition of viperx and for the six-stem one that goes round as SW, people have asked who made them and under which licence ([316](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/316), [248](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/248)), and no word of the maker was found.
 
 ## What follows for the licence of Yosegi
 

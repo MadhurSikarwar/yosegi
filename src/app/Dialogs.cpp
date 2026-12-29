@@ -192,7 +192,7 @@ public:
 
         bool used = false; for (auto& t : s.project().tracks) for (auto& c : t->clips) used |= c.mediaId == id;
         place.setButtonText (used ? "Put stems on new tracks and mute the original" : "Put stems on new tracks"); place.setToggleState (true, juce::dontSendNotification); place.onClick = [this] { opt.place = place.getToggleState(); resized(); };
-        passes.setItems ({ "1, fastest", "2 averaged, twice as long", "4 averaged, four times as long" }); passes.show (0); passes.onChange = [this] { opt.passes = 1 << passes.index(); };
+        passes.setItems ({ "1, fastest", "2 averaged, twice as long", "4 averaged, four times as long" }); passes.show (0); passes.onChange = [this] { opt.passes = 1 << passes.index(); tell(); };
         drums.labelWidth = 100; drums.show (0); drums.onEdit = [this] (double v, const String&) { opt.drumsDb = v; };
         problem.set ("Checking the graphics card and models..."); device.setItems ({ "Checking..." }); device.show (0); for (auto* c : std::initializer_list<juce::Component*> { &device, &passes, &place, &drums, &note, &problem }) addAndMakeVisible (c);
 
@@ -241,8 +241,8 @@ private:
     {
         const auto& m = *separationModel (opt.model); juce::StringArray t; const bool card = gpu && opt.device != Device::cpu; t.add (String (m.label) + " by " + m.maker + ". " + m.note + ".");
         t.add (modelIsHere (m) ? "It is on this computer." : "It is downloaded once, " + megabytes (m.size()) + ".");
-        if (card && memory > 0) t.add (memory > m.memory + 500 ? "It needs " + megabytes ((int64) m.memory * 1000000) + " of the graphics card." : "The graphics card has little memory for it, so it works in shorter pieces."); else if (works) t.add ("On the processor a song can take many times its length.");
-        t.add (String (m.licence) == "MIT" ? "The model itself is free to use (MIT). As for all of them, nobody has settled what the recordings that it learned from allow." : "Its makers have not settled whether it may be used commercially."); note.set (t.joinIntoString (" ").replace ("..", ".") + "\nStems come from a neural network, not from filters. None of them knows a tabla: its strokes are mostly in Drums, and some of its ringing is in Other or Bass.");
+        if (card && memory > 0) t.add (memory > m.memory + 500 ? "It needs " + megabytes ((int64) m.memory * 1000000) + " of the graphics card." : "The graphics card has little memory for it, so it works in shorter pieces."); else if (works) t.add (m.pace < 0.8 ? String ("On a processor it takes about half as long as the song.") : "On a processor it takes " + String (m.pace, m.pace < 2 ? 1 : 0) + " times as long as the song, or more."); if (opt.passes > 1) t.add ("Each further pass takes that long again.");
+        t.add (String (m.licence) == "MIT" ? "The model itself is free to use (MIT). As for all of them, nobody has settled what the recordings that it learned from allow." : "Its makers have not settled whether it may be used commercially."); note.set (t.joinIntoString (" ").replace ("..", ".") + "\nStems come from a neural network, not from filters. None was made for a tabla or a dholak. This one puts most of their strokes into " + m.hands + ", together with whatever else is there.");
     }
 
     Session& s; juce::OwnedArray<juce::ToggleButton> purposes, stems; std::vector<juce::Rectangle<int>> rows; juce::Rectangle<int> names; Choice model { "Model" }, device { "Run on" }, passes { "Passes" }; juce::ToggleButton place; ParamRow drums { "Drums level", -60, 6, 0, 0.5, "dB" };

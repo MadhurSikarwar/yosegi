@@ -9,7 +9,7 @@ struct ModelFile { const char* name; int64 size; };
 struct SeparationModel
 {
     const char* key; const char* label; const char* note; std::vector<const char*> stems; std::vector<ModelFile> files;
-    int memory; /* what it needs on a graphics card, in MB. With less it works in shorter pieces, or on the processor */ const char* network; /* its kind */ const char* maker; const char* licence; /* of the model itself */
+    int memory; /* what it needs on a graphics card, in MB. With less it works in shorter pieces, or on the processor */ const char* network; /* its kind */ const char* maker; const char* licence; /* of the model itself */ const char* hands; /* the stem that hand drums such as a tabla mostly go into */ double pace; /* how many times the length of a song it takes on a processor with four cores, as measured */
     int64 size() const { int64 n = 0; for (auto& f : files) n += f.size; return n; }
 };
 const std::vector<SeparationModel>& separationModels();

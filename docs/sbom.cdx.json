@@ -1,7 +1,7 @@
 {
  "bomFormat": "CycloneDX",
  "specVersion": "1.6",
- "serialNumber": "urn:uuid:f9911323-22df-5b21-8461-610bcbe4a426",
+ "serialNumber": "urn:uuid:16dfad25-ec1c-520b-bc1f-e016444f7705",
  "version": 1,
  "metadata": {
   "component": {
@@ -1240,6 +1240,24 @@
   },
   {
    "type": "machine-learning-model",
+   "name": "MelBandRoformer.ckpt",
+   "scope": "optional",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
    "name": "demucs d12395a8",
    "scope": "optional",
    "licenses": [
@@ -1271,6 +1289,60 @@
     {
      "alg": "SHA-256",
      "content": "2c85ab3c62dd6edd8e0b965e38b16fd1cdde357cc25de6b6bc9ce7c83f60925f"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "name": "model_bs_roformer_ep_17_sdr_9.6568.ckpt",
+   "scope": "optional",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3e9daecd70aaed5b5a0d1f861cc4d77eaa45afb3fc6301b1cf32c1be0f5868fb"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "name": "model_scnet_ep_36_sdr_10.0891.ckpt",
+   "scope": "optional",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "ac25975f0f5704f3d1a3c3c251505b7a0f417a22eafe82773440ee4f7e14b74f"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "name": "scnet_checkpoint_musdb18.ckpt",
+   "scope": "optional",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1bc0d1abb20bfdf966dcd07637bafd03e4bc13653d09ef18bc9b3e342eafe2aa"
     }
    ]
   }
