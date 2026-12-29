@@ -1,5 +1,7 @@
 # Is v0.1.0 Beta ready?
 
+> **This page is about 0.1.0 Beta for Windows, as it lies in the draft.** What has come since is not in that draft: Linux, macOS, four more models for separating songs, projects that go from one system to another, and the right loudness on a sound card at another rate. [The changelog](../CHANGELOG.md) lists it, [PLATFORM-COMPATIBILITY.md](PLATFORM-COMPATIBILITY.md) says how ready each system is, and it should be **0.2.0**: it adds things and changes no project of before. The tag `v0.1.0` stays where it is. Neither tag nor release was made for it.
+
 The record of the preparation of the first public release: what is done, what was checked, what is missing, and how to publish. It takes over from the last technical check, whose measurements are in the second half of this page.
 
 **SHIP WITH KNOWN LIMITATIONS**, as soon as the six tests by hand have passed. [Why](#the-recommendation).

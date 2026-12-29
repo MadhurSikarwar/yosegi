@@ -137,6 +137,10 @@ The list of recent projects keeps one that lies aside. Only opening it brings it
 
 **What cannot be promised.** A flush reaches the disk, but a disk may still lie about it, and only a real loss of power would show that. It has not been tried. FAT32 and exFAT keep no journal, so there a loss of power can harm the folder itself. They have no file rights either. On a network drive all of this is as good as the server: the steps are the same, and were tried with the server of Windows only. While another program has the file open for writing, Yosegi cannot save over it, tries again for a while, and then says so.
 
+### Projects from another computer
+
+A project names each file by its full path, and beside that by the way to it from the project, always with `/`. `core/Places.cpp` writes that way when a project is saved, and follows it when one is opened: first the full path, then the way, then the name beside the project and in its media folder. Large and small letters do not matter, and a file whose name is written with other accents is known by its content. What is not found keeps the path that it had.
+
 ## What a project may do
 
 A project may come from anywhere, so nothing in it is taken on trust (`ModelJson.cpp`).

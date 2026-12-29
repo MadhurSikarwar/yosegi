@@ -139,3 +139,30 @@ Result: ☐ passed ☐ failed. Notes:
 | 17 | **Your own tabla.** Import a video of yours with a backing track, align, stretch a clip by a tenth, export. Listen to the strokes with headphones | Strokes as sharp as in the video, and together with the track | They are smeared, or run away from the track | Your ears decide |
 
 Write down for each: the date, the computer, the card or plugin, and what happened. A picture of a message is worth more than its description.
+
+## For the version after 0.1.0
+
+What came later and what no computer at GitHub could try. None has been done.
+
+### On a Windows computer with an NVIDIA card
+
+- [ ] 1. **File, Set up extras**, install separating songs. **File, Separation models** lists seven models. Download SCNet, and remove it again.
+- [ ] 2. Separate a song of three minutes with **Fast**, **High quality**, **Voice** and **Hand drums**. Each time the status says "on the graphics card". Write down how long it took.
+- [ ] 3. While **High quality** runs, play another project. Nothing crackles.
+- [ ] 4. Separate a recording of your own tabla with a song, with **Hand drums** and with **High quality**. Where are the strokes, and where does the bayan ring on? Compare by ear with the recording.
+- [ ] 5. Untick two stems before separating. Only the others come onto tracks, and all are under Media.
+
+### Between two systems
+
+- [ ] 1. On Windows, make a project with a recording, separated stems, a room and a cover. **File, Copy recordings next to the project**, and copy the project with its folder to a Linux computer or a Mac.
+- [ ] 2. Open it there. Nothing is missing, and it sounds the same. Export it on both, and compare.
+- [ ] 3. Change something, save, and take it back.
+
+### On Linux, and on a Mac that somebody owns
+
+- [ ] 1. Install the package as the README says. On a Mac, note every warning word for word.
+- [ ] 2. **File, Audio settings**: all sound cards are there. Choose one with a microphone, and record while a song plays, with headphones. The take lies where it was played.
+- [ ] 3. Pull the plug of the sound card while recording, and plug it in again.
+- [ ] 4. Put the computer to sleep while recording, and wake it.
+- [ ] 5. Load a VST3 plugin that you have, save, and open the project again.
+- [ ] 6. On a Mac: letters and lines are sharp on a Retina display, and `Cmd+S`, `Cmd+Z` and `Cmd+Q` do what they always do.
