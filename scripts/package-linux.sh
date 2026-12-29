@@ -5,6 +5,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; built="$1"; ff="$2"; mkdir -p "$3"; out="$(cd "$3" && pwd)"; version=$(sed -n 's/^project(Yosegi VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt"); stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT; machine=$(uname -m)
 program="$(find "$built" -type f -name Yosegi -perm -u+x | head -1)"; [ "$program" ] || { echo "error: there is no Yosegi in $built"; exit 1; }; export SOURCE_DATE_EPOCH=1577836800
 
+# What a crash can be read with goes beside the packages and never into them. The number that the linker gives the program says which file belongs to which.
+if readelf -SW "$program" | grep -q "\.debug_info"; then mkdir -p "$out/../symbols"; objcopy --only-keep-debug "$program" "$out/../symbols/Yosegi.debug"; readelf -n "$program" | sed -n "s/.*Build ID: /build id /p" > "$out/../symbols/Yosegi.debug.txt"; fi
+
 fill() # folder: everything that belongs to the program
 {
     mkdir -p "$1/helper"; install -m 755 "$program" "$1/Yosegi"; strip "$1/Yosegi"; install -m 755 "$ff/ffmpeg" "$ff/ffprobe" "$1/"; install -m 644 "$root/LICENSE" "$1/Licence of Yosegi.txt"; install -m 644 "$root/docs/LICENCES.txt" "$1/Licences.txt"; install -m 644 "$ff/Licence of FFmpeg.txt" "$1/"; install -m 644 "$root/README.md" "$1/Read me.md"
