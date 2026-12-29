@@ -6,6 +6,7 @@ import hashlib
 import http.server
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -304,6 +305,10 @@ class Elsewhere(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run(["sh", str(self.SHELL), "separation", "--plan", "--cpu"], capture_output=True, timeout=60, env={**os.environ, "YOSEGI_HOME": d})
             said = r.stdout.decode()
+            if sys.platform == "darwin" and platform.machine() == "x86_64":  # There is nothing to install, and it has to say why.
+                self.assertEqual(r.returncode, 1, said)
+                self.assertIn("needs a Mac with an Apple processor", said)
+                return
             self.assertEqual(r.returncode, 0, said + r.stderr.decode())
             self.assertIn("would download: https://github.com/astral-sh/python-build-standalone/", said)
             self.assertEqual(os.listdir(d), [])
