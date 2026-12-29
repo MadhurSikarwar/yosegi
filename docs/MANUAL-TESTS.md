@@ -152,6 +152,13 @@ What came later and what no computer at GitHub could try. None has been done.
 - [ ] 4. Separate a recording of your own tabla with a song, with **Hand drums** and with **High quality**. Where are the strokes, and where does the bayan ring on? Compare by ear with the recording.
 - [ ] 5. Untick two stems before separating. Only the others come onto tracks, and all are under Media.
 
+### Plugins that you have bought
+
+Yosegi checks every call through a pointer now (Control Flow Guard). Plugins that protect themselves against copying do unusual things, and none was tried.
+
+- [ ] 1. Load each of them, once inside and once in a process of its own. Open its window, move a control, play, save, and open the project again.
+- [ ] 2. Work for an evening with five to ten of them. In the task manager Yosegi takes about as much memory at the end as after the first half hour.
+
 ### Between two systems
 
 - [ ] 1. On Windows, make a project with a recording, separated stems, a room and a cover. **File, Copy recordings next to the project**, and copy the project with its folder to a Linux computer.
@@ -165,3 +172,5 @@ What came later and what no computer at GitHub could try. None has been done.
 - [ ] 3. Pull the plug of the sound card while recording, and plug it in again.
 - [ ] 4. Put the computer to sleep while recording, and wake it.
 - [ ] 5. Load a VST3 plugin that you have, save, and open the project again.
+- [ ] 6. While Yosegi is open: `ps -eLo rtprio,comm | grep -i -E "yosegi|juce|alsa"`. One line begins with a number instead of `-`: the thread that plays has its rank. Then keep all processors busy, for example with `yes > /dev/null &` once for each of them, and play a song for ten minutes. Nothing crackles. End it with `killall yes`.
+- [ ] 7. Log in as another user of the same computer. `ls /home/the first one/.yosegi` is refused.
