@@ -8,7 +8,7 @@ on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
     branches: ["hardening-*", "release-*"]
-    paths: [.github/workflows/release.yml, "src/setup/**", "helper/**", scripts/package.ps1, scripts/sign.ps1, scripts/verify.ps1, tests/released.ps1, tests/separation.ps1, "docs/releases/**", docs/RELEASE-READINESS.md, docs/LICENCES.txt, CMakeLists.txt]
+    paths: [.github/workflows/release.yml, "src/setup/**", "helper/**", scripts/package.ps1, scripts/sign.ps1, scripts/verify.ps1, tests/released.ps1, tests/separation.ps1, scripts/package-linux.sh, scripts/sign-linux.sh, scripts/ffmpeg.sh, "docs/releases/**", docs/RELEASE-READINESS.md, docs/LICENCES.txt, CMakeLists.txt]
   workflow_dispatch:
 
 permissions:
@@ -65,6 +65,7 @@ jobs:
           [ "$GITHUB_REF_NAME" = "v$version" ] || fail "The tag is $GITHUB_REF_NAME, and the version is $version"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "This commit is not on main"
           passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId'); [ -n "$passed" ] || fail "CI has not passed for this very commit"
+          linux=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow linux.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId'); [ -n "$linux" ] || fail "The tests on Linux have not passed for this very commit"
           echo "real=true" >> "$GITHUB_OUTPUT"; echo "::notice title=release::Version $version. CI run $passed has passed for this commit"
 
   build:
@@ -78,7 +79,7 @@ jobs:
           persist-credentials: false
       - name: Build
         env:
-          CMAKE_OPTIONS: -DYOSEGI_STRICT=ON
+          CMAKE_OPTIONS: -DYOSEGI_STRICT=ON -DYOSEGI_SYMBOLS=ON
         run: scripts\ci-run.ps1 -Log build.log scripts\ci-build.cmd Yosegi YosegiSetup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -89,6 +90,64 @@ jobs:
             build/Yosegi_artefacts/Release/Yosegi.exe
             build/YosegiSetup_artefacts/Release/YosegiSetup.exe
             build/CMakeCache.txt
+      - name: Keep what a crash can be read with, apart from what people get
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: symbols-Windows
+          retention-days: 90
+          if-no-files-found: error
+          path: build/*_artefacts/Release/Yosegi*.pdb
+
+  linux:
+    # The packages for Linux, built and tried like for every push. It cannot sign or publish either.
+    needs: ready
+    uses: ./.github/workflows/linux.yml
+    with: { packages_only: true }
+
+  linux-word:
+    # Says whose they are and where they come from, and builds nothing itself.
+    needs: [ready, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ needs.ready.outputs.real == 'true' && 'release' || '' }}
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-Linux
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffmpeg-Linux
+          path: ffmpeg
+      - name: Compare, sign, and put the source of FFmpeg beside them
+        env:
+          YOSEGI_GPG_KEY: ${{ needs.ready.outputs.real == 'true' && secrets.YOSEGI_GPG_KEY || '' }}
+        run: |
+          (cd out; for f in Yosegi-Linux.deb Yosegi-Linux.AppImage; do sha256sum -c "$f.sha256"; done); bash scripts/sign-linux.sh out --try; [ -z "$YOSEGI_GPG_KEY" ] || bash scripts/sign-linux.sh out
+          # The GPL asks for it: whoever hands on this FFmpeg has to offer what it was made of. In a fixed order and with a fixed date, so that it is always the same file.
+          tar --sort=name --mtime=@1577836800 --owner=0 --group=0 --numeric-owner -cf out/ffmpeg-sources.tar -C ffmpeg sources; tar -tf out/ffmpeg-sources.tar; [ "$(tar -tf out/ffmpeg-sources.tar | grep -c '\.tar\.')" = 5 ]
+      - name: Attest where they come from
+        if: needs.ready.outputs.real == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            out/Yosegi-Linux.deb
+            out/Yosegi-Linux.AppImage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          if-no-files-found: error
+          path: out/
 
   package:
     # Signs what was built, and builds nothing itself. For a tag it runs in the environment "release", where the owner can ask to be asked first.
@@ -139,6 +198,7 @@ jobs:
           $signed = [bool]$env:YOSEGI_SIGN_DLIB; "signed=$("$signed".ToLower())" | Out-File $env:GITHUB_OUTPUT -Append
           Copy-Item docs\sbom.cdx.json, docs\THIRD-PARTY.md, docs\LICENCES.txt, LICENSE out\
           if ($signed) { & scripts\verify.ps1 out\YosegiSetup.exe } else { "::warning title=release::Nothing is signed, because no signing service is set up"; & scripts\verify.ps1 out\YosegiSetup.exe -Unsigned }; if ($LASTEXITCODE) { exit 1 }
+          python scripts\hardened.py out\YosegiSetup.exe build\Yosegi_artefacts\Release\Yosegi.exe; if ($LASTEXITCODE) { exit 1 }
       - name: Attest where it comes from
         if: needs.ready.outputs.real == 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -173,7 +233,7 @@ jobs:
         run: scripts\ci-run.ps1 -Log released.log pwsh -NoProfile -File tests\released.ps1 "$PWD\out" ${{ needs.package.outputs.signed == 'true' && '-Signed' || '' }}
 
   draft:
-    needs: [ready, package, tried]
+    needs: [ready, package, tried, linux-word]
     if: needs.ready.outputs.real == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -185,7 +245,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release
+          pattern: release*
+          merge-multiple: true
           path: out
       - name: Put it into a draft
         shell: bash
@@ -195,14 +256,17 @@ jobs:
           SIGNED: ${{ needs.package.outputs.signed }}
         run: |
           sum=$(sha256sum out/YosegiSetup.exe | cut -d' ' -f1); [ "$sum  YosegiSetup.exe" = "$(tr -d '\r' < out/YosegiSetup.exe.sha256)" ] || { echo "::error title=release::The checksum does not fit"; exit 1; }
+          (cd out; for f in Yosegi-Linux.deb Yosegi-Linux.AppImage; do sha256sum -c "$f.sha256"; done) || { echo "::error title=release::A checksum for Linux does not fit"; exit 1; }
+          signed_linux="not signed"; [ ! -f out/Yosegi-Linux.deb.asc ] || signed_linux="signed with the key of the owner, in the files that end in .asc"
           {
             # Whether it is signed stands first, and only what was really done decides about it.
             if [ "$SIGNED" = true ]; then echo "The installer is signed."; else echo "> **This installer is not signed.** Windows shows \"Windows protected your PC\" and an unknown publisher. Compare its SHA-256 with the one at the end of this page before you start it."; fi
             tail -n +2 "docs/releases/$VERSION.md"; echo; echo "---"; echo
-            echo "SHA-256 of \`YosegiSetup.exe\`:"; echo; echo "    $sum"; echo
+            echo "SHA-256:"; echo; (cd out; sha256sum YosegiSetup.exe Yosegi-Linux.deb Yosegi-Linux.AppImage | sed 's/^/    /'); echo
+            echo "The packages for Linux are ${signed_linux}. They bring FFmpeg along, and \`ffmpeg-sources.tar\` is what that was made of."; echo
             echo "Built from \`$GITHUB_SHA\` in [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). GitHub attests that. To check it: \`gh attestation verify YosegiSetup.exe --repo $GITHUB_REPOSITORY\`"
           } > notes.md
           title="Yosegi v$VERSION"; case "$VERSION" in 0.*) title="$title Beta"; beta=--prerelease;; *) beta=;; esac
           # Every version before 1.0 is a beta, and GitHub calls that a prerelease.
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $beta --verify-tag --title "$title" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/sbom.cdx.json out/THIRD-PARTY.md out/LICENCES.txt out/LICENSE
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $beta --verify-tag --title "$title" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/Yosegi-Linux.* out/ffmpeg-sources.tar out/sbom.cdx.json out/THIRD-PARTY.md out/LICENCES.txt out/LICENSE
           echo "::notice title=release::The draft is there. Nobody sees it until it is published"

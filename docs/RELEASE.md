@@ -52,7 +52,7 @@ gh attestation verify YosegiSetup.exe --repo MadhurSikarwar/yosegi
 
 - **Nothing is updated without being asked for.** Not Yosegi, not FFmpeg, not PyTorch.
 - After the start, Yosegi says when the FFmpeg it uses has faults that are known. Once per version if it works in the cage, and every time if it does not, because then a prepared recording could do harm.
-- The separation dialog says the same of PyTorch. It goes on working. The worst of the known faults are in reading models with `torch.load`, which Yosegi never does.
+- The separation dialog says the same of PyTorch. It goes on working. The worst of the known faults are in reading models with `torch.load`. Yosegi uses that for the files of SCNet and the RoFormers only in the way that takes nothing but numbers, and only after the checksum was right.
 - "Set up extras" installs the versions that Yosegi is tested with, and puts the old ones back if that fails.
 - Every Monday CI compares all versions with what is known about them (`scripts/lock.py --check`) and fails if there is something new. Then somebody decides, moves the version, runs all tests and makes a release.
 
