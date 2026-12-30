@@ -215,7 +215,7 @@ What the program can do, in numbers. They come from the code, and [RELEASE-READI
 
 | | |
 |---|---|
-| Inside | 32 bit floating point, stereo, in blocks of 128 frames. Filters, meters and mixing calculate with 64 bits where it matters |
+| Inside | 32 bit floating point, stereo, in blocks of 128 frames. Filters and meters calculate with 64 bits |
 | Rate of a project | 44.1, 48, 88.2, 96 or 192 kHz. The first recording decides, and files at another rate are converted once, when they are imported |
 | Positions | Whole frames at the rate of the project, so nothing is rounded when it is moved or saved |
 | Delay of effects | Measured for each effect and evened out for all paths, sidechains included, to the sample |
@@ -495,7 +495,7 @@ The tests download nothing. Where Demucs is installed, the real one is tried onl
 Nobody uploads a file by hand. What people download was built, tried and compared by GitHub, from a commit that has passed everything.
 
 ```mermaid
-flowchart LR
+flowchart TB
     C["A commit"] --> W["Windows, nine jobs<br/>tests, sanitizers, fuzzer, races,<br/>two equal builds, upgrades"]
     C --> L["Linux, ten jobs<br/>tests, lost memory, packages,<br/>six systems"]
     W --> M["main"]
