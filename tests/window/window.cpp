@@ -1164,7 +1164,7 @@ void cycles()
     auto nothing = [] {}; auto recordings = [] { gui ([] { session->edit ([] (Project& p) { p = imported; }); }); idle(); }; const auto id = imported.tracks[0]->id;
 
     const int faults = os::testFaultsCaught;
-    startOver(); if (const auto left = test::learnWhatThreadsLeave(); ! left.empty()) std::cout << "     Every thread leaves something here, whoever starts it: " << left << ". That is not counted" << std::endl;
+    startOver(); if (const auto kept = test::learnWhatThreadsLeave(); ! kept.empty()) std::cout << "     Every thread leaves something here, whoever starts it: " << kept << ". That is not counted" << std::endl;
     const auto a = work.getChildFile ("cycle a.yosegi"), b = work.getChildFile ("cycle b.yosegi"); gui ([&] { session->save (a); session->edit ([] (Project& p) { p.id = "cycle b"; }); session->save (b); });
     again ("nothing at all", 40, recordings, [] (int) { rest (30); }); // what the window does by itself, to compare with
     again ("projects opened", 50, nothing, [&] (int i) { const auto& f = i % 2 ? b : a; gui ([&] { session->newProject(); session->open (f); }); until ("a project opens", [&] { return session->file == f && ! session->project().tracks.empty(); }); idle(); });
