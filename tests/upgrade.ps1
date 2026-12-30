@@ -7,6 +7,8 @@ $root = Split-Path $PSScriptRoot; $work = Join-Path $env:RUNNER_TEMP ('yosegi-up
 function Check([string]$what, [bool]$ok, $info = '') { if ($ok) { "ok   $what" } else { $script:bad++; "FAIL $what  [$info]" } }
 function Run([string]$exe, [string]$with) { $p = Start-Process $exe $with -PassThru -Wait; $p.ExitCode }
 function Tree([string]$d, [string]$but = ' ') { if (Test-Path $d) { (Get-ChildItem $d -Recurse -File -Force | Where-Object FullName -notlike "*$but*" | ForEach-Object { $_.FullName.Substring($d.Length + 1) + ' ' + (Get-FileHash $_.FullName).Hash } | Sort-Object) -join "`n" } }
+# The files that are not the same in two of those lists.
+function Other([string]$a, [string]$b) { (Compare-Object @($a -split "`n") @($b -split "`n") | ForEach-Object { ($_.InputObject -replace ' [0-9A-F]{64}$', '') + $_.SideIndicator } | Sort-Object -Unique) -join ', ' }
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Yosegi'
 
 & "$OldSource\scripts\package.ps1" -Built $OldBuilt -Out "$work\old" | Out-Host; & "$root\scripts\package.ps1" -Built $Built -Out "$work\new" | Out-Host; $old = "$work\old\YosegiSetup.exe"; $new = "$work\new\YosegiSetup.exe"
@@ -29,16 +31,34 @@ Check 'the new version installs over it' ((Run $new "/quiet /to `"$to`"") -eq 0)
 Use 'the new version'; Check 'what a newer version has written stays' ((Get-Content "$work\home\prefs.json" -Raw) -match 'somethingNewer')
 Check 'the earlier one can come back' ((Run $old "/quiet /to `"$to`"") -eq 0 -and (Tree $to) -eq $was) (Tree $to)
 
+# Ended by force at the two moments that matter most. They are too short to be met by chance, so somebody holds a file open there. This version has files that the earlier one does not know, and they have to go when that one comes back.
+function BreakOff([string]$at, [string]$when) {
+    $hold = [IO.File]::Open("$at\helper\setup.ps1", 'Open', 'Read', 'Read'); $more = $null; $p = Start-Process $new "/quiet /noshortcuts /noregistry /to `"$at`"" -PassThru
+    try {
+        for ($i = 0; $i -lt 4000 -and -not $p.HasExited -and -not (Test-Path "$at\helper\networks.py"); $i++) { Start-Sleep -Milliseconds 5 }; $met = (Test-Path "$at\helper\networks.py") -and (Test-Path "$at\.before\installed.txt")
+        if ($when -eq 'clearing' -and $met) { $more = [IO.File]::Open("$at\.before\installed.txt", 'Open', 'Read', 'Read'); $hold.Close(); for ($i = 0; $i -lt 400 -and (Test-Path "$at\.new\Yosegi.exe"); $i++) { Start-Sleep -Milliseconds 5 }; $met = -not (Test-Path "$at\.new\Yosegi.exe"); Start-Sleep -Milliseconds 300 }
+        $met -and -not $p.HasExited
+    } finally { if (-not $p.HasExited) { try { $p.Kill() } catch {}; $p.WaitForExit() }; $hold.Close(); if ($more) { $more.Close() } }
+}
+foreach ($when in 'placing', 'clearing') {
+    Check "it is broken off while it is $when" (BreakOff $to $when); $code = Run $old "/quiet /noshortcuts /noregistry /to `"$to`""; Check "after that the earlier version is all there is, $when" ($code -eq 0 -and (Tree $to) -eq $was) "$code $(Other (Tree $to) $was)"
+    if ((Tree $to) -ne $was) { $null = Run $new "/quiet /noshortcuts /noregistry /to `"$to`""; $null = Run $old "/quiet /noshortcuts /noregistry /to `"$to`"" }
+    $null = BreakOff $to $when; $code = Run $new "/quiet /noshortcuts /noregistry /to `"$to`""; Check "or this one is, $when" ($code -eq 0 -and (Tree $to) -eq $good) "$code $(Other (Tree $to) $good)"; $null = Run $old "/quiet /noshortcuts /noregistry /to `"$to`""
+}
+$hold = [IO.File]::Open("$to\helper\setup.ps1", 'Open', 'Read', 'Read'); $code = Run $new "/quiet /noshortcuts /noregistry /to `"$to`""; $hold.Close(); Check 'a file that cannot be written leaves all of the earlier version, and nothing else' ($code -ne 0 -and (Tree $to) -eq $was) "$code $(Other (Tree $to) $was)"
+$x = "$work\Other"; $null = Run $old "/quiet /noshortcuts /noregistry /to `"$x`""; $null = BreakOff $x 'placing'; $code = Run $new "/remove /quiet /noshortcuts /noregistry /to `"$x`""; Check 'one that was broken off can be removed as well' ($code -eq 0 -and -not (Test-Path $x)) "$code $(Tree $x)"
+if ((Tree $to) -ne $was) { $null = Run $new "/quiet /noshortcuts /noregistry /to `"$to`""; $null = Run $old "/quiet /noshortcuts /noregistry /to `"$to`"" }
+
 # Ended by force in the middle of an upgrade, thirty times. Whatever is there afterwards can be started, and the next try puts all of it right.
 $oldExe = (Get-FileHash "$to\Yosegi.exe").Hash; $newExe = (Get-FileHash "$Built\Yosegi_artefacts\Release\Yosegi.exe").Hash; $random = [Random]::new(7); $half = 0; $whole = 0; $again = 0; $wrong = @()
 for ($i = 0; $i -lt 30; $i++) {
     $p = Start-Process $new "/quiet /noshortcuts /noregistry /to `"$to`"" -PassThru; Start-Sleep -Milliseconds $random.Next(100, 900); if (-not $p.HasExited) { try { $p.Kill() } catch {}; $p.WaitForExit() }
     $h = if (Test-Path "$to\Yosegi.exe") { (Get-FileHash "$to\Yosegi.exe").Hash }; if ($h -ne $oldExe -and $h -ne $newExe) { $wrong += "${i}: the program is $h" }; $t = Tree $to; if ($t -eq $good) { $whole++ } elseif ($t -ne $was) { $half++ }
     # This version has to put it right at once, however soon that is after it was ended.
-    if ($i % 2) { $code = Run $new "/quiet /noshortcuts /noregistry /to `"$to`""; if ($code -ne 0 -or (Tree $to) -ne $good) { $wrong += "${i}: this version could not put it right, $code" } }
+    if ($i % 2) { $code = Run $new "/quiet /noshortcuts /noregistry /to `"$to`""; if ($code -ne 0 -or (Tree $to) -ne $good) { $wrong += "${i}: this version could not put it right, $code, $(Other (Tree $to) $good)" } }
     # The earlier one looks only once whether somebody still holds a file, such as a virus scanner. That cannot be changed any more, so it may be asked again, as a person would.
     for ($k = 0; $k -lt 4; $k++) { $code = Run $old "/quiet /noshortcuts /noregistry /to `"$to`""; if ($code -eq 0 -and (Tree $to) -eq $was) { break }; $again++; Start-Sleep 1 }
-    if ((Tree $to) -ne $was) { $wrong += "${i}: it could not be put right, $code" }
+    if ((Tree $to) -ne $was) { $wrong += "${i}: it could not be put right, $code, $(Other (Tree $to) $was)" }
 }
 Check 'an upgrade that is broken off leaves a program that runs, and the next one works' (-not $wrong) ($wrong -join '; '); "     $half of 30 were broken off halfway, $whole were done already, the earlier version was asked again $again times"
 Check 'and the upgrade works after all that' ((Run $new "/quiet /to `"$to`"") -eq 0 -and (Tree $to) -eq $good)
