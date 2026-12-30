@@ -361,7 +361,7 @@ public:
     {
         // As wide as the longest line, so that none of them is cut off.
         for (auto* all : { &shortcuts(), &mouseMoves() }) for (auto& k : *all) { first = std::max (first, textWidth (help::keys (k.keys), type (13, medium)) + 12); second = std::max (second, textWidth (k.what, type()) + 4); }
-        title = "Keyboard and mouse"; wantWidth = 2 * (first + second) + 16; wantHeight = 34 + 17 * (int) ((shortcuts().size() + 20) / 2);
+        title = "Keyboard and mouse"; wantWidth = 2 * (first + second) + 16 + 32 /* the edges of the frame */; wantHeight = 34 + 17 * (int) ((shortcuts().size() + 20) / 2);
     }
     void paint (Graphics& g) override
     {
