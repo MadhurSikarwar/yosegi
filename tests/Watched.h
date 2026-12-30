@@ -11,10 +11,10 @@
 namespace yosegi::test
 {
 /** True in a build that watches every access to memory or every calculation. It is many times slower, so limits on time and memory mean nothing there. */
-#if defined (__SANITIZE_ADDRESS__)
+#if defined (__SANITIZE_ADDRESS__) || defined (__SANITIZE_THREAD__)
 constexpr bool watchedBuild = true;
 #elif defined (__clang__)
-constexpr bool watchedBuild = __has_feature (undefined_behavior_sanitizer) || __has_feature (address_sanitizer);
+constexpr bool watchedBuild = __has_feature (undefined_behavior_sanitizer) || __has_feature (address_sanitizer) || __has_feature (thread_sanitizer);
 #else
 constexpr bool watchedBuild = false;
 #endif

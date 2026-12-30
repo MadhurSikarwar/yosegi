@@ -426,7 +426,7 @@ void Process::start (const juce::StringArray& args, const ProcessNeeds& needs, c
     const int rules = cage ? fence (program) : -1; const sock_fprog calls { (unsigned short) filter().size(), const_cast<sock_filter*> (filter().data()) };
     if (cage && (rules < 0 || calls.len == 0)) { failed ("making the cage", Failure::notContained, rules < 0 ? ENOSYS : ENOTSUP); shut (talk[0]); shut (talk[1]); shut (none); return; }
     sigset_t every, usual; sigfillset (&every); pthread_sigmask (SIG_BLOCK, &every, &usual); volatile int trouble = 0;
-   #if defined (__SANITIZE_ADDRESS__)
+   #if defined (__SANITIZE_ADDRESS__) || defined (__SANITIZE_THREAD__)
     // A build that watches its memory sets terabytes of addresses aside to do so, and those count. So another Yosegi of that kind gets no limit, or it would not even start.
     const juce::int64 memory = args[0] == juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName() ? 0 : needs.memory;
    #else

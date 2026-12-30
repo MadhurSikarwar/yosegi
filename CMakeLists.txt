@@ -22,6 +22,7 @@ endif()
 
 # Other ways to build, for finding mistakes. Each needs a build folder of its own.
 option(YOSEGI_ASAN "Stop at the first access outside of memory (AddressSanitizer)" OFF)
+option(YOSEGI_TSAN "Say where two threads use the same memory without asking each other (ThreadSanitizer). Not for Windows" OFF)
 option(YOSEGI_UBSAN "Stop at the first undefined operation. Needs clang-cl" OFF)
 option(YOSEGI_FUZZ "Build yosegi_fuzz, which reads damaged projects" OFF)
 option(YOSEGI_ANALYSE "Let the compiler look for mistakes in Yosegi's own files" OFF)
@@ -35,6 +36,10 @@ if(YOSEGI_ASAN OR YOSEGI_FUZZ)
         add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
         add_link_options(-fsanitize=address)
     endif()
+endif()
+if(YOSEGI_TSAN)
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=thread)
 endif()
 if(YOSEGI_FUZZ)
     add_compile_options(/fsanitize=fuzzer)
@@ -67,7 +72,7 @@ elseif(NOT MSVC)
 endif()
 
 # What makes a mistake hard to use for whoever finds one. scripts/hardened.py looks at the finished programs, because a switch here says nothing about what came out. docs/SECURITY-ARCHITECTURE.md says what is left out and why.
-if(NOT (YOSEGI_ASAN OR YOSEGI_UBSAN OR YOSEGI_FUZZ))
+if(NOT (YOSEGI_ASAN OR YOSEGI_TSAN OR YOSEGI_UBSAN OR YOSEGI_FUZZ))
     if(MSVC)
         # The rest is on without being asked for: other places in memory each time, nothing that is data can run, and a watched stack.
         add_compile_options(/guard:cf)

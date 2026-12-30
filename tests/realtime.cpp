@@ -8,7 +8,7 @@ using namespace yosegi::test;
 
 /** What must not happen while a sound card waits. */
 namespace watched { static thread_local bool on = false; static thread_local int taken = 0, given = 0; struct Scope { Scope() { taken = given = 0; on = true; } ~Scope() { on = false; } }; }
-#if ! defined (__SANITIZE_ADDRESS__)
+#if ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
 void* operator new (size_t n) { if (watched::on) ++watched::taken; if (auto* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
 void operator delete (void* p) noexcept { if (watched::on && p) ++watched::given; std::free (p); }
 void operator delete (void* p, size_t) noexcept { if (watched::on && p) ++watched::given; std::free (p); }
@@ -41,7 +41,7 @@ TEST ("realtime: a block takes no memory and gives none back")
     // From the first block on, after jumps, while it stands still, and when the project changes in between.
     run (SR * 4 / kBlock, true); { const watched::Scope w; e.reset(); } taken += watched::taken; pos = SR; run (50, true); run (50, false); p.edit ("one")->volumeDb = -3; p.edit ("one")->effects.erase (p.edit ("one")->effects.begin()); e.setProject (p); run (100, true); p.edit ("one")->effects.clear(); p.edit ("one")->lanes.clear(); e.setProject (p); e.setProject (p); run (100, true); that (taken == 0 && given == 0 && top > 0.01f, "memory", String (taken) + " taken and " + String (given) + " given back in " + String (blocks) + " blocks", __LINE__);
     { const watched::Scope w; std::vector<int> v (100); juce::ignoreUnused (v.data()); } 
-   #if ! defined (__SANITIZE_ADDRESS__)
+   #if ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
     CHECK (watched::taken == 1); // the watch itself works
    #endif
 }

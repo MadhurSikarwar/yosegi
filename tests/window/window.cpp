@@ -1164,7 +1164,7 @@ void cycles()
 }
 } // namespace
 
-#if ! defined (__SANITIZE_ADDRESS__)
+#if ! defined (__SANITIZE_ADDRESS__) && ! defined (__SANITIZE_THREAD__)
 void* operator new (size_t n) { if (inside::on) ++inside::taken; if (auto* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
 void operator delete (void* p) noexcept { if (inside::on && p) ++inside::given; std::free (p); }
 void operator delete (void* p, size_t) noexcept { if (inside::on && p) ++inside::given; std::free (p); }
@@ -1184,6 +1184,7 @@ int main (int argc, char** argv)
     const String only = argc > 1 ? argv[1] : ""; work = File::getSpecialLocation (File::tempDirectory).getChildFile ("yosegi-window-" + String (test::ownName())); work.createDirectory(); shots = File::getCurrentWorkingDirectory().getChildFile ("window-output"); shots.createDirectory(); openFaults(); test::setEnv ("YOSEGI_HOME", work.getChildFile ("home").getFullPathName().toRawUTF8()); test::setEnv ("YOSEGI_RECORDINGS", work.getChildFile ("recordings").getFullPathName().toRawUTF8()); test::setEnv ("YOSEGI_CAGE", ("Yosegi.Tests." + String (test::ownName())).toRawUTF8());
     // Plugins crash on purpose here, in processes of their own. AddressSanitizer would catch that and write a long report before it lets the process end, which takes seconds. A real crash ends it at once, and that is what is tried. In this process it has begun already, so here it catches everything as before.
     if (test::watchedBuild) test::setEnv ("ASAN_OPTIONS", "handle_segv=0:symbolize=0");
+    if (test::watchedBuild) if (const auto o = juce::SystemStats::getEnvironmentVariable ("TSAN_OPTIONS", {}); o.isNotEmpty()) test::setEnv ("TSAN_OPTIONS", (o + ":handle_segv=0:handle_abort=0:handle_sigfpe=0:handle_sigill=0").toRawUTF8());
     if (! separationPython().existsAsFile() || ! test::modelsAreHere (work.getChildFile ("home"), { "955717e8", "f7e0c4bc", "d12395a8", "92cfc3b6", "04573f0d" })) test::setEnv ("YOSEGI_PYTHON", YOSEGI_FAKE_PYTHON); // without Demucs, everything around it is still tried
     juce::ScopedJuceInitialiser_GUI init; ui::Look look; juce::LookAndFeel::setDefaultLookAndFeel (&look);
     if constexpr (onMac) if (juce::SystemStats::getEnvironmentVariable ("CI", {}).isNotEmpty())

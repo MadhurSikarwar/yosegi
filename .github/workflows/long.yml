@@ -105,3 +105,53 @@ jobs:
           name: long-linux-${{ matrix.group }}
           path: "*.log"
           retention-days: 90
+
+  races:
+    # Two threads that use the same memory without asking each other. ci.yml looks at the engine and the player alone, for a minute. This is all of Yosegi with its window, which is many times slower, so a check about time says nothing here and is only told.
+    name: threads that share, on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What it needs
+        run: sudo apt-get update -q > /dev/null; bash scripts/ci-run.sh apt.log sudo apt-get install -y ninja-build nasm xvfb valgrind libc6-dbg zlib1g-dev libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libxfixes-dev libxss-dev libglu1-mesa-dev mesa-common-dev gdb
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: made
+        with:
+          path: ffmpeg
+          key: ffmpeg-ubuntu-24.04-${{ hashFiles('scripts/ffmpeg.sh') }}
+      - name: Yosegi's own FFmpeg
+        run: "[ -x ffmpeg/ffmpeg ] || bash scripts/ci-run.sh ffmpeg.log scripts/ffmpeg.sh ffmpeg; chmod +x ffmpeg/ffmpeg ffmpeg/ffprobe; echo \"$PWD/ffmpeg\" >> \"$GITHUB_PATH\""
+      - name: Build
+        run: |
+          sudo sysctl vm.mmap_rnd_bits=28 # ThreadSanitizer cannot be loaded where the system has moved everything further than that
+          bash scripts/ci-run.sh configure.log cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DYOSEGI_TSAN=ON
+          bash scripts/ci-run.sh build.log cmake --build build --target yosegi_window_tests
+      - name: It finds one that is made on purpose
+        run: |
+          printf '#include <thread>\nint main() { int x = 0; std::thread t ([&] { ++x; }); ++x; t.join(); return x == 9; }\n' > made.cpp; g++ -O1 -g -fsanitize=thread made.cpp -o made; mkdir made-said
+          TSAN_OPTIONS="exitcode=0:log_path=$PWD/made-said/tsan" ./made; if python3 scripts/races.py made-said; then echo "::error title=races::Nothing was found, so this says nothing"; exit 1; fi
+      - name: Each group by itself
+        run: |
+          # One that ends before its time would hide what comes after it. Those that measure time or repeat themselves for hours are left out.
+          set +e; mkdir said each; export TSAN_OPTIONS="halt_on_error=0:exitcode=0:history_size=5:second_deadlock_stack=1:report_signal_unsafe=0" exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1)
+          one() { TSAN_OPTIONS="$TSAN_OPTIONS:log_path=$PWD/said/tsan.$1" timeout 1500 xvfb-run -a -s '-screen 0 1920x1200x24' "$exe" "$1" > "each/$1.log" 2>&1; echo "$? $1 $(tail -1 "each/$1.log" | cut -c1-160)" >> ended.txt; }; export -f one
+          sed -n '/ all\[\] {/,/Those that measure time/p' tests/window/window.cpp | grep -oE '\{ "[a-z-]+",' | grep -oE '[a-z-]+' | grep -vxE 'endurance|cycles|apart-speed|apart-matrix|setup|cards' > groups.txt; [ "$(wc -l < groups.txt)" -gt 50 ] || { echo "::error title=races::The names of the groups were not found"; exit 1; }
+          xargs -P 3 -I{} bash -c 'one {}' < groups.txt; sort -n ended.txt; python3 scripts/races.py said > races.txt; bad=$?; head -c 60000 races.txt
+          say() { printf '::%s title=%s::%s\n' "$1" "$2" "$(sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }' | cut -c1-3900)"; }
+          head -1 races.txt | say notice "Places where two threads meet"; awk '$1 == 1' ended.txt | say notice "Groups with checks that failed, which can be because of the time"
+          [ $bad = 0 ] || tail -n +2 races.txt | head -90 | say error "races"
+          # Zero is good, and one is a check that failed. Anything else means that the program was ended.
+          if grep -qv '^[01] ' ended.txt; then bad=1; grep -v '^[01] ' ended.txt | say error "ended before its time"; for g in $(grep -v '^[01] ' ended.txt | cut -d' ' -f2 | head -2); do grep -v '^ok' "each/$g.log" | tail -15 | cut -c1-250 | say error "the last of $g"; done; fi; exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: long-linux-races
+          path: |
+            *.log
+            *.txt
+            said
+            each
+          retention-days: 90
