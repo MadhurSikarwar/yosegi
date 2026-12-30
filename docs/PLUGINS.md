@@ -22,6 +22,7 @@ Both sound the same to the last bit. "Before it becomes the usual way", at the e
 | Crashes | Caught where possible. Yosegi goes on with whatever is left behind, and advises to save and start again | Only its own process ends. It is started again within about a tenth of a second and goes on with its last settings |
 | Overflows its stack, or ends the process on purpose | Takes Yosegi with it | The same as a crash |
 | Writes into memory that is not its own | Yosegi can fail later, somewhere else | It can only reach its own process, and the shared memory, where nothing is believed |
+| Is closed or taken away after that, or while it hangs | None of its code runs any more. Its window is only put out of sight, and what it used stays in memory until Yosegi ends | Only its own process is concerned |
 | Hangs while it plays | No more sound until it comes back | Heard dry after half a block, given up and started again after two seconds |
 | Its window hangs | Yosegi hangs | Its sound goes on. After five seconds it is said |
 | Takes too long | The sound card stutters | The same as hanging: nobody waits longer than half a block for it |

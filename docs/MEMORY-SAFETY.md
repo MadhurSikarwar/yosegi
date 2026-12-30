@@ -27,7 +27,7 @@ How Yosegi is kept from reading and writing where it should not, and from losing
 
 The two that look for losses are tried themselves: a leak that is made on purpose has to be found.
 
-**Nothing is hidden.** `tests/lsan.txt` and `tests/valgrind.txt` would name each exception with its owner and reason.
+**Nothing is hidden.** `tests/lsan.txt` and `tests/valgrind.txt` would name each exception with its owner and reason. The search for races leaves one lock out, in one group of tests: the one that a plugin still has when it is crashed on purpose. `long.yml` says why.
 
 ## How `cycles` counts
 
@@ -79,6 +79,7 @@ Under LeakSanitizer, all tests of the engine and all 70 groups of the window end
 | Medium | `core/Pcm.cpp` | About 400 bytes for each sound that was ever opened: every edit, export and recording makes new ones | The table of open sounds kept the names of closed ones | FIXED AND VERIFIED, `cycles` |
 | Low | `core/Cache.cpp` | About 300 bytes for each file that was ever looked at, up to 20,000 files | Checksums of temporary files were kept after those were gone. It had an end, at about 6 MB. For files outside of Yosegi's folder it is still so, on purpose: asking for them could mean to wait for a drive of the network | FIXED AND VERIFIED, `cycles` |
 | Medium | `app/Plugins.cpp` | **Yosegi ended at once when the search for plugins was cancelled** and one of the threads that help with it noticed that first, in a moment of about 20 ms. What had been changed since the last automatic save was lost | That thread told about its progress outside of the place where it takes errors, and to be cancelled is one | FIXED AND VERIFIED, `faulty`. The race detector found it: it makes everything slow, and so the moment long |
+| Medium | `app/Plugins.cpp` | **Yosegi stood still for good when somebody closed the window of a plugin that had crashed**, and until the plugin came back when it hung. Only with plugins inside Yosegi whose window waits for their sound thread, as that of many does | Closing a window runs the plugin's own code. That waited for a lock which the crashed thread never gives back | FIXED AND VERIFIED, `faulty`. Such a window is only put out of sight now. A report of the race detector about that lock led to it |
 | None | The test programs | One of them ended, or used a text that was given back already, when the X server on Linux answered with an error. That happened rarely | The X library ends a program that does not take such errors. Yosegi takes them, the program for the tests did not | FIXED AND VERIFIED, `safety`. Yosegi was never concerned |
 | None | The tests | Five places where a test asked for something from the wrong thread | Nobody had looked | FIXED AND VERIFIED |
 | None | The test plugin | One handle for each time that it was loaded | It did not let go of the memory that it shares with the tests. Not a part of Yosegi | FIXED AND VERIFIED |
