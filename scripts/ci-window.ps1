@@ -21,6 +21,8 @@ if ($last -cmatch '^(\d+) passed, (\d+) failed, (\d+) slow, (\d+) of (\d+) group
 else { $wrong += "The program did not come to its end. The last it said: $last" }
 if ($code -ne 0 -and -not $wrong) { $wrong += 'Everything passed, but the program did not end well' }
 
+# What was measured where a shared computer gets in the way of measuring, also when it was good, so that a bad one can be compared.
+foreach ($l in $lines | Where-Object { $_ -cmatch '^ +changing sizes: ' }) { Note 'notice' $l }
 # GitHub shows ten notes of each kind for a step. The log has all of them, and is kept.
 $missed = @($lines | Where-Object { $_ -cmatch '^SLOW ' } | ForEach-Object { $_.Substring(5) }); if ($missed) { Note 'notice' "Limits that mean nothing while every access is watched: $($missed -join '; ')" }
 foreach ($w in $wrong | Select-Object -First 8) { Note 'error' $w }; if ($wrong.Count -gt 8) { Note 'error' "and $($wrong.Count - 8) more, see the log" }

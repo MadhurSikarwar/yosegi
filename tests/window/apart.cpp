@@ -299,14 +299,20 @@ struct Tests
         // The sound card asks for another number of frames each time.
         {
             // What Yosegi does wrong when the size changes, it does each time. The computer itself may stand still for two milliseconds at any moment, and with blocks of 32 frames that alone makes 24 late answers of eight plugins. So all sizes are gone through three times, and the middle one of the three counts.
-            Card x (all, true, crowd (8), false); std::vector<int> late; juce::StringArray said;
-            for (int turn = 0; turn < 3; ++turn)
+            // On a shared computer that can happen in two of three. Then it is measured for three times as long, and the middle one of all nine counts, with the same limit.
+            // The computer stands still anywhere, and what a change does wrong is right behind it. So the first three blocks after each change are looked at by themselves, in every turn: nearly all changes have to go without a late answer there.
+            Card x (all, true, crowd (8), false); std::vector<int> late; juce::StringArray said; int changes = 0, behind = 0; auto middle = [&] { auto v = late; std::sort (v.begin(), v.end()); return v[v.size() / 2]; };
+            for (int turn = 0; turn < 9 && (turn != 3 || middle() >= 20); ++turn)
             {
-                int blocks = 0, had = lateOf (x, 8); const int before = had; auto look = [&] (int) { const int n = lateOf (x, 8); blocks += n != had; had = n; };
-                for (int frames : { 480, 64, 1024, 128, 32, 441, 256 }) { const auto t = drive (x, frames, (int) (0.4 * SR / frames), look); tell (frames, SR, "8 plugins, the size of the blocks changes while it plays", t); }
-                look (0); late.push_back (had - before); said.add (String (late.back()) + " late in " + String (blocks) + " blocks");
+                int had = lateOf (x, 8); const int before = had; juce::StringArray where;
+                for (int frames : { 480, 64, 1024, 128, 32, 441, 256 })
+                {
+                    bool soon = false; auto look = [&] (int k) { const int n = lateOf (x, 8); if (n != had) { where.add (String (k - 1) + " of " + String (frames)); soon |= k <= 3; } had = n; }; // before block k, so it was the one in front of it
+                    const int blocks = (int) (0.4 * SR / frames); const auto t = drive (x, frames, blocks, look); look (blocks); ++changes; behind += soon; tell (frames, SR, "8 plugins, the size of the blocks changes while it plays", t);
+                }
+                late.push_back (had - before); said.add (String (late.back()) + " late" + (where.isEmpty() ? String() : " in " + String (where.size()) + " blocks: number " + where.joinIntoString (", ", 0, 12) + (where.size() > 12 ? ", ..." : "")));
             }
-            std::sort (late.begin(), late.end()); check ("blocks whose size changes are answered in time", test::limit (late[1] < 20), said.joinIntoString (", "));
+            std::cout << "     changing sizes: " << behind << " of " << changes << " changes had a late answer right behind them; " << said.joinIntoString ("; ") << std::endl; check ("blocks whose size changes are answered in time", test::limit (middle() < 20), said.joinIntoString ("; ")); check ("and so are the first blocks after nearly every change", test::limit (behind * 10 < changes), String (behind) + " of " + String (changes) + " changes with a late one");
         }
     }
     static int lateOf (Card& c, int plugins) { int n = 0; for (int i = 0; i < plugins; ++i) if (auto* g = c.guest ("p" + String (i))) n += g->late(); return n; }
