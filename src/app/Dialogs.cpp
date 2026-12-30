@@ -175,9 +175,6 @@ private:
     }
 };
 
-/** What people read about the size of a model. */
-static String megabytes (int64 n) { return n < 1000000000 ? String (juce::roundToInt ((double) n / 1e6)) + " MB" : String ((double) n / 1e9, 1) + " GB"; }
-
 class SeparateDialog : public DialogBody
 {
 public:
@@ -198,7 +195,9 @@ public:
 
         go = button ("Separate", [this] { opt.stems.clear(); for (auto* b : stems) if (b->getToggleState()) opt.stems.add (b->getName()); s.separate (opt); close(); }, ui::Button::Style::primary); go->setEnabled (false); button ("Cancel", [this] { close(); });
         fix = button ("Set it up", [&q = s] { juce::MessageManager::callAsync ([&q] { q.openDialog ("extras", {}); }); }); fix->setVisible (false);
-        purposes[0]->setToggleState (true, juce::dontSendNotification); choose (0);
+        // It begins with the first purpose whose model is on this computer, and without any with the first one. Somebody who has chosen one in the installer does not get another one by surprise.
+        const auto& p = separationPresets(); auto here = std::find_if (p.begin(), p.end(), [] (auto& x) { return modelIsHere (*separationModel (x.model)); }); const auto first = here == p.end() ? 0 : (int) (here - p.begin());
+        purposes[first]->setToggleState (true, juce::dontSendNotification); choose ((size_t) first);
         s.jobs.start ("Check separation", [] (const Job&) { return separationSupport(); }, [w = SafePointer<SeparateDialog> (this)] (const SeparationSupport& r) { if (w) w->know (r); });
     }
     SeparateOptions opt; bool ready() const { return go->isEnabled(); }

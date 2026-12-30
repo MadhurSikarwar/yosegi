@@ -53,6 +53,14 @@ TEST ("stems: the Python of the setup is found, also one that an earlier version
     const auto was = juce::SystemStats::getEnvironmentVariable ("YOSEGI_PYTHON", {}); setEnv ("YOSEGI_PYTHON", ""); const auto d = Folders::home().getChildFile ("python"), now = d.getChildFile (onWindows ? "python.exe" : "bin/python3"), before = d.getChildFile ("Scripts/python.exe"); CHECK (! d.exists());
     before.create(); CHECK (separationPython() == before); now.create(); CHECK (separationPython() == now); before.deleteFile(); CHECK (separationPython() == now); d.deleteRecursively(); CHECK (separationPython() != now || ! now.exists()); setEnv ("YOSEGI_PYTHON", was.toRawUTF8());
 }
+TEST ("stems: a model comes in its parts, and how far it is counts all of them")
+{
+    Fake py; const auto& four = *separationModel ("htdemucs_ft"); juce::StringArray parts; for (auto& f : four.files) parts.add (String (f.name) + ":" + String (f.size)); setEnv ("YOSEGI_FAKE_MODEL", parts.joinIntoString (" ")); CHECK (! modelIsHere (four));
+    std::vector<double> far; juce::StringArray said; Job j; j.progress = [&] (double p, const String& t) { far.push_back (p); said.add (t); }; getModel (four, j); CHECK (modelIsHere (four)); that (far.size() == 13 && std::is_sorted (far.begin(), far.end()), "it never goes back", said.joinIntoString (" | "), __LINE__); if (far.size() == 13) { CHECK_NEAR (far[1], 0.125, 0.01); CHECK_NEAR (far[4], 0.375, 0.01); CHECK_NEAR (far[11], 1, 1e-9); CHECK (said[4].contains ("part 2 of 4")); }
+    removeModel (four); CHECK (! modelIsHere (four)); py.how ("away htdemucs_ft"); const auto why = whyNot ([&] { getModel (four, {}); }); that (why.startsWith ("The model could not be downloaded"), "it says why", why, __LINE__);
+    // The installer names the folder of the version that it has just installed.
+    CHECK (whyNot ([&] { getModel (four, {}, tempDir().getChildFile ("not there")); }).contains ("not set up")); setEnv ("YOSEGI_FAKE_MODEL", "");
+}
 TEST ("stems: the same song twice at once is separated once")
 {
     Fake py; const auto s = song (5), o = song (6); std::vector<std::thread> all; std::atomic<int> good { 0 }; for (int i = 0; i < 6; ++i) all.emplace_back ([&, i] { try { good += split (i % 2 ? s : o).stems.size() == 4; } catch (const std::exception&) {} }); for (auto& t : all) t.join(); CHECK (good == 6 && py.runs() == 2 && py.folders().size() == 2);

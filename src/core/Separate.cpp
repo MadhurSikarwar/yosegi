@@ -28,6 +28,7 @@ const std::vector<SeparationPreset>& separationPresets()
         { "Six stems", "Also guitar and piano. The piano is the weakest stem.", "htdemucs_6s" } };
     return p;
 }
+String megabytes (int64 n) { return n < 1000000000 ? String (juce::roundToInt ((double) n / 1e6)) + " MB" : String ((double) n / 1e9, 1) + " GB"; }
 juce::File modelsFolder() { return Folders::home().getChildFile ("models"); }
 bool modelIsHere (const SeparationModel& m) { return std::all_of (m.files.begin(), m.files.end(), [] (auto& f) { return modelsFolder().getChildFile (f.name).getSize() == f.size; }); }
 
@@ -97,14 +98,20 @@ bool stemFits (const Media& stem, const Media& parent, int rate, const Job& job)
 /** What decides how a model sounds besides its weights: the script, and the networks for those that are written there. */
 static String recipe (const SeparationModel& m, const Job& job) { const auto a = fingerprint (script(), job); return String (m.network) == "HT-Demucs" ? a : fingerprint (a + fingerprint (helperFile ("networks.py"), job)); }
 /** Runs the script and hands on what it says about how far it is. */
-static void runScript (const juce::StringArray& args, const Job& job, const std::function<void (const var&)>& told)
+static void runScript (const juce::File& file, const juce::StringArray& args, const Job& job, const std::function<void (const var&)>& told)
 {
-    juce::StringArray all { python().getFullPathName(), "-I", "-u", script().getFullPathName() }; all.addArray (args); runTool (all, job, [&] (const String& l) { if (l.startsWithChar ('@')) told (juce::JSON::parse (l.substring (1))); });
+    juce::StringArray all { python().getFullPathName(), "-I", "-u", file.getFullPathName() }; all.addArray (args); runTool (all, job, [&] (const String& l) { if (l.startsWithChar ('@')) told (juce::JSON::parse (l.substring (1))); });
 }
-void getModel (const SeparationModel& m, const Job& job)
+/** How much of a model is there, from what the script says: "Downloading the model, part 2 of 4 (12 of 80 MB)". The parts before it are there already. */
+static double soFar (const SeparationModel& m, const String& said)
 {
-    if (! python().existsAsFile() || ! script().existsAsFile()) throw std::runtime_error ("Separation is not set up yet. Choose Set up extras in the File menu"); NamedLock lock ("yosegi-separation"); for (int n = 0; ! lock.enter (n ? 100 : 0); ++n) job.update (0, "Waiting for a separation to end");
-    runScript ({ "--get", m.key }, job, [&] (const var& v) { const auto said = v["message"].toString(); const double at = said.fromFirstOccurrenceOf ("(", false, false).getDoubleValue(), of = said.fromFirstOccurrenceOf (" of ", false, false).fromLastOccurrenceOf (" of ", false, false).getDoubleValue(); job.update (of > 0 ? juce::jlimit (0.0, 1.0, at / of) : 0.05, said); }); if (! modelIsHere (m)) throw std::runtime_error ("The model did not arrive");
+    const auto n = said.fromLastOccurrenceOf ("(", false, false); const double at = n.getDoubleValue(), of = n.fromFirstOccurrenceOf (" of ", false, false).getDoubleValue(); if (of <= 0) return 0;
+    const auto k = (size_t) juce::jlimit (0, (int) m.files.size() - 1, said.fromFirstOccurrenceOf (", part ", false, false).getIntValue() - 1); double done = (double) m.files[k].size * std::min (1.0, at / of); for (size_t i = 0; i < k; ++i) done += (double) m.files[i].size; return done / (double) m.size();
+}
+void getModel (const SeparationModel& m, const Job& job, const juce::File& helper)
+{
+    const auto file = helper == juce::File() ? script() : helper.getChildFile ("separate.py"); if (! python().existsAsFile() || ! file.existsAsFile()) throw std::runtime_error ("Separation is not set up yet. Choose Set up extras in the File menu"); NamedLock lock ("yosegi-separation"); for (int n = 0; ! lock.enter (n ? 100 : 0); ++n) job.update (0, "Waiting for a separation to end");
+    runScript (file, { "--get", m.key }, job, [&] (const var& v) { const auto said = v["message"].toString(); job.update (said.containsChar ('(') ? soFar (m, said) : (double) v["progress"], said); }); if (! modelIsHere (m)) throw std::runtime_error ("The model did not arrive");
 }
 void removeModel (const SeparationModel& m)
 {
@@ -123,7 +130,7 @@ Separation separate (const Source& src, int rate, const String& model, Device de
     NamedLock lock ("yosegi-separation"); for (int n = 0; ! lock.enter (n ? 100 : 0); ++n) job.update (0, "Waiting for another separation"); if (load()) { r.cached = true; return r; }
     for (auto& d : stemsFolder().findChildFiles (juce::File::findDirectories, false, ".*")) d.deleteRecursively(); // nobody else can be working in here now, so these were left behind
     needRoom (stemsFolder(), src.frames * 8 * (int64) it->stems.size()); const auto stage = stemsFolder().getChildFile (".new-" + newId()); struct Clean { juce::File f; ~Clean() { if (f.exists()) f.deleteRecursively(); } } clean { stage }; if (stage.createDirectory().failed()) throw std::runtime_error (("Could not write to " + stage.getParentDirectory().getFullPathName()).toStdString()); job.update (0.01, "Starting " + String (it->label)); const char* names[] { "auto", "cuda", "cpu" }; auto* list = new juce::DynamicObject(); const var made (list);
-    runScript ({ src.path, String (src.channels), String (rate), model, names[juce::jlimit (0, 2, (int) device)], String (passes), stage.getFullPathName() }, job.part (0, 0.96), [&] (const var& v)
+    runScript (script(), { src.path, String (src.channels), String (rate), model, names[juce::jlimit (0, 2, (int) device)], String (passes), stage.getFullPathName() }, job.part (0, 0.96), [&] (const var& v)
     { if (v["device"].isString()) r.device = v["device"].toString(); for (auto* k : { "weights", "pieces" }) if (! v[k].isVoid()) list->setProperty (k, v[k]); job.update (v["progress"].isVoid() ? 0.05 : 0.96 * (double) v["progress"], v["message"].toString()); });
     for (auto& p : w->getProperties()) list->setProperty (p.name, p.value); list->setProperty ("version", listVersion); list->setProperty ("device", r.device); auto* stems = new juce::DynamicObject(); list->setProperty ("stems", stems);
     for (auto* n : it->stems) { const auto f = stage.getChildFile (String (n) + ".f32"); if (f.getSize() != src.frames * 8) throw std::runtime_error ("The model finished but its output is incomplete"); job.update (0.97, "Checking"); stems->setProperty (n, fingerprint (f, job)); }

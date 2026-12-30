@@ -18,10 +18,12 @@ const SeparationModel* separationModel (const String& key);
 /** What somebody may want, and the model that does it best of those that were measured. docs/SEPARATION-BENCHMARKS.md has the numbers. */
 struct SeparationPreset { const char* label; const char* note; const char* model; };
 const std::vector<SeparationPreset>& separationPresets();
+/** What people read about the size of a model. */
+String megabytes (int64 bytes);
 /** Where the models are, and whether all files of one are there. Whether they are whole is looked at each time before they are used. */
 juce::File modelsFolder(); bool modelIsHere (const SeparationModel&);
-/** Downloads a model now instead of when it is needed first. Goes on where an earlier try was broken off. */
-void getModel (const SeparationModel&, const Job&);
+/** Downloads a model now instead of when it is needed first. Goes on where an earlier try was broken off. The installer names the helper of the version that it has just put there, because its own folder has none. */
+void getModel (const SeparationModel&, const Job&, const juce::File& helper = {});
 /** Deletes a model from this computer. What was separated with it stays. Throws when one is being used. */
 void removeModel (const SeparationModel&);
 
