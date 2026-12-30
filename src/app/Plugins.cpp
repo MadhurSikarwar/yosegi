@@ -144,9 +144,9 @@ int Plugins::scan (const Job& job, juce::StringArray* refused, const juce::FileS
     {
         for (int i; ! stop && (i = next++) < files.size();)
         {
-            const auto name = juce::File (files[i]).getFileNameWithoutExtension(); { const juce::ScopedLock sl (results); job.update ((double) done / files.size(), name); }
-            try { juce::XmlElement q ("FIND"); q.setAttribute ("file", files[i]); const auto a = ask (q, 60, { {}, [&] { return stop.load(); } }); const juce::ScopedLock sl (results); for (auto& t : known.getTypes()) if (t.fileOrIdentifier == files[i]) known.removeType (t); for (auto* x : a->getChildIterator()) if (juce::PluginDescription d; d.loadFromXml (*x)) known.addType (d); }
-            catch (const Cancelled&) { return; } catch (const std::exception& e) { const juce::ScopedLock sl (results); if (refused) refused->add (name + " (" + String::fromUTF8 (e.what()) + ")"); } ++done;
+            // Whatever is thrown has to be caught in here, because nobody is above this thread. That goes for the report as well: it throws when somebody has cancelled.
+            const auto name = juce::File (files[i]).getFileNameWithoutExtension(); try { { const juce::ScopedLock sl (results); job.update ((double) done / files.size(), name); } juce::XmlElement q ("FIND"); q.setAttribute ("file", files[i]); const auto a = ask (q, 60, { {}, [&] { return stop.load(); } }); const juce::ScopedLock sl (results); for (auto& t : known.getTypes()) if (t.fileOrIdentifier == files[i]) known.removeType (t); for (auto* x : a->getChildIterator()) if (juce::PluginDescription d; d.loadFromXml (*x)) known.addType (d); }
+            catch (const Cancelled&) { stop = true; return; } catch (const std::exception& e) { const juce::ScopedLock sl (results); if (refused) refused->add (name + " (" + String::fromUTF8 (e.what()) + ")"); } ++done;
         }
     });
     while (done < files.size() && ! stop) { if (job.cancelled && job.cancelled()) stop = true; juce::Thread::sleep (20); } for (auto& t : crew) t.join(); if (auto xml = known.createXml()) xml->writeTo (listFile()); job.check(); return known.getNumTypes();
