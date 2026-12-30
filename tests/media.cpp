@@ -21,6 +21,13 @@ TEST ("import: every format decodes to the project rate")
     CHECK (importMedia (wav, 44100, {}).source.frames == 88200); const auto bad = tempDir().getChildFile ("bad.mp3"); bad.replaceWithText ("not audio"); CHECK (throws ([&] { importMedia (bad, SR, {}); })); CHECK (throws ([&] { importMedia (wav, 32000, { {}, [] { return true; } }); }));
     const auto o = extractOriginal (tempDir().getChildFile ("vid.mp4"), tempDir(), {}); CHECK (probe (o).info.codec == "aac"); CHECK (! probe (o).video);
 }
+TEST ("a sound is called what people call it, and not what FFmpeg does")
+{
+    auto name = [] (const char* codec, const char* container) { MediaInfo i; i.codec = codec; i.container = container; return soundName (i); };
+    CHECK (name ("pcm_s24le", "wav") == "WAV"); CHECK (name ("pcm_f32le", "") == "WAV"); CHECK (name ("pcm_s16be", "aiff") == "AIFF"); CHECK (name ("pcm_s16le", "mov,mp4,m4a,3gp,3g2,mj2") == "PCM");
+    CHECK (name ("mp3", "mp3") == "MP3"); CHECK (name ("aac", "mov,mp4,m4a,3gp,3g2,mj2") == "AAC"); CHECK (name ("opus", "ogg") == "Opus"); CHECK (name ("wmav2", "asf") == "WMA"); CHECK (name ("alac", "mov") == "Apple Lossless");
+}
+
 TEST ("spectrogram: level, frequency and time are where they should be")
 {
     const auto s = makeSource (SR * 2, 1, [] (int64 i, int) { return i > SR ? 0.5f * (float) std::sin (2 * pi * 3000 * (double) i / SR) : 0.f; }); const auto f = PcmFile::open (s);

@@ -174,6 +174,12 @@ juce::StringArray onlyFile (const juce::File& f, bool picture)
 
 static const juce::StringArray audioExt { ".mp3", ".wav", ".flac", ".aac", ".m4a", ".ogg", ".opus", ".aif", ".aiff", ".wma" }, videoExt { ".mp4", ".mov", ".mkv", ".avi", ".webm" };
 bool isMediaFile (const juce::File& f) { const auto e = f.getFileExtension().toLowerCase(); return f.existsAsFile() && (audioExt.contains (e) || videoExt.contains (e)); }
+String soundName (const MediaInfo& i)
+{
+    if (i.codec.startsWith ("pcm")) return i.container.contains ("aiff") ? "AIFF" : i.container.isEmpty() || i.container.contains ("wav") || i.container.contains ("w64") ? "WAV" : "PCM";
+    static const std::map<String, const char*> names { { "opus", "Opus" }, { "vorbis", "Vorbis" }, { "alac", "Apple Lossless" }, { "wmav1", "WMA" }, { "wmav2", "WMA" }, { "wmapro", "WMA Pro" }, { "wmalossless", "WMA Lossless" } };
+    const auto n = names.find (i.codec); return n == names.end() ? i.codec.toUpperCase() : String (n->second);
+}
 bool present (const Source& s) { const auto n = pcmBytes (s); return n && juce::File (s.path).getSize() >= *n; }
 bool ownCache (const Source& s) { return juce::File::isAbsolutePath (s.path) && ! s.path.contains ("..") && juce::File (s.path).isAChildOf (Folders::home().getChildFile ("cache")); }
 static juce::File placesFile() { return Folders::home().getChildFile ("places.txt"); }

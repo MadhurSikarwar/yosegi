@@ -80,6 +80,8 @@ bool mediaCaged (String* why = nullptr);
 String runMedia (const juce::StringArray& args, const Job&, const std::function<void (const String& line)>& onLine = {}, const ToolLimits& = {});
 
 bool isMediaFile (const juce::File&);
+/** What people call the sound of a file: "WAV", "MP3", "Opus". FFmpeg has names of its own for that, such as pcm_s24le. */
+String soundName (const MediaInfo&);
 /** Copies a file, or only its first `most` bytes, and stops as soon as the job does. Throws when it cannot be done. What is there then is not whole. */
 void copyInto (const juce::File& from, const juce::File& to, const Job&, int64 most = -1);
 /** What the list of a decoded sound says it was made from: a recording with this SHA-256. */
