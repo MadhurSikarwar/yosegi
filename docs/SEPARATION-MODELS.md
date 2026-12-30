@@ -12,9 +12,11 @@ What each of them is, where it comes from, and how Yosegi runs it. [SEPARATION-B
 | BS-RoFormer | `model_bs_roformer_ep_17_sdr_9.6568.ckpt` | BS-RoFormer, 131.7 M | the same | MIT | 527 MB | 2.5 GB |
 | Mel-Band RoFormer | `MelBandRoformer.ckpt` | Mel-Band RoFormer, 228.2 M | vocals. "Other" is what is left without them | MIT | 913 MB | 2.4 GB |
 
-**None is part of Yosegi.** Each is downloaded from its maker's page when somebody chooses it, or in **File, Separation models**. There one can also be removed. The address has a fixed version, and a file is used only if its SHA-256 is the one that is written in `helper/separate.py`.
+**None is part of Yosegi.** Each is downloaded from its maker's page when somebody chooses it, in the installer, or in **File, Separation models**. There one can also be removed. The address has a fixed version, and a file is used only if its SHA-256 is the one that is written in `helper/separate.py`.
 
-## What the dialog offers
+## What the dialog and the installer offer
+
+The installer lists the same five, and nothing is chosen there until somebody wants to separate songs. Then it is Fast, or High quality with an NVIDIA card of 6 GB or more, never one whose licence is not settled. After `/models` it takes these names, with commas between them: `htdemucs` (Demucs 4), `htdemucs_ft` (fine-tuned), `htdemucs_6s` (six-stem), `scnet`, `scnet_xl`, `bs_roformer`, `mel_roformer`.
 
 | Choice | Model | Why |
 |---|---|---|

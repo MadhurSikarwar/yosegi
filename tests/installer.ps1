@@ -22,6 +22,9 @@ Check 'the program is the right one' ((Get-FileHash "$to\Yosegi.exe").Hash -eq (
 $plan = & powershell -NoProfile -ExecutionPolicy Bypass -File "$to\helper\setup.ps1" -Part separation -Plan -Cpu 2>&1; Check 'its setup finds its lists' ($LASTEXITCODE -eq 0 -and "$plan" -match 'requirements-cpu.txt') "$plan"
 $good = Tree $to
 
+# A model that does not exist. Whoever has mistyped it gets nothing half done.
+$x = "$work\typo"; $code = Run $setup "/quiet /noregistry /noshortcuts /models scnt /to `"$x`""; Check 'a model that does not exist stops it before anything is installed' ($code -eq 1 -and -not (Test-Path $x)) $code
+
 # Over an older one, which had other files.
 Set-Content "$to\helper\old.txt" 'from before'; Add-Content "$to\installed.txt" 'helper\old.txt'; Set-Content "$to\helper\mine.txt" 'mine'; Set-Content "$to\helper\separate.py" 'older'; Check 'installs over an older one' ((Run $setup "/quiet /to `"$to`"") -eq 0); Check 'its files are gone, mine are not' (-not (Test-Path "$to\helper\old.txt") -and (Get-Content "$to\helper\mine.txt") -eq 'mine'); Remove-Item "$to\helper\mine.txt"; Check 'the rest is new' ((Tree $to) -eq $good)
 

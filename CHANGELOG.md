@@ -5,6 +5,7 @@ All versions that people have got, the newest first. Versions follow [Semantic V
 ## On the way to 0.2.0, not in any release
 
 - **Separating songs** has four more models beside the three of Demucs: SCNet, SCNet XL, BS-RoFormer and Mel-Band RoFormer. The dialog asks what you want instead of naming networks, shows only the stems that a model really makes, and lets you choose which of them go onto tracks. **File, Separation models** shows, downloads and removes them.
+- **The installer lets you choose the models for separating songs**, with their sizes, and adds up what that downloads. One that cannot be downloaded does not stop the installation. `/models` does the same without a window. Separating a song then begins with a model that you have.
 - A small graphics card works in shorter pieces before the processor has to take over.
 - **Projects go from Windows to Linux and back.** Recordings, rooms, sounds of samplers and the cover are found wherever the folder lies. **Copy recordings next to the project** takes the separated stems along.
 - **Linux**: packages that install themselves. A version for the Mac was tried and [given up](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued) before anybody got it.

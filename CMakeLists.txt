@@ -185,7 +185,7 @@ put_helper_beside(Yosegi)
 # The installer. scripts/package.ps1 adds the program itself to its end.
 if(WIN32)
     juce_add_gui_app(YosegiSetup PRODUCT_NAME "YosegiSetup" COMPANY_NAME "Yosegi" COMPANY_COPYRIGHT "Copyright (C) 2026 Madhur Sikarwar. AGPL-3.0-only" VERSION ${PROJECT_VERSION} ICON_BIG assets/icon.png)
-    target_sources(YosegiSetup PRIVATE src/setup/Setup.cpp src/setup/First.cpp)
+    target_sources(YosegiSetup PRIVATE src/setup/Setup.cpp src/setup/First.cpp src/setup/Card.cpp)
     target_link_libraries(YosegiSetup PRIVATE yosegi_app)
     # It runs in the folder for downloads, where anything can lie beside it. It loads no plugins, so it can also have the second stack that new processors keep.
     target_link_options(YosegiSetup PRIVATE /DEPENDENTLOADFLAG:0x800 $<$<CXX_COMPILER_ID:MSVC>:/CETCOMPAT>)

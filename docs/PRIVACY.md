@@ -10,7 +10,7 @@ This page says exactly what that means, and where it ends.
 |---|---|---|---|
 | The installer for Windows fetches FFmpeg. It says so before it begins | github.com | Your address on the internet, and that somebody fetched this file | Yosegi is installed, and opens nothing until FFmpeg is there |
 | **Set up separation**, or the box for it in the installer | nuget.org or github.com (Python), pypi.org, download.pytorch.org | The same. The program that fetches packages also names its version and the system | Everything but separating songs works |
-| The first use of a model for separating songs, or **File, Separation models** | huggingface.co or github.com | The same, and which model it is | The same |
+| The first use of a model for separating songs, **File, Separation models**, or a model that you tick in the installer | huggingface.co or github.com | The same, and which model it is | The same |
 | **Source code**, **Licences** and links in **About Yosegi** open your browser | github.com | What a browser tells | |
 
 Nothing else. The packages for Linux bring FFmpeg along, so they go online only for separation. **Once these things are there, all of Yosegi works without a connection.**

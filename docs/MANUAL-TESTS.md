@@ -29,7 +29,7 @@ What computers have done already, on GitHub for each version, and what is left f
 
 - [ ] 1. On a computer that has never seen Yosegi, run `YosegiSetup.exe`. If there is none, make a new Windows account (**Settings, Accounts, Other users**), and note that it was only an account.
 - [ ] 2. Windows shows "Windows protected your PC". Choose **More info, Run anyway**. Leave Windows Defender on.
-- [ ] 3. If the computer has an NVIDIA card, tick **Also set up separating songs**, because GitHub has none to try that with. Choose **Install**. A bar shows the downloads. Wait for **Yosegi is ready**.
+- [ ] 3. If the computer has an NVIDIA card, tick **Also set up separating songs**, because GitHub has none to try that with. A list opens. With 6 GB or more on the card, **High quality** is ticked, otherwise **Fast**. Choose **Install**. A bar shows the downloads. Wait for **Yosegi is ready**.
 - [ ] 4. Choose **Open Yosegi**. It asks for nothing and has nothing to set up.
 - [ ] 5. Drag the phone video into the window. Its sound appears on a track. Play it with `Space`. If you ticked the box, right-click the video under Media, choose **Separate into stems...**, and listen to the parts.
 - [ ] 6. `Ctrl+E`, file type **MP3**, **Export...**, and choose the desktop.

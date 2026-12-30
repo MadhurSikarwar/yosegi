@@ -117,7 +117,19 @@ You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
 
 If the connection is lost, the download goes on from where it was. Without a connection, Yosegi is installed all the same, and FFmpeg can come later: with **Try again**, or in Yosegi with **File, Set up extras**.
 
-Do you want to separate songs into voice, drums, bass and the rest? Then tick **Also set up separating songs** before you choose Install, or do it later in Yosegi. It downloads 400 MB, or about 3 GB with an NVIDIA card, and needs 3 or 9 GB of free space. The model itself comes from the internet when you separate the first song. Its makers [have not settled](docs/THIRD-PARTY.md#the-models-of-demucs) whether it may be used commercially. Everything else works without this.
+Do you want to separate songs into voice, drums, bass and the rest? Then tick **Also set up separating songs** before you choose Install, or do it later in Yosegi. A list opens, in which you choose the models that you want:
+
+| Choice | For | Download |
+|---|---|---|
+| **Fast** | Four stems in the shortest time. Chosen for you | 42 MB |
+| **High quality** | Four stems, clearly cleaner, in ten times the time. Chosen for you instead with an NVIDIA card of 6 GB or more | 214 MB |
+| **Voice** | The voice alone, or everything but the voice | 913 MB |
+| **Hand drums** | Percussion such as a tabla goes into Drums | 336 MB |
+| **Six stems** | Also guitar and piano | 55 MB |
+
+On top of that come 400 MB that all of them need once, or about 3 GB with an NVIDIA card. That takes 3 or 9 GB of room. The window adds it up while you choose. If a model cannot be downloaded, Yosegi is installed all the same, and fetches it when you need it first. **File, Separation models** adds and removes them later. Hand drums and Six stems use models of Demucs, whose makers [have not settled](docs/THIRD-PARTY.md#the-models-of-demucs) whether they may be used commercially. Everything else works without this.
+
+Without a window: `YosegiSetup.exe /quiet /ffmpeg /models scnet,htdemucs_6s`. The names are those in [SEPARATION-MODELS.md](docs/SEPARATION-MODELS.md). It ends with 0 when all is there, with 1 when nothing was installed, and with 3 when Yosegi is installed and a download is missing.
 
 What is downloaded is used only if it is, to the last bit, the file that Yosegi was tested with.
 
