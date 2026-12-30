@@ -13,6 +13,8 @@ All versions that people have got, the newest first. Versions follow [Semantic V
 - A file that is being saved is without a name for a shorter moment on Linux.
 - **Linux: the sound goes before everything else.** Until now it had to wait whenever the computer was busy.
 - **Yosegi no longer grows with what you do.** A little memory stayed behind for each removed track and for each edit, export and recording.
+- To cancel the search for plugins could end Yosegi, in rare cases. It no longer does.
+- When the installer of a newer version is broken off at a bad moment, and the earlier version is installed again, nothing of the newer one stays behind.
 - **Harder to misuse**: calls and copies are checked, the installer takes libraries only from Windows, whatever lies beside it in the folder for downloads, and a plugin does not get one from the folder of a project. On Linux nobody else can look into Yosegi's folder. [What protects whom from what](docs/SECURITY-ARCHITECTURE.md).
 - [What Yosegi does with your recordings, and when it goes online](docs/PRIVACY.md) is written down.
 

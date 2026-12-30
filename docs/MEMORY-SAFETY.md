@@ -18,6 +18,7 @@ How Yosegi is kept from reading and writing where it should not, and from losing
 | LeakSanitizer | Memory that nothing points to any more, at the end of each program | Linux: engine and window. **New** | Each change |
 | UBSan | Calculations that have no result | Windows: engine. Linux: the parts that play | Each change |
 | ThreadSanitizer | Two threads at the same memory | Linux: engine, player, sound card side, jobs, plugins outside | Each change |
+| The same | The same, in **everything that the window tests do** | Linux. **New**, `scripts/races.py` | Every week, because it takes hours |
 | Memcheck | Values that nobody has set | Linux: what reads files of others, and what hands memory around. **New** | Every week |
 | `yosegi_window_tests cycles` | **Whatever grows with each round** of one kind of work: pieces of memory, bytes, handles, threads, windows, programs. **New** | Windows and Linux | Each change, and ten times as long every week |
 | `yosegi_window_tests endurance` | The same for everything at once, while a song plays | Windows and Linux | The same |
@@ -77,9 +78,14 @@ Under LeakSanitizer, all tests of the engine and all 70 groups of the window end
 | Medium | `core/Engine.cpp` | About 130 bytes for each track that was ever removed | The master remembered the level of every connection that it ever had, and the master stays for as long as Yosegi runs | FIXED AND VERIFIED, `cycles` |
 | Medium | `core/Pcm.cpp` | About 400 bytes for each sound that was ever opened: every edit, export and recording makes new ones | The table of open sounds kept the names of closed ones | FIXED AND VERIFIED, `cycles` |
 | Low | `core/Cache.cpp` | About 300 bytes for each file that was ever looked at, up to 20,000 files | Checksums of temporary files were kept after those were gone. It had an end, at about 6 MB. For files outside of Yosegi's folder it is still so, on purpose: asking for them could mean to wait for a drive of the network | FIXED AND VERIFIED, `cycles` |
+| Medium | `app/Plugins.cpp` | **Yosegi ended at once when the search for plugins was cancelled** and one of the threads that help with it noticed that first, in a moment of about 20 ms. What had been changed since the last automatic save was lost | That thread told about its progress outside of the place where it takes errors, and to be cancelled is one | FIXED AND VERIFIED, `faulty`. The race detector found it: it makes everything slow, and so the moment long |
+| None | The test programs | One of them ended, or used a text that was given back already, when the X server on Linux answered with an error. That happened rarely | The X library ends a program that does not take such errors. Yosegi takes them, the program for the tests did not | FIXED AND VERIFIED, `safety`. Yosegi was never concerned |
+| None | The tests | Five places where a test asked for something from the wrong thread | Nobody had looked | FIXED AND VERIFIED |
 | None | The test plugin | One handle for each time that it was loaded | It did not let go of the memory that it shares with the tests. Not a part of Yosegi | FIXED AND VERIFIED |
 
 None of them reached much in an evening: a few hundred kilobytes. All of them would have gone on for ever.
+
+Three of these came to light only because the checks ran many times. One run without a fault says little about what happens rarely. The log of a run says since then where memory was misused, and who had given it back.
 
 ## What is not ours
 
