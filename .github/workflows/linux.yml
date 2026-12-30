@@ -116,6 +116,9 @@ jobs:
       - name: The setup script
         if: always()
         run: bash scripts/ci-run.sh helper.log python3 -m unittest -k Elsewhere tests/helper/test_setup.py
+      - name: The downloads in the README
+        if: always()
+        run: bash scripts/ci-run.sh downloads.log python3 -m unittest tests/helper/test_downloads.py
       - name: Build Yosegi and the tests of its window
         if: always()
         run: bash scripts/ci-run.sh build-app.log cmake --build build --target Yosegi yosegi_window_tests -- -k 0

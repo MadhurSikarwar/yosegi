@@ -229,6 +229,8 @@ jobs:
           $env:YOSEGI_NEED_TORCH = 1; scripts\ci-run.ps1 -Log networks.log (Get-ChildItem $data -Recurse -Filter python.exe | Select-Object -First 1).FullName tests\helper\test_separate.py Networks; if ($code -or $LASTEXITCODE) { exit 1 }
       - name: Every part is named with its licence
         run: scripts\ci-run.ps1 -Log parts.log python scripts/parts.py
+      - name: The downloads in the README are those that the script writes
+        run: python scripts/downloads.py check
       - name: Nothing secret is in the repository
         run: scripts\ci-run.ps1 -Log secrets.log python scripts/find_secrets.py; Get-Content secrets.log -Tail 1
       - name: Known problems of the packages

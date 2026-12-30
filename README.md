@@ -4,6 +4,21 @@
 
 <p align="center">A native digital audio workstation for Windows and Linux, for recording, editing, mixing and mastering, independently developed.</p>
 
+<!-- downloads:begin {} -->
+<!-- Written by scripts/downloads.py. Whatever is changed here by hand gets lost. -->
+
+<h2 align="center">Download</h2>
+
+<p align="center"><b>Yosegi has not been released yet.</b><br>The download buttons for Windows and Linux appear here as soon as everybody can use them.</p>
+
+<!-- downloads:end -->
+
+![A song with six tracks: the timeline above, effects on the right, the mixer below](docs/images/mixer.png)
+
+Yosegi was made for people who film themselves playing an instrument to a backing track, and want a clean mix of both. It works just as well for songs, vocals, drums and podcasts. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio stays on your computer, and Yosegi itself goes online only to download the extras that you ask for. The name comes from *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
+
+**Yosegi is in beta.** Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits). It is made and tested for Windows and Linux. **There is no version for the Mac**: [work on it has ended](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued), because nobody here has one to test on.
+
 <p align="center">
 <a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%2C%2064%20bit-2a6f97" alt="Windows 10 and 11, 64 bit">
@@ -13,26 +28,8 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0--only-3f7f5f" alt="Licence: AGPL-3.0-only"></a>
 </p>
 
-![A song with six tracks: the timeline above, effects on the right, the mixer below](docs/images/mixer.png)
-
-Yosegi was made for people who film themselves playing an instrument to a backing track, and want a clean mix of both. It works just as well for songs, vocals, drums and podcasts. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio stays on your computer, and Yosegi itself goes online only to download the extras that you ask for. The name comes from *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
-
-**Yosegi is in beta.** Version 0.1.0 is the first one for the public. Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits).
-
-## Download
-
-| System | |
-|---|---|
-| **Windows 10 or 11, 64 bit** | **[Download YosegiSetup.exe](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe)** (0.1.0 Beta, 12 MB) and its [SHA-256](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe.sha256) |
-| **Linux, 64 bit (x86_64)** | In preparation, not released yet. A `.deb` for Ubuntu, Debian and Mint, and an AppImage for all others |
-
-These two are the systems that Yosegi is made and tested for. **There is no version for the Mac**: [work on it has ended](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued), because nobody here has one to test on.
-
-The installer is not signed yet, so [read how to install it](#install) first. All versions are on the [page of the releases](https://github.com/MadhurSikarwar/yosegi/releases).
-
 **Contents**
 
-- [Download](#download)
 - [What it does](#what-it-does)
 - [Install](#install)
 - [Your first song](#your-first-song)
@@ -103,17 +100,11 @@ Projects are saved as `.yosegi` files. Your recordings are never changed. A reco
 
 ## Install
 
-You need Windows 10 or 11 with 64 bits. No administrator rights are needed.
+The files and the steps for each system are [at the top of this page](https://github.com/MadhurSikarwar/yosegi#download). This part is about what the installer for Windows does.
 
-1. [Download `YosegiSetup.exe`](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe).
-2. Compare it with the SHA-256 in the text of the [release](https://github.com/MadhurSikarwar/yosegi/releases/tag/v0.1.0):
+You need Windows 10 or 11 with 64 bits. No administrator rights are needed. The installer also downloads FFmpeg (264 MB), which Yosegi needs to open and save files. When it says **Yosegi is ready**, everything is there.
 
-   ```powershell
-   Get-FileHash YosegiSetup.exe
-   ```
-
-3. Start it. The installer is not signed yet, so Windows shows "Windows protected your PC" and an unknown publisher. If the checksum is right, choose **More info, Run anyway**. The checksum shows that the file is the one that was published. Only a signature could also show who published it. There is no need to switch off Windows Defender or any other protection, and nobody should ask you to.
-4. Choose **Install**. The installer also downloads FFmpeg (264 MB), which Yosegi needs to open and save files. When it says **Yosegi is ready**, everything is there.
+It is not signed yet, so Windows shows "Windows protected your PC" and an unknown publisher. The checksum shows that the file is the one that was published. Only a signature could also show who published it. There is no need to switch off Windows Defender or any other protection, and nobody should ask you to.
 
 If the connection is lost, the download goes on from where it was. Without a connection, Yosegi is installed all the same, and FFmpeg can come later: with **Try again**, or in Yosegi with **File, Set up extras**.
 
