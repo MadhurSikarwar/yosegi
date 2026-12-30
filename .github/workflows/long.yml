@@ -137,7 +137,9 @@ jobs:
         run: |
           # One that ends before its time would hide what comes after it. Those that measure time or repeat themselves for hours are left out.
           set +e; mkdir said each; export TSAN_OPTIONS="halt_on_error=0:exitcode=0:history_size=5:second_deadlock_stack=1:report_signal_unsafe=0" exe=$(find build -type f -name yosegi_window_tests -perm -u+x | head -1)
-          one() { TSAN_OPTIONS="$TSAN_OPTIONS:log_path=$PWD/said/tsan.$1" timeout 1500 xvfb-run -a -s '-screen 0 1920x1200x24' "$exe" "$1" > "each/$1.log" 2>&1; echo "$? $1 $(tail -1 "each/$1.log" | cut -c1-160)" >> ended.txt; }; export -f one
+          # The group "faulty" crashes a plugin on purpose. The thread that played is taken out of the middle of it, and a lock of that plugin stays taken for good, so each lock that the thread takes from then on would seem to be taken in the wrong order. Yosegi never waits for that lock: the same group tries that. Only in this group, and only what has to do with this plugin, is left out.
+          echo 'deadlock:Test Attenuator' > left.supp
+          one() { local left=; [ "$1" != faulty ] || left=":suppressions=$PWD/left.supp"; TSAN_OPTIONS="$TSAN_OPTIONS:log_path=$PWD/said/tsan.$1$left" timeout 1500 xvfb-run -a -s '-screen 0 1920x1200x24' "$exe" "$1" > "each/$1.log" 2>&1; echo "$? $1 $(tail -1 "each/$1.log" | cut -c1-160)" >> ended.txt; }; export -f one
           sed -n '/ all\[\] {/,/Those that measure time/p' tests/window/window.cpp | grep -oE '\{ "[a-z-]+",' | grep -oE '[a-z-]+' | grep -vxE 'endurance|cycles|apart-speed|apart-matrix|setup|cards' > groups.txt; [ "$(wc -l < groups.txt)" -gt 50 ] || { echo "::error title=races::The names of the groups were not found"; exit 1; }
           xargs -P 3 -I{} bash -c 'one {}' < groups.txt; sort -n ended.txt; python3 scripts/races.py said > races.txt; bad=$?; head -c 60000 races.txt
           say() { printf '::%s title=%s::%s\n' "$1" "$2" "$(sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }' | cut -c1-3900)"; }
