@@ -280,7 +280,7 @@ void clips()
 }
 void separation()
 {
-    const auto id = clip (0).mediaId; gui ([&] { session->openDialog ("separate", id); }); until ("the model check finishes", [] { auto* b = find<ui::Button> (shell.get(), "Separate"); return b && b->isEnabled(); }, 60000); press ("High quality"); press ("Fast"); rest (100); shot ("separate-dialog"); 
+    const auto id = clip (0).mediaId; gui ([&] { session->openDialog ("separate", id); }); until ("the model check finishes", [] { auto* b = find<ui::Button> (shell.get(), "Separate"); return b && b->isEnabled(); }, 60000); press ("High quality"); press ("Fast"); rest (100); shot ("separate-dialog");
     // Somebody who has got one model with the installer begins with that one.
     if (const auto file = modelsFolder().getChildFile ("5c90dfd2.safetensors"); std::none_of (separationPresets().begin(), separationPresets().end(), [] (auto& p) { return modelIsHere (*separationModel (p.model)); }))
     {
