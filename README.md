@@ -99,7 +99,9 @@ Projects are saved as `.yosegi` files. Your recordings are never changed. A reco
 
 ## Install
 
-The files and the steps for each system are [at the top of this page](https://github.com/MadhurSikarwar/yosegi#download). This part is about what the installer for Windows does.
+The files and the steps for each system are [at the top of this page](https://github.com/MadhurSikarwar/yosegi#download). This part says more about each of them.
+
+### The installer for Windows
 
 You need Windows 10 or 11 with 64 bits. No administrator rights are needed. The installer also downloads FFmpeg (264 MB), which Yosegi needs to open and save files. When it says **Yosegi is ready**, everything is there.
 
@@ -125,6 +127,15 @@ What is downloaded is used only if it is, to the last bit, the file that Yosegi 
 
 To update, run the newer installer. To remove Yosegi, use the Windows settings. Your projects, recordings and settings stay in both cases.
 
+### The files for Linux
+
+Both files have FFmpeg inside, so there is nothing to download for opening and saving. Separating songs is set up in Yosegi, with **File, Set up extras**. It takes the same models and the same room as on Windows.
+
+- **The `.deb`** puts Yosegi into the menu, and opens `.yosegi` files with a double click. A newer one goes over the old one. `sudo apt remove yosegi` takes it away.
+- **The AppImage** is a single file that runs from where it lies. A newer one takes its place.
+
+Yosegi plays through ALSA or JACK, which PipeWire and PulseAudio offer as well. For short delays the desktop has to let programs for sound go first (`rtkit` or the group `audio`), as most do. Without that Yosegi plays all the same, and can stutter when every core is busy.
+
 ## Your first song
 
 You have filmed yourself playing to a backing track, and want a clean mix of both.
@@ -138,7 +149,7 @@ You have filmed yourself playing to a backing track, and want a clean mix of bot
 7. **Save** with `Ctrl+S`. **File, Copy recordings next to the project** puts everything into one folder, which you can move or back up.
 8. **Export** with `Ctrl+E`: WAV with 24 bits to keep, MP3 or AAC to send, **Video (MP4)** with a cover picture to upload. Title, artist, album and cover are on the same page.
 
-Plugins: **Add effect, VST3 plugins, Find VST3 plugins** looks through the standard folder of Windows. Install only plugins that you trust.
+Plugins: **Add effect, VST3 plugins, Find VST3 plugins** looks through the usual folders: `C:\Program Files\Common Files\VST3` on Windows, and `~/.vst3`, `/usr/local/lib/vst3` and `/usr/lib/vst3` on Linux. Install only plugins that you trust.
 
 ## When something goes wrong
 
@@ -152,13 +163,14 @@ Plugins: **Add effect, VST3 plugins, Find VST3 plugins** looks through the stand
 | Yosegi ended in the middle of work | The next start offers the last state, which is at most some seconds old, and names a recording that was cut off |
 | A project does not open, or is not what it was | The version before is beside it, with the ending `.yosegi.bak` |
 | "Audio missing" on a clip | Right-click the file under Media, then **Locate this file...** |
-| "lies too deep" | Windows opens files with up to 259 letters in their path. Move it nearer to the drive |
+| "lies too deep" | Windows opens files with up to 259 letters in their path. Move it nearer to the drive. On Linux there is no such limit |
+| The AppImage does nothing when it is opened on Linux | Allow it to run as a program under **Properties**. If that does not help, start it in a terminal with `--appimage-extract-and-run`. It then needs no FUSE |
 
 **Backing up.** A project is the `.yosegi` file and the recordings that it uses. **Copy recordings next to the project** brings them together. Everything in the cache can be made again from them.
 
 ### Reporting a fault
 
-Open an [issue](https://github.com/MadhurSikarwar/yosegi/issues/new/choose). The form asks for what is needed: what you did, what you expected and what happened, the version (**File, About Yosegi**), Windows and the sound card. Pictures help. Do not attach recordings that are not yours to share. For a security problem, please follow [SECURITY.md](SECURITY.md) instead.
+Open an [issue](https://github.com/MadhurSikarwar/yosegi/issues/new/choose). The form asks for what is needed: what you did, what you expected and what happened, the version (**File, About Yosegi**), your system and the sound card. Pictures help. Do not attach recordings that are not yours to share. For a security problem, please follow [SECURITY.md](SECURITY.md) instead.
 
 ## Build from source
 
