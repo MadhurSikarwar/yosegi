@@ -34,6 +34,7 @@ Yosegi was made for people who film themselves playing an instrument to a backin
 - [Your first song](#your-first-song)
 - [When something goes wrong](#when-something-goes-wrong)
 - [Build from source](#build-from-source)
+- [Specifications](#specifications)
 - [Architecture](#architecture)
 - [Safety](#safety)
 - [Tests](#tests)
@@ -205,6 +206,83 @@ cmake -B build -G Ninja && cmake --build build --target Yosegi
 scripts/ffmpeg.sh ffmpeg
 scripts/package-linux.sh build ffmpeg out
 ```
+
+## Specifications
+
+What the program can do, in numbers. They come from the code, and [RELEASE-READINESS.md](docs/RELEASE-READINESS.md) says what of it was tested.
+
+### Sound
+
+| | |
+|---|---|
+| Inside | 32 bit floating point, stereo, in blocks of 128 frames. Filters, meters and mixing calculate with 64 bits where it matters |
+| Rate of a project | 44.1, 48, 88.2, 96 or 192 kHz. The first recording decides, and files at another rate are converted once, when they are imported |
+| Positions | Whole frames at the rate of the project, so nothing is rounded when it is moved or saved |
+| Delay of effects | Measured for each effect and evened out for all paths, sidechains included, to the sample |
+| Loudness | ITU-R BS.1770-4 and EBU R 128: momentary, short-term, integrated with gates, and loudness range |
+| True peak | Measured between the samples. The limiter looks ahead and holds it below the ceiling |
+| Getting to fewer bits | Once, at the very end, with triangular dither if you want it |
+| Playing and exporting | The same engine. The same project gives the same samples |
+| Windows | WASAPI (shared, exclusive and low latency), DirectSound, ASIO |
+| Linux | ALSA, JACK, and through them PipeWire and PulseAudio. The thread that plays asks to go first (rtkit) |
+
+### Files
+
+| | Formats |
+|---|---|
+| **In**, sound | WAV, FLAC, MP3, AAC, M4A, OGG, Opus, AIFF, WMA, up to 64 channels, which are mixed down to stereo for a project |
+| **In**, sound of videos | MP4, MOV, MKV, AVI, WebM |
+| **In**, other | MIDI, `.yosegi` projects, JPEG and PNG for covers, impulse responses of rooms |
+| **Out**, without loss | WAV with 16, 24 or 32 bits (floating point), FLAC with 16 or 24 bits, at 44.1 to 192 kHz |
+| **Out**, compressed | MP3 up to 320 kbps, AAC (M4A) and Opus up to 512 kbps in stereo, with a constant or a variable bitrate |
+| **Out**, video | MP4 with a still picture: 1920 x 1080, 3840 x 2160, 1080 x 1080 or 1080 x 1920 |
+| **Out**, other | MIDI, each track on its own, stems, the untouched sound of a video |
+
+### Effects and instruments
+
+<details>
+<summary><b>All 22 effects</b>, every setting of which can follow a curve</summary>
+
+| Kind | Effects |
+|---|---|
+| Tone | Parametric EQ (bell, shelves, cuts, band-pass, band-stop, notch, each on both channels, mid, side, left or right, and dynamic if you want), Bass enhancer, Clarity |
+| Level | Compressor (peak or RMS, with sidechain), Multiband compressor with three bands, Limiter with true peaks, Noise gate, De-esser, Transient shaper, Gain |
+| Colour | Saturation (tape, tube, hard, oversampled four times), Guitar amp with speaker and microphone |
+| Room | Reverb, Room (eight spaces computed from size and materials, or a recording of your own), Delay in time with the song, Chorus, Stereo width |
+| Repair | Noise reduction with a learned profile, Hum remover, Click remover, Clipping repair |
+| Pitch | Pitch correction to one of six scales |
+
+</details>
+
+<details>
+<summary><b>Instruments</b></summary>
+
+The Yosegi synth has eight sounds that are calculated: electric piano, organ, soft pad, plucked string, bass, lead, bells and a drum kit. The sampler plays any recording from the keyboard. VST3 instruments work as well.
+
+</details>
+
+### Separating songs
+
+Seven neural networks, of which you choose. They run on the processor or on an NVIDIA card, on your own computer, and only after you have asked for them.
+
+| Network | Stems | Download |
+|---|---|---|
+| SCNet, SCNet XL | Voice, drums, bass, other | 42 MB, 214 MB |
+| BS-RoFormer | Voice, drums, bass, other | 527 MB |
+| Mel-Band RoFormer | Voice, and everything else | 913 MB |
+| Demucs 4, fine-tuned | Voice, drums, bass, other | 84 MB, 336 MB |
+| Demucs 4 six-stem | The same, guitar and piano | 55 MB |
+
+### Computer
+
+| | Needed | Good to have |
+|---|---|---|
+| System | Windows 10 or 11, or a Linux with glibc 2.35 or newer (from 2022 on), 64 bit (x86_64) | |
+| Room on the drive | 1 GB with FFmpeg on Windows. Then about 1.4 GB for each hour of stereo at 48 kHz that you import | An SSD |
+| For separating songs | 3 GB more, or 9 GB with an NVIDIA card | An NVIDIA card with 6 GB |
+| Internet | On Windows once, for FFmpeg. Never for working | |
+
+Eight tracks with 28 effects take 9 to 20 % of one core of a Ryzen 5 4600H at 44.1 and 48 kHz. [More measurements](docs/PERFORMANCE.md).
 
 ## Architecture
 
