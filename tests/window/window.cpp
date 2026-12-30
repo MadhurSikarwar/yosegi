@@ -590,6 +590,11 @@ void safety()
 {
     const auto other = work.getChildFile ("Other.yosegi"); { Project p; p.name = "Other"; other.replaceWithText (juce::JSON::toString (toVar (p))); } auto drop = [&] (juce::FileDragAndDropTarget& on) { gui ([&] { on.filesDropped ({ other.getFullPathName() }, 10, 60); }); rest (400); idle(); }; auto asked = [] { return gui ([] { return find<ui::Button> (shell.get(), "Don't save") != nullptr; }); };
     check ("there is unsaved work", gui ([] { return session->dirty(); })); drop (shell->timeline.canvas); check ("dropping a project on the timeline asks first", asked() && now().name != "Other" && now().tracks.size() == 2); if (asked()) press ("Cancel"); rest (100); check ("Cancel keeps the work", now().tracks.size() == 2); drop (shell->media); check ("dropping it on the media list asks too", asked() && now().tracks.size() == 2); if (asked()) press ("Don't save"); until ("the other project opens", [] { return session->project().name == "Other"; });
+   #if JUCE_LINUX
+    // The X server answers with an error when it is asked about a window that is gone already. Where nobody takes that, the X library ends the program at once, in the middle of whatever it is doing. The same call as when it happened, about a window that never was.
+    int named = -1; gui ([&] { juce::DynamicLibrary x ("libX11.so.6"); auto* open = (void* (*) (const char*)) x.getFunction ("XOpenDisplay"); auto* name = (int (*) (void*, unsigned long, char**)) x.getFunction ("XFetchName"); auto* close = (int (*) (void*)) x.getFunction ("XCloseDisplay"); if (auto* d = open && name && close ? open (nullptr) : nullptr) { char* n = nullptr; named = name (d, 1, &n); close (d); } });
+    check ("an error of the X server does not end the program", named == 0, String (named));
+   #endif
 }
 /** Everything in this part of the window that can be used and does not say what it is for. */
 void silentIn (juce::Component& c, juce::StringArray& r)
