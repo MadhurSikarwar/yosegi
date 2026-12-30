@@ -1,6 +1,6 @@
 # How Yosegi works
 
-Yosegi is one native C++20 program built with JUCE 9. There is no browser, web server or network connection. Two other programs are started when needed: FFmpeg, to read and write files, and a Python script that runs the Demucs network.
+Yosegi is one native C++20 program built with JUCE 9. There is no browser and no web server in it, and it goes online only for the extras that somebody asks for. Two other programs are started when needed: FFmpeg, to read and write files, and a Python script that runs one of seven networks to separate songs.
 
 ## Layers
 
@@ -18,7 +18,7 @@ What differs: Linux locks FFmpeg away with Landlock and seccomp. (A few lines fo
 ## Parts and processes
 
 ```
-┌───────────────────────────── Yosegi.exe ──────────────────────────────┐
+┌─────────────────────────────── Yosegi ────────────────────────────────┐
 │  window ─── Session ─── Jobs ─── Cache ───────────────┐               │
 │                │                                      │ whole files   │
 │                │ plan, Scene, Bounds, keys            v               │
@@ -26,12 +26,12 @@ What differs: Linux locks FFmpeg away with Landlock and seccomp. (A few lines fo
 └───┬────────────────┬─────────────────────┬─────────────────┬──────────┘
     │ open files,    │ files and a pipe    │ question and    │ shared memory
     │ a pipe         │                     │ answer as files │ and events
- FFmpeg, ffprobe  Python with Demucs   a hidden Yosegi    a hidden Yosegi
+ FFmpeg, ffprobe  Python, a network    a hidden Yosegi    a hidden Yosegi
  in a cage        in a group           that tries         that plays one
                                        plugins            effect
 ```
 
-The last one is new and has its own page, [PLUGINS.md](PLUGINS.md), which also says whether it is switched on. All of them end with Yosegi, and none is started that Windows does not promise to end.
+The last one is new and has its own page, [PLUGINS.md](PLUGINS.md), which also says whether it is switched on. All of them end with Yosegi, and none is started that the system does not promise to end. On Linux a small shell listens for that (`Guard` in `SystemPosix.cpp`): it notices when Yosegi is gone and ends what is left.
 
 ## Signal path
 
@@ -74,7 +74,7 @@ JUCE's `AudioDeviceManager` holds a lock of its own around every block. Other th
 
 ## Audio files
 
-Each imported file is decoded once to the project's rate and cached by its content. Speed, pitch, reversal and spectral edits are rendered to further cached files, so playback never does heavy work. The cache lives in `%USERPROFILE%\.yosegi` and is rebuilt from the originals if it is deleted. A file in it is found by a name made from everything that decides how it sounds, and that a project mentions it is never enough: `decoded` looks for a recording by its content, `stemFits` for stems by their list, and `renderRecipe` for an edited clip by the recording and the edit. Stems and edited clips together keep to 20 GB, or to `cacheGB` in `prefs.json`; the ones used longest ago go when the program starts. Temporary files lie in a folder of the running program with a lock that Windows lets go of when it ends, so another one can tell what was left behind.
+Each imported file is decoded once to the project's rate and cached by its content. Speed, pitch, reversal and spectral edits are rendered to further cached files, so playback never does heavy work. The cache lives in `.yosegi` in the folder of the user and is rebuilt from the originals if it is deleted. A file in it is found by a name made from everything that decides how it sounds, and that a project mentions it is never enough: `decoded` looks for a recording by its content, `stemFits` for stems by their list, and `renderRecipe` for an edited clip by the recording and the edit. Stems and edited clips together keep to 20 GB, or to `cacheGB` in `prefs.json`; the ones used longest ago go when the program starts. Temporary files lie in a folder of the running program with a lock that Windows lets go of when it ends, so another one can tell what was left behind.
 
 - **Time stretching** splits the sound into sustained and percussive layers. Attacks are copied unchanged to their new time, and the sustained layer runs through a phase-locked vocoder between them. A tone goes to both layers, which do not add up any more after that. `Leveller` makes up for it, for clips that say so (`evenLevel`); [FIDELITY.md](FIDELITY.md) tells the whole story.
 - **Spectral editing** adds only the difference inside the chosen region, so audio outside its time range stays bit-identical. Windows are added up in a ring and written as soon as no later one reaches them (`Overlap`), so an edit of an hour needs no more memory than one of a second. A painted edit keeps the path of the brush, and weighs every frequency by its distance from it. A repair listens to about a tenth of a second before and after the spot, separately for each frequency, and only ever makes things quieter.
@@ -156,7 +156,7 @@ A project may come from anywhere, so nothing in it is taken on trust (`ModelJson
 
 FFmpeg, Python and the setup run through `Process` in `System.cpp`, which reads their output as it comes, so progress and a cancel show at once. They start by their full path and without a shell, and inherit nothing but what they are handed. Each forms a group with whatever it starts (a Windows job object). Pausing suspends all of it, stopping ends all of it, and it ends with Yosegi. A program that gets no further for ten minutes is given up (`YOSEGI_TOOL_PATIENCE` in seconds). A list of other files that calls itself a recording is refused (`onlyFile`). Every step of a job takes a `Job`, and `Job::check` is where a paused job waits and a cancelled one ends.
 
-**FFmpeg and ffprobe work in a cage** (`Cage` in `System.cpp`, `runMedia` in `Media.cpp`), because they read files that strangers made. Windows calls it an AppContainer.
+**FFmpeg and ffprobe work in a cage** (`Cage` in `System.cpp`, `runMedia` in `Media.cpp`), because they read files that strangers made. Windows calls it an AppContainer. On Linux it is made of Landlock, which decides about files, and seccomp, which decides about calls (`SystemPosix.cpp`).
 
 - Yosegi opens the files and hands them over as the numbers 3, 4 and so on. FFmpeg gets `-fd 3 -i fd:` instead of a name. It cannot open any other file, or even list a folder.
 - It reaches no network, starts no other program, learns no settings of the user, cannot write to the registry, and has at most 4 GB of memory.
@@ -166,7 +166,7 @@ FFmpeg, Python and the setup run through `Process` in `System.cpp`, which reads 
   - **It could not be tried just now**: the disk is full, or Windows does not make the cage. Then the work stops with that reason, and the next one tries again. It is never taken for a reason to go on without.
 - There is no limit for the processor, since a conversion should be quick. What takes too long is ended by the watch over its progress.
 
-Python with Demucs is not in the cage. It reads only sound that Yosegi decoded and models that are checked to the last bit, and it needs the driver of the graphics card.
+Python with its networks is not in the cage. It reads only sound that Yosegi decoded and models that are checked to the last bit, and it needs the driver of the graphics card.
 
 **Separation** (`Separate.cpp`, `helper/separate.py`) runs once at a time on the whole computer. The script reads and writes in pieces and keeps what lies between on the disk. When the graphics card runs full, the processor goes on from the same place. Its models are safetensors files, which hold only numbers. The script downloads them from a fixed revision and compares the SHA-256 of the very bytes that it then reads. Its reader follows the whole format and copies nothing, and CI compares it with the library of the format on 20,000 damaged files. Nothing is unpickled. The stems get the name of their folder in one step, together with a list of what they were made from.
 
@@ -227,7 +227,7 @@ A take starts at the timeline frame that was leaving the engine, minus the sound
 - The length of a recording is written into the file every two seconds. If the program ends in the middle, the file can still be read up to there. `recording.json` beside the preferences names the file until it is in a project, so the next start says where it is and offers to add it.
 - If there is no card when Yosegi starts, the first one that is plugged in is taken.
 - A plugin inside Yosegi that hangs stops the thread of the sound card as well. The card has asked then, and is not to blame. Closing it would wait for that plugin for ever, so nothing is done to it.
-- `PowerWatch` hears from Windows when the computer goes to sleep. Before that a recording is ended, the song is stopped, and a recovery copy is written. After waking up the card is opened anew.
+- `PowerWatch` hears from the system when the computer goes to sleep. Before that a recording is ended, the song is stopped, and a recovery copy is written. After waking up the card is opened anew.
 
 All of this is tried with a card that exists only in the tests (`unplugged`). Nobody has pulled a real cable or closed a real lid for it.
 
