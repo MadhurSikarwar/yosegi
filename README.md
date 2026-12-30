@@ -395,6 +395,26 @@ All of this lies behind one header, `core/System.h`. `System.cpp` keeps its prom
 
 A project is written to a new file, flushed to the disk, read back and compared before it takes the name of the old one. Yosegi notices when another program or another Yosegi has changed the file in the meantime, and asks. [What lies on the disk after each step](docs/ARCHITECTURE.md#saving) is written down for all of them.
 
+### The project file
+
+A `.yosegi` file is text in the JSON format. It holds no sound, only where the recordings lie and what is done with them. So it is small, and can be read and compared with any editor.
+
+```mermaid
+flowchart LR
+    P["Project<br/>name, rate, tempo and its changes, loop, export settings"]
+    P --> Me["Media<br/>path, SHA-256, format, stems and what they were made from"]
+    P --> T["Tracks and buses<br/>level, pan, group, input, output, sends"]
+    P --> Ma["Master"]
+    P --> Mk["Markers"]
+    T --> C["Clips<br/>place, length, fades, volume line, speed, pitch, takes, notes"]
+    T --> E["Effects<br/>settings, plugin state, sidechain"]
+    T --> L["Curves<br/>volume, pan and any setting"]
+    C -. "a recording in" .-> Me
+    C --> Ce["Effects of the clip"]
+```
+
+Nothing in it is taken on trust. Every number is held to what Yosegi can work with, a circle of buses is opened, and a file with more than 2000 tracks, 500,000 clips on one track or 500 effects in one place is refused. A project made by a newer version of the format is refused as well, with a sentence that says so. Projects of older versions open.
+
 ### Where it keeps things
 
 Everything lies in `.yosegi` in your own folder (`%USERPROFILE%\.yosegi` on Windows, `~/.yosegi` on Linux): preferences, the plugin list, recovery copies, the installed extras and the cache. The cache can be deleted, because it is made again from your recordings as long as those are still there. **File, Stored sounds** shows how much room it takes, checks it, and removes what can be made again.
