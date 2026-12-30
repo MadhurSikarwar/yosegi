@@ -167,7 +167,7 @@ Yosegi checks every call through a pointer now (Control Flow Guard). Plugins tha
 
 ### On Linux
 
-- [ ] 1. Install the package as the README says.
+- [ ] 1. Install the package: `sudo apt install ~/Downloads/Yosegi-Linux.deb`. Before a release it lies in `release-linux` of the newest [rehearsal](https://github.com/MadhurSikarwar/yosegi/actions/workflows/release.yml), and `readme-preview` beside it shows the steps that people will read. Look whether they are right.
 - [ ] 2. **File, Audio settings**: all sound cards are there. Choose one with a microphone, and record while a song plays, with headphones. The take lies where it was played.
 - [ ] 3. Pull the plug of the sound card while recording, and plug it in again.
 - [ ] 4. Put the computer to sleep while recording, and wake it.

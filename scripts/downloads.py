@@ -44,7 +44,7 @@ class Button:
 
 
 BUTTONS = (
-    Button("YosegiSetup.exe", "docs/images/download-windows.svg", "Download for Windows (.exe)", "Windows 10 and 11", """How to install on Windows
+    Button("YosegiSetup.exe", "docs/images/download-windows.svg", "Download for Windows (.exe)", "Windows 10, 11", """How to install on Windows
 
 1. Click **Download for Windows**. If the browser says that the file is not often downloaded, choose **Keep**.
 2. Make sure that it is the right file. Open PowerShell and run this:
@@ -56,7 +56,7 @@ BUTTONS = (
    It has to answer with `{sha256}`, in large or small letters. If it does not, delete the file.
 3. Open the file.{warning}
 4. Choose **Install**, and wait for **Yosegi is ready**. It needs no administrator rights."""),
-    Button("Yosegi-Linux.AppImage", "docs/images/download-linux.svg", "Download for Linux (.AppImage)", "Every other Linux, such as Fedora", """How to install on Linux with the AppImage
+    Button("Yosegi-Linux.AppImage", "docs/images/download-linux.svg", "Download for Linux (.AppImage)", "Fedora, other Linux", """How to install on Linux with the AppImage
 
 1. Click **Download for Linux**. There is nothing to install: the file is the program.
 2. Right-click it, choose **Properties**, and allow it to run as a program.
@@ -67,7 +67,7 @@ BUTTONS = (
    ```
 
 To remove Yosegi, delete the file."""),
-    Button("Yosegi-Linux.deb", "docs/images/download-debian.svg", "Download for Debian, Ubuntu and Mint (.deb)", "Debian, Ubuntu and Linux Mint", """How to install on Debian, Ubuntu and Linux Mint
+    Button("Yosegi-Linux.deb", "docs/images/download-debian.svg", "Download for Debian, Ubuntu and Mint (.deb)", "Debian, Ubuntu, Mint", """How to install on Debian, Ubuntu and Linux Mint
 
 1. Click **Download for Debian / Ubuntu / Mint**.
 2. Double-click the file and choose **Install**. If nothing happens, open a terminal and run this:
@@ -106,7 +106,7 @@ def section(state: dict) -> str:
     out += ['<p align="center">', *(f'<a href="{link(v, b.file)}"><img src="{b.picture}" width="250" alt="{b.alt}"></a>' for b in have), "</p>", ""]
     out += [f'<p align="center"><b>Yosegi {v}{beta}</b>, for 64 bit computers with an Intel or AMD processor (x86_64). <a href="{SITE}/releases/tag/v{v}">Release notes</a></p>', ""]
     out += ['<div align="center">', "", "| For | File | Size | Checksum |", "|---|---|---|---|"]
-    out += [f"| {b.runs_on} | `{b.file}` | {size(files[b.file]['size'])} | [SHA-256]({link(v, b.file)}.sha256) |" for b in have]
+    out += [f"| {b.runs_on} | `{b.file}` | {size(files[b.file]['size']).replace(' ', '&nbsp;')} | [SHA-256]({link(v, b.file)}.sha256) |" for b in have]
     out += ["", "</div>", ""]
     windows = have[0].file == "YosegiSetup.exe"
     unsigned = windows and not state["signed"]
