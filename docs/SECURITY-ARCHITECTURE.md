@@ -90,6 +90,8 @@ Four things that are often taken for one:
 | Signature | Who the publisher is | Ready for Windows (Authenticode) and Linux (GPG), and tried with keys that are thrown away. BLOCKED BY CREDENTIALS: the owner has to get a certificate and make a key |
 | The same build | Anybody can build the same program from the source and compare | For the Windows programs, to the last bit. CI builds twice |
 
+The download buttons in the README are written by the one workflow that changes `main` by itself, and it can change only the README. Before a file is named there, and every day after that, it is fetched like anybody would and compared with its checksum (`scripts/downloads.py`). The checksum lies at the same place as the file, so this finds damage and mistakes, and not somebody who can change both.
+
 The job that builds cannot sign or publish. The one that signs builds nothing, and runs only for a tag on `main` whose commit has passed all tests, in an environment where the owner can ask to be asked. Pull requests get no secrets. Every action of others is fixed to a commit.
 
 ## What was found in this pass

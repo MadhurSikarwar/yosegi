@@ -8,7 +8,7 @@ on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
     branches: ["hardening-*", "release-*"]
-    paths: [.github/workflows/release.yml, "src/setup/**", "helper/**", scripts/package.ps1, scripts/sign.ps1, scripts/verify.ps1, tests/released.ps1, tests/separation.ps1, scripts/package-linux.sh, scripts/sign-linux.sh, scripts/ffmpeg.sh, scripts/parts.py, docs/THIRD-PARTY.md, "docs/releases/**", docs/RELEASE-READINESS.md, docs/LICENCES.txt, CMakeLists.txt]
+    paths: [.github/workflows/release.yml, "src/setup/**", "helper/**", scripts/package.ps1, scripts/sign.ps1, scripts/verify.ps1, tests/released.ps1, tests/separation.ps1, scripts/package-linux.sh, scripts/sign-linux.sh, scripts/ffmpeg.sh, scripts/parts.py, scripts/downloads.py, docs/THIRD-PARTY.md, "docs/releases/**", docs/RELEASE-READINESS.md, docs/LICENCES.txt, CMakeLists.txt]
   workflow_dispatch:
 
 permissions:
@@ -48,7 +48,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           [ -s "docs/releases/$version.md" ] || fail "docs/releases/$version.md is missing. It is the text of the release"
           grep -q "\"version\": \"$version\"" docs/sbom.cdx.json || fail "The list of parts is about another version"
-          grep -q "releases/download/v$version/YosegiSetup.exe)" README.md || fail "The download link in README.md is that of another version"
+          python3 scripts/downloads.py check || fail "The downloads in README.md are no good"
           grep -q "^## Known limitations" "docs/releases/$version.md" || fail "The text of the release does not say what is not possible yet"
           # Every part in the list has to be named with its licence, and the texts have to be those of the JUCE that is built.
           python3 scripts/parts.py || fail "The list of parts is no good, or docs/THIRD-PARTY.md does not name all of it"
@@ -226,8 +226,31 @@ jobs:
       - name: Install, start and remove what will be published
         run: scripts\ci-run.ps1 -Log released.log pwsh -NoProfile -File tests\released.ps1 "$PWD\out" ${{ needs.package.outputs.signed == 'true' && '-Signed' || '' }}
 
+  buttons:
+    # The README leads to these files by their names. So they have to be there, under exactly those names, before anybody makes a release of them. What the README will look like is kept with the run. On main it changes when the release is published, see downloads.yml.
+    needs: [package, linux-word]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release*
+          merge-multiple: true
+          path: out
+      - name: Every button of the README has its file
+        shell: bash
+        run: python3 scripts/downloads.py files out --preview README-with-downloads.md | tee said.txt; [ "${PIPESTATUS[0]}" = 0 ] || exit 1; printf '::notice title=What the buttons will lead to::%s\n' "$(awk '{ printf "%s%%0A", $0 }' said.txt)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readme-preview
+          if-no-files-found: error
+          path: README-with-downloads.md
+
   draft:
-    needs: [ready, package, tried, linux-word]
+    needs: [ready, package, tried, linux-word, buttons]
     if: needs.ready.outputs.real == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -263,4 +286,6 @@ jobs:
           title="Yosegi v$VERSION"; case "$VERSION" in 0.*) title="$title Beta"; beta=--prerelease;; *) beta=;; esac
           # Every version before 1.0 is a beta, and GitHub calls that a prerelease.
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $beta --verify-tag --title "$title" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/Yosegi-Linux.* out/ffmpeg-sources.tar out/sbom.cdx.json out/THIRD-PARTY.md out/LICENCES.txt out/LICENSE
-          echo "::notice title=release::The draft is there. Nobody sees it until it is published"
+          # GitHub changes some names when it takes a file. The buttons need them as they are.
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > uploaded.json; python3 scripts/downloads.py files out --uploaded uploaded.json
+          echo "::notice title=release::The draft is there. Nobody sees it until it is published. The buttons in the README come by themselves after that"

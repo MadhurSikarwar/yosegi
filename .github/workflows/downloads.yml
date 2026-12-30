@@ -1,0 +1,59 @@
+name: Downloads
+
+# The buttons at the top of the README show what everybody can download, and nothing else. Nobody can download from a draft, so they appear when the owner publishes a release, and go when it is withdrawn.
+# scripts/downloads.py fetches every file like anybody would and compares it with its checksum before the README may name it. After that, and every day, it is only looked at.
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  push:
+    branches: [main]
+    paths: [README.md, scripts/downloads.py, .github/workflows/downloads.yml]
+  schedule:
+    - cron: "43 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: downloads
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  look:
+    name: Every button gives its file
+    if: github.event_name == 'push' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/downloads.py check
+      - run: python3 scripts/downloads.py compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  write:
+    # The only job that changes the repository by itself. It can change nothing but the README, on main, and only between the two marks.
+    name: Put the public files into the README
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # a release would bring the commit of its tag, and the README is changed where people read it
+          persist-credentials: false
+      - run: bash scripts/show-downloads.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          OWNER_ID: ${{ github.repository_owner_id }}

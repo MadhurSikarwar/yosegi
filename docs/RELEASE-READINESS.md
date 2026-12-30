@@ -242,7 +242,7 @@ Each step is up to the owner. If there is a tag `v0.1.0` already, its draft and 
 9. In the draft, choose **Edit** and look that **Set as a pre-release** is ticked.
 10. **Publish release.**
 
-After that: put the badge of the version into the README, and the date into the changelog.
+After that: wait for the workflow [Downloads](https://github.com/MadhurSikarwar/yosegi/actions/workflows/downloads.yml), some minutes. It puts the download buttons into the README, [once everybody can use them](RELEASE.md#the-buttons-in-the-readme). Then put the date into the changelog.
 
 **If something is wrong before step 10:** delete the draft, then the tag with `git push origin :refs/tags/v0.1.0`, repair it, and begin again. After step 10 make 0.1.1 instead, because people may have the file.
 

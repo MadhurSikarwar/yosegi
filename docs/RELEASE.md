@@ -7,7 +7,7 @@ Nothing of Yosegi is signed today. Windows shows "Unknown publisher" for it, and
 1. The version is set in `CMakeLists.txt`, once, and in `docs/sbom.cdx.json` (`scripts/lock.py`). `docs/releases/VERSION.md` says what is new. It becomes the text of the release.
 2. The commit is on `main`, and all jobs of CI have passed for that very commit. The jobs `tests` and `upgrade` install, upgrade from a real earlier version, break off, sign and remove it on a computer that is thrown away.
 3. The owner makes a tag, `v` and the version, on that commit and pushes it. That starts the workflow [release.yml](../.github/workflows/release.yml).
-4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away. A version before 1.0 has "Beta" in its name and is marked as a prerelease. Whether the installer is signed stands at the top of the text, and only what the workflow has really done decides about that.
+4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away. The download buttons in the README [come by themselves](#the-buttons-in-the-readme) once it is published. A version before 1.0 has "Beta" in its name and is marked as a prerelease. Whether the installer is signed stands at the top of the text, and only what the workflow has really done decides about that.
 
 What the workflow does, in jobs of their own:
 
@@ -18,7 +18,8 @@ What the workflow does, in jobs of their own:
 | `package` | Packs what was built and builds nothing itself. Signs, if a service is set up. Runs `verify.ps1`. Has GitHub attest which commit and run the file comes from, and what is in it | Ask GitHub for its word on which run this is. Waits for the owner if the environment `release` asks for that |
 | `linux`, `linux-word` | Build and try the two packages for Linux as for every push (`linux.yml`), without the right to sign or publish. Then compare the checksums, put the source of FFmpeg beside them (`ffmpeg-sources.tar`, which the GPL asks for), sign if there is a key, and have GitHub attest where they come from | Read, and the same as `package` |
 | `tried` | Takes the finished files to a computer that has never seen them, checks and installs them, starts Yosegi without FFmpeg, has it installed, starts Yosegi again, and removes it. Then once without a connection, and once with the buttons of the real window, from **Install** to **Open Yosegi**, with separating songs and two of its models ticked, and separates one with what was installed (`tests/separation.ps1`). Then once more without a window while one of two models cannot be reached (`tests/released.ps1`) | Read |
-| `draft` | Compares the checksum once more and makes the draft, with the checksum in its text | Write releases |
+| `buttons` | Looks that each download button of the README has its file, under exactly that name and with a checksum that fits (`scripts/downloads.py files`). Keeps what the README will look like as `readme-preview` | Read |
+| `draft` | Compares the checksum once more and makes the draft, with the checksum in its text. Then looks that GitHub has taken the files under the same names and in full | Write releases |
 
 The files of a release: `YosegiSetup.exe`, its `.sha256`, its `.provenance.json`, `Yosegi-Linux.deb` and `Yosegi-Linux.AppImage` with theirs, `ffmpeg-sources.tar`, `sbom.cdx.json` with every part, `THIRD-PARTY.md`, which says what each part is and under which terms, `LICENCES.txt` with the texts, and `LICENSE`, the licence of Yosegi itself. `scripts/licences.py` writes `LICENCES.txt` from the sources, and the installer puts both beside the program.
 
@@ -39,6 +40,25 @@ gpg --armor --export "Yosegi" > yosegi.asc     # for everybody, into the reposit
 Without GitHub it goes like this: `scripts\package.ps1` builds `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json`. From the same programs it always makes the same file: the archive has a fixed order and fixed dates. `scripts\verify.ps1 YosegiSetup.exe` checks all of it, see below. As long as there is no certificate it needs `-Unsigned`, and says for each program that it is not signed.
 
 **The programs are the same to the last bit as well**, in whatever folder and whenever they are built. The compiler leaves out dates and puts short names in the place of folders (`/experimental:deterministic` and `/pathmap`). CI builds everything twice, in two folders, and compares. What has to be the same is the version of the compiler and of the Windows SDK, and that JUCE is the pinned one. So whoever has those can build the commit from the provenance and compare the SHA-256 of `Yosegi.exe` with the one in there. A signature changes a program, so with a certificate this only works for what is under it.
+
+## The buttons in the README
+
+Nobody but the owner can download from a draft. So the README on `main` has no buttons before a release is published, and says that instead. `scripts/downloads.py` writes that part of the README, between two marks, and nobody changes it by hand.
+
+| When | What happens |
+| --- | --- |
+| A rehearsal or a tag | The job `buttons` compares the names. `readme-preview` in the run shows the README with its buttons. **Nothing changes on `main`** |
+| The owner publishes the release | [downloads.yml](../.github/workflows/downloads.yml) downloads each file without being logged in, compares size and SHA-256, and only then puts the buttons on `main`, some minutes later. One commit under the name of the owner, which changes the README and nothing else (`scripts/show-downloads.sh`) |
+| A file cannot be downloaded, or is not the one that its checksum names | The README stays as it is, and the workflow fails |
+| A release has no file for a system | There is no button for it |
+| The release is withdrawn or deleted | The buttons go, or lead to the newest one that is left |
+| Every day, and when the README changes on `main` | Everything is downloaded and compared once more. If something is no longer as the README says, the workflow fails |
+| Every push | The part is what the script writes, and no other page links to a file of a release or to the source as an archive |
+
+- After publishing, `main` is one commit further than on your computer: `git pull` before you go on. That commit starts no other checks, because GitHub starts none for what a workflow pushes. It changes nothing that is built: the copy of the README in the packages has no buttons.
+- If the buttons do not come, open the workflow **Downloads** and choose **Run workflow**. It does the same.
+- GitHub takes the workflow from the commit of the tag. A tag from before 30 December 2026 does not have it, and the script never offers 0.1.0.
+- **What was never seen:** the whole way at GitHub, because nothing has been published yet. It was tried with a small GitHub and a repository that are made up (`tests/helper/test_downloads.py`).
 
 ## Where a release comes from
 
