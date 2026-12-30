@@ -61,7 +61,7 @@ NumberBox::NumberBox()
 {
     setEditable (true, true, false); setJustificationType (Justification::centredRight); setFont (type()); setColour (textColourId, col::text); setColour (backgroundColourId, col::well); setColour (textWhenEditingColourId, col::skin); setColour (backgroundWhenEditingColourId, col::well); setBorderSize ({ 0, 4, 0, 5 });
 }
-String NumberBox::format (double v) const { auto s = num (v, digits); if (s.containsChar ('.')) s = s.trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); if (s == "-0") s = "0"; return unit.isEmpty() ? s : s + " " + unit; }
+String NumberBox::format (double v) const { if (v == 0 && forNothing.isNotEmpty()) return forNothing; auto s = num (v, digits); if (s.containsChar ('.')) s = s.trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); if (s == "-0") s = "0"; return unit.isEmpty() ? s : s + " " + unit; }
 TextEditor* NumberBox::createEditorComponent()
 {
     auto* e = Label::createEditorComponent(); e->setJustification (Justification::centredRight); e->setText (num (value, digits), false); MessageManager::callAsync ([w = SafePointer<TextEditor> (e)] { if (w) w->selectAll(); }); return e;

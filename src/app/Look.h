@@ -43,6 +43,7 @@ public:
     void setRange (double lo, double hi, int decimals, const juce::String& unitText) { min = lo; max = hi; digits = decimals; unit = unitText; }
     void setValue (double v) { value = v; if (! isBeingEdited()) setText (format (v), juce::dontSendNotification); }
     juce::String format (double) const;
+    juce::String forNothing; // what stands there instead of a zero, where a zero means that nothing has been set
     std::function<void (double)> onValue;
 
 private:
