@@ -4,12 +4,80 @@
 
 <p align="center">A native digital audio workstation for Windows and Linux, for recording, editing, mixing and mastering, independently developed.</p>
 
-<!-- downloads:begin {} -->
+<!-- downloads:begin {"files": {"Yosegi-Linux.AppImage": {"sha256": "8b65b088bfb05e1bc71562f8369d54e1c9a629b94f4dc91da20fcf22f7116fec", "size": 31832568}, "Yosegi-Linux.deb": {"sha256": "6963c51fa618e04a10ded41b2a7988dc64e49c35016490fcd9eabeb41b9ac86d", "size": 25688184}, "YosegiSetup.exe": {"sha256": "5d805adc4872c6cd407ab2d3f8c17fc1ee5fe3314079b3e922a515696ac7145c", "size": 12874488}}, "signed": false, "version": "0.1.0"} -->
 <!-- Written by scripts/downloads.py. Whatever is changed here by hand gets lost. -->
 
 <h2 align="center">Download</h2>
 
-<p align="center"><b>Yosegi has not been released yet.</b><br>The download buttons for Windows and Linux appear here as soon as everybody can use them.</p>
+<p align="center">
+<a href="https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe"><img src="docs/images/download-windows.svg" width="250" alt="Download for Windows (.exe)"></a>
+<a href="https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/Yosegi-Linux.AppImage"><img src="docs/images/download-linux.svg" width="250" alt="Download for Linux (.AppImage)"></a>
+<a href="https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/Yosegi-Linux.deb"><img src="docs/images/download-debian.svg" width="250" alt="Download for Debian, Ubuntu and Mint (.deb)"></a>
+</p>
+
+<p align="center"><b>Yosegi 0.1.0</b>, for 64 bit computers with an Intel or AMD processor (x86_64). <a href="https://github.com/MadhurSikarwar/yosegi/releases/tag/v0.1.0">Release notes</a></p>
+
+<div align="center">
+
+| For | File | Size | Checksum |
+|---|---|---|---|
+| Windows 10, 11 | `YosegiSetup.exe` | 12.9&nbsp;MB | [SHA-256](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/YosegiSetup.exe.sha256) |
+| Fedora, other Linux | `Yosegi-Linux.AppImage` | 31.8&nbsp;MB | [SHA-256](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/Yosegi-Linux.AppImage.sha256) |
+| Debian, Ubuntu, Mint | `Yosegi-Linux.deb` | 25.7&nbsp;MB | [SHA-256](https://github.com/MadhurSikarwar/yosegi/releases/download/v0.1.0/Yosegi-Linux.deb.sha256) |
+
+</div>
+
+> [!IMPORTANT]
+> **The installer for Windows is not signed yet**, so Windows says "Windows protected your PC" and names an unknown publisher. Check the file as described below before you open it. Leave Windows Defender on: nothing here needs it to be switched off.
+
+**What is downloaded separately.** The installer for Windows fetches FFmpeg (264 MB), which Yosegi needs to open and save files. The files for Linux have FFmpeg inside. Taking songs apart into voice, drums, bass and the rest is optional: its AI models (42 to 913 MB each) and the tools for them (400 MB, or about 3 GB with an NVIDIA card) come only if you ask for them.
+
+<details>
+<summary><b>How to install on Windows</b></summary>
+
+1. Click **Download for Windows**. If the browser says that the file is not often downloaded, choose **Keep**.
+2. Make sure that it is the right file. Open PowerShell and run this:
+
+   ```powershell
+   Get-FileHash ~\Downloads\YosegiSetup.exe
+   ```
+
+   It has to answer with `5d805adc4872c6cd407ab2d3f8c17fc1ee5fe3314079b3e922a515696ac7145c`, in large or small letters. If it does not, delete the file.
+3. Open the file. When Windows says that it protected your PC, choose **More info**, then **Run anyway**.
+4. Choose **Install**, and wait for **Yosegi is ready**. It needs no administrator rights.
+
+</details>
+
+<details>
+<summary><b>How to install on Linux with the AppImage</b></summary>
+
+1. Click **Download for Linux**. There is nothing to install: the file is the program.
+2. Right-click it, choose **Properties**, and allow it to run as a program.
+3. Double-click it. If nothing happens, open a terminal and run this:
+
+   ```bash
+   cd ~/Downloads && chmod +x Yosegi-Linux.AppImage && ./Yosegi-Linux.AppImage --appimage-extract-and-run
+   ```
+
+To remove Yosegi, delete the file.
+
+</details>
+
+<details>
+<summary><b>How to install on Debian, Ubuntu and Linux Mint</b></summary>
+
+1. Click **Download for Debian / Ubuntu / Mint**.
+2. Double-click the file and choose **Install**. If nothing happens, open a terminal and run this:
+
+   ```bash
+   sudo apt install ~/Downloads/Yosegi-Linux.deb
+   ```
+
+3. Yosegi is in the menu with your other programs.
+
+It was tried on Ubuntu 24.04 and 26.04, Debian 12 and 13, and Linux Mint 22. To remove Yosegi, run `sudo apt remove yosegi`.
+
+</details>
 
 <!-- downloads:end -->
 
