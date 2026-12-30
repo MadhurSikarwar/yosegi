@@ -283,9 +283,9 @@ jobs:
             echo "The packages for Linux are ${signed_linux}. They bring FFmpeg along, and \`ffmpeg-sources.tar\` is what that was made of."; echo
             echo "Built from \`$GITHUB_SHA\` in [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). GitHub attests that. To check it: \`gh attestation verify YosegiSetup.exe --repo $GITHUB_REPOSITORY\`"
           } > notes.md
-          title="Yosegi v$VERSION"; case "$VERSION" in 0.*) title="$title Beta"; beta=--prerelease;; *) beta=;; esac
-          # Every version before 1.0 is a beta, and GitHub calls that a prerelease.
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $beta --verify-tag --title "$title" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/Yosegi-Linux.* out/ffmpeg-sources.tar out/sbom.cdx.json out/THIRD-PARTY.md out/LICENCES.txt out/LICENSE
+          # GitHub would put a second draft beside one that is there already, and nobody could tell which of them has the right files.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "::error title=release::There is a release or a draft for $GITHUB_REF_NAME already. The owner has to delete it first. Then run this job again"; exit 1; fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Yosegi v$VERSION" --notes-file notes.md out/YosegiSetup.exe out/YosegiSetup.exe.sha256 out/YosegiSetup.provenance.json out/Yosegi-Linux.* out/ffmpeg-sources.tar out/sbom.cdx.json out/THIRD-PARTY.md out/LICENCES.txt out/LICENSE
           # GitHub changes some names when it takes a file. The buttons need them as they are.
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > uploaded.json; python3 scripts/downloads.py files out --uploaded uploaded.json
           echo "::notice title=release::The draft is there. Nobody sees it until it is published. The buttons in the README come by themselves after that"

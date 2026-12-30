@@ -371,7 +371,7 @@ public:
     AboutDialog()
     {
         title = "About Yosegi"; wantWidth = 560; wantHeight = 246; const String page ("https://github.com/MadhurSikarwar/yosegi"), version (YOSEGI_VERSION);
-        name = "Yosegi " + version + (version.startsWith ("0.") ? " Beta" : "");
+        name = "Yosegi " + version;
         text.add ("Copyright (C) 2026 Madhur Sikarwar. Yosegi is free software under the GNU Affero General Public License, version 3 only. You may use, change and pass it on under its terms. It comes without any warranty, as far as the law allows. Source code opens the source of exactly this version.");
         text.add ("It is made with JUCE and other parts, each under a licence of its own. All of them are in the file that Licences opens. FFmpeg and Demucs are not part of it. They are installed only if you want them, and have their own.");
         text.add ("VST is a registered trademark of Steinberg Media Technologies GmbH. ASIO is a registered trademark of Steinberg Media Technologies GmbH.");

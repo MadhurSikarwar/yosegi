@@ -36,7 +36,7 @@ body:
     attributes:
       label: Version of Yosegi
       description: File, About Yosegi
-      placeholder: 0.1.0 Beta
+      placeholder: 0.1.0
     validations:
       required: true
   - type: input

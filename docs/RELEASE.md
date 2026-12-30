@@ -7,7 +7,7 @@ Nothing of Yosegi is signed today. Windows shows "Unknown publisher" for it, and
 1. The version is set in `CMakeLists.txt`, once, and in `docs/sbom.cdx.json` (`scripts/lock.py`). `docs/releases/VERSION.md` says what is new. It becomes the text of the release.
 2. The commit is on `main`, and all jobs of CI have passed for that very commit. The jobs `tests` and `upgrade` install, upgrade from a real earlier version, break off, sign and remove it on a computer that is thrown away.
 3. The owner makes a tag, `v` and the version, on that commit and pushes it. That starts the workflow [release.yml](../.github/workflows/release.yml).
-4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away. The download buttons in the README [come by themselves](#the-buttons-in-the-readme) once it is published. A version before 1.0 has "Beta" in its name and is marked as a prerelease. Whether the installer is signed stands at the top of the text, and only what the workflow has really done decides about that.
+4. The workflow puts everything into a **draft**, which nobody else sees. The owner looks at it and publishes it, or throws it away. If there is a draft or a release for that tag already, the workflow stops before it makes a second one. The download buttons in the README [come by themselves](#the-buttons-in-the-readme) once it is published. Whether the installer is signed stands at the top of the text, and only what the workflow has really done decides about that.
 
 What the workflow does, in jobs of their own:
 
@@ -57,7 +57,7 @@ Nobody but the owner can download from a draft. So the README on `main` has no b
 
 - After publishing, `main` is one commit further than on your computer: `git pull` before you go on. That commit starts no other checks, because GitHub starts none for what a workflow pushes. It changes nothing that is built: the copy of the README in the packages has no buttons.
 - If the buttons do not come, open the workflow **Downloads** and choose **Run workflow**. It does the same.
-- GitHub takes the workflow from the commit of the tag. A tag from before 30 December 2026 does not have it, and the script never offers 0.1.0.
+- GitHub takes the workflow from the commit of the tag. A version that must not be offered any more, for example because of a fault in its installer, goes into `WITHDRAWN` in the script.
 - **What was never seen:** the whole way at GitHub, because nothing has been published yet. It was tried with a small GitHub and a repository that are made up (`tests/helper/test_downloads.py`).
 
 ## Where a release comes from

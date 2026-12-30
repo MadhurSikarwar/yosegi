@@ -123,7 +123,7 @@ class Public(Case):
             self.assertTrue(d.ask(link, tries=1), link)
         for b in d.BUTTONS:
             self.assertRegex(text, rf'<a href="[^"]+/v0\.2\.0/{re.escape(b.file)}"><img src="{b.picture}"')
-        self.assertIn("Yosegi 0.2.0 Beta", text)
+        self.assertIn("<b>Yosegi 0.2.0</b>", text)
         self.assertIn(hashlib.sha256(program()).hexdigest(), text)
 
     def test_no_button_for_what_is_not_there(self):
@@ -139,8 +139,12 @@ class Public(Case):
     def test_the_newest_counts_and_the_withdrawn_one_never(self):
         GitHub.releases = [release("0.1.0"), release("0.9.0"), release("0.10.0"), release("0.11.0", draft=True), {**release("9.9.9"), "tag": "nightly"}]
         self.assertEqual(self.public()["version"], "0.10.0")
+        with mock.patch.object(d, "WITHDRAWN", {"0.10.0"}):
+            self.assertEqual(self.public()["version"], "0.9.0")
         GitHub.releases = [release("0.1.0")]
-        self.assertEqual(self.public(), {})
+        self.assertEqual(self.public()["version"], "0.1.0")
+        with mock.patch.object(d, "WITHDRAWN", {"0.1.0"}):
+            self.assertEqual(self.public(), {})
 
     def test_a_wrong_file_is_not_offered(self):
         for name, change, says in (("YosegiSetup.exe", lambda x: x[:-1] + b"!", "about another file"), ("Yosegi-Linux.deb.sha256", lambda x: x.replace(b"Yosegi-Linux.deb", b"another-file.deb"), "about another file")):
@@ -227,7 +231,8 @@ class Readme(Case):
         text = self.readme.read_text(encoding="utf-8")
         for a, b, says in (("appear here", "appear there", "not what"), ("downloads:begin {}", 'downloads:begin {"version": "0.1.0"}', "not what|not be offered"), (d.END, "", "two marks"), ("begin {}", "begin {", "cannot be read")):
             self.readme.write_text(text.replace(a, b), encoding="utf-8")
-            self.assertRaisesRegex(d.Wrong, says, d.check, self.root)
+            with mock.patch.object(d, "WITHDRAWN", {"0.1.0"}):
+                self.assertRaisesRegex(d.Wrong, says, d.check, self.root)
         self.readme.write_text(text, encoding="utf-8")
         d.check(self.root)
 

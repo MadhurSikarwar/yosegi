@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = "MadhurSikarwar/yosegi"
 SITE, API = f"https://github.com/{REPO}", f"https://api.github.com/repos/{REPO}"
 BEGIN, END = "<!-- downloads:begin ", "<!-- downloads:end -->"
-WITHDRAWN = {"0.1.0"}  # its installer takes libraries from the folder that it lies in, see docs/SECURITY-ARCHITECTURE.md
+WITHDRAWN: set[str] = set()  # versions that must not be offered any more, for example because of a fault in their installer
 PATIENCE = 20  # seconds between two tries. A file can take a moment to be there for everybody
 
 
@@ -102,9 +102,8 @@ def section(state: dict) -> str:
         out += ['<p align="center"><b>Yosegi has not been released yet.</b><br>The download buttons for Windows and Linux appear here as soon as everybody can use them.</p>', "", END]
         return "\n".join(out)
     v, files = state["version"], state["files"]
-    beta = " Beta" if v.startswith("0.") else ""
     out += ['<p align="center">', *(f'<a href="{link(v, b.file)}"><img src="{b.picture}" width="250" alt="{b.alt}"></a>' for b in have), "</p>", ""]
-    out += [f'<p align="center"><b>Yosegi {v}{beta}</b>, for 64 bit computers with an Intel or AMD processor (x86_64). <a href="{SITE}/releases/tag/v{v}">Release notes</a></p>', ""]
+    out += [f'<p align="center"><b>Yosegi {v}</b>, for 64 bit computers with an Intel or AMD processor (x86_64). <a href="{SITE}/releases/tag/v{v}">Release notes</a></p>', ""]
     out += ['<div align="center">', "", "| For | File | Size | Checksum |", "|---|---|---|---|"]
     out += [f"| {b.runs_on} | `{b.file}` | {size(files[b.file]['size']).replace(' ', '&nbsp;')} | [SHA-256]({link(v, b.file)}.sha256) |" for b in have]
     out += ["", "</div>", ""]
