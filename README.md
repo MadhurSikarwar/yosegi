@@ -360,19 +360,28 @@ The audio thread takes no lock of Yosegi's, allocates no memory, and opens no fi
 
 ### Other programs
 
-Four kinds of work can run outside of the main program, so that a crash or a hostile file there does not take Yosegi with it. Windows ends all of them together with Yosegi.
+Four kinds of work can run outside of the main program, so that a crash or a hostile file there does not take Yosegi with it. The system ends all of them together with Yosegi, also when Yosegi itself crashes.
 
 ```mermaid
 flowchart LR
-    Y["Yosegi.exe"]
-    Y -->|"open files and a pipe"| F["FFmpeg, ffprobe<br/>locked into an AppContainer"]
-    Y -->|"files and a pipe"| D["Python with Demucs<br/>separates songs"]
+    Y["Yosegi"]
+    Y -->|"open files and a pipe"| F["FFmpeg, ffprobe<br/>locked away from everything else"]
+    Y -->|"files and a pipe"| D["Python with a neural network<br/>separates songs"]
     Y -->|"question and answer as files"| T["Hidden Yosegi<br/>tries plugins out first"]
     Y -->|"shared memory, events, pipes"| P["Hidden Yosegi for each plugin<br/>optional, off by default"]
 ```
 
+| | On Windows | On Linux |
+|---|---|---|
+| FFmpeg is locked away with | An AppContainer without any rights | Landlock and seccomp |
+| All programs end with Yosegi through | A job object | A small process that watches, and ends them when Yosegi is gone |
+| Yosegi and a plugin talk through | Shared memory and events | Shared memory and `eventfd` |
+| The thread that plays goes first through | The class "Pro Audio" (MMCSS) | A rank of its own, from the system or RealtimeKit |
+
+All of this lies behind one header, `core/System.h`. `System.cpp` keeps its promises on Windows, and `SystemPosix.cpp` on Linux.
+
 - **FFmpeg** is needed to import and export audio. It gets its files already open. It cannot open others, reach the network or start programs, and has at most 4 GB of memory. An FFmpeg build that cannot work like that is not used, unless you allow it.
-- **Demucs** works in pieces, and goes on with the processor from the same place when the graphics card runs full.
+- **The networks that separate songs** work in pieces, and go on with the processor from the same place when the graphics card runs full.
 - **VST3 plugins** are tried out in a hidden process before they are used. They then run inside Yosegi, or, if you switch it on, each in a process of its own. A plugin that crashes there is heard dry and started again while the song goes on. To switch it on, open the menu for adding an effect, then **VST3 plugins, Run each in a process of its own**.
 
 ### From a file to a file
@@ -388,11 +397,11 @@ A project is written to a new file, flushed to the disk, read back and compared 
 
 ### Where it keeps things
 
-Everything lies in `%USERPROFILE%\.yosegi`: preferences, the plugin list, recovery copies, the installed extras and the cache. The cache can be deleted, because it is made again from your recordings as long as those are still there. **File, Stored sounds** shows how much room it takes, checks it, and removes what can be made again.
+Everything lies in `.yosegi` in your own folder (`%USERPROFILE%\.yosegi` on Windows, `~/.yosegi` on Linux): preferences, the plugin list, recovery copies, the installed extras and the cache. The cache can be deleted, because it is made again from your recordings as long as those are still there. **File, Stored sounds** shows how much room it takes, checks it, and removes what can be made again.
 
 | Variable | What it does |
 |---|---|
-| `YOSEGI_HOME` | Uses another folder instead of `%USERPROFILE%\.yosegi` |
+| `YOSEGI_HOME` | Uses another folder instead of `.yosegi` |
 | `YOSEGI_PYTHON` | Runs separation in a Python of your own |
 | `YOSEGI_TOOL_PATIENCE` | Seconds without progress after which another program is given up, 600 by default |
 
@@ -402,7 +411,7 @@ A project or a recording may come from anybody, so neither is trusted.
 
 | From where | What stands in the way |
 |---|---|
-| A recording or video | FFmpeg reads it inside the AppContainer |
+| A recording or video | FFmpeg reads it, locked away from your files and the network: in an AppContainer on Windows, with Landlock and seccomp on Linux |
 | A project | Every id, number and list is checked while it is read. It cannot name a plugin file to run, and it cannot make Yosegi look at a network folder unless it lies there itself or you allow it |
 | Downloads | Fixed versions, compared with their SHA-256. Models are files that hold only numbers |
 | A plugin | It runs only if you let Yosegi find it on this computer, and after a trial |
