@@ -34,7 +34,7 @@ What computers have done already, on GitHub for each version, and what is left f
 - [ ] 5. Drag the phone video into the window. Its sound appears on a track. Play it with `Space`. If you ticked the box, right-click the video under Media, choose **Separate into stems...**, and listen to the parts.
 - [ ] 6. `Ctrl+E`, file type **MP3**, **Export...**, and choose the desktop.
 - [ ] 7. Choose **Show in folder**, and play the MP3 in another program.
-- [ ] 8. **File, About Yosegi** says 0.1.0 Beta. **Licences** opens a text, **Source code** opens the page of the tag `v0.1.0`.
+- [ ] 8. **File, About Yosegi** says Yosegi 0.1.0. **Licences** opens a text, **Source code** opens the page of the tag `v0.1.0`.
 
 **Expected:** everything works without help, without administrator rights, and without a message that you do not understand.
 **Fails when:** it cannot be installed or started, FFmpeg does not come along, Yosegi still wants something set up, the video cannot be imported, or the MP3 does not play or has another length.
@@ -140,9 +140,9 @@ Result: ☐ passed ☐ failed. Notes:
 
 Write down for each: the date, the computer, the card or plugin, and what happened. A picture of a message is worth more than its description.
 
-## For the version after 0.1.0
+## Also in 0.1.0
 
-What came later and what no computer at GitHub could try. None has been done.
+What no computer at GitHub could try, beside the tests above. None has been done.
 
 ### On a Windows computer with an NVIDIA card
 

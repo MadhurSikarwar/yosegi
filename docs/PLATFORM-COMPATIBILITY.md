@@ -15,7 +15,7 @@
 | Projects from other systems | IMPLEMENTED AND VERIFIED | IMPLEMENTED AND VERIFIED |
 | Sound in time | No block late in any of 12 sizes, also with every core busy | No block late in any of 12 sizes. With every core busy the thread that plays needs [a rank](PERFORMANCE.md), which desktops give it |
 | Signed | DEFERRED WITH JUSTIFICATION: needs a certificate that only the owner can get | not usual there |
-| **May it be released?** | **Yes, as a beta, after the six tests by hand** | **Yes, as a beta, after one person has recorded with it** |
+| **May it be released?** | **Yes, after the six tests by hand** | **Yes, after one person has recorded with it** |
 
 ## What is the same everywhere
 

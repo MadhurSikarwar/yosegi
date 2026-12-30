@@ -17,14 +17,13 @@
 
 Yosegi was made for people who film themselves playing an instrument to a backing track, and want a clean mix of both. It works just as well for songs, vocals, drums and podcasts. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio stays on your computer, and Yosegi itself goes online only to download the extras that you ask for. The name comes from *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
 
-**Yosegi is in beta.** Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits). It is made and tested for Windows and Linux. **There is no version for the Mac**: [work on it has ended](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued), because nobody here has one to test on.
+**This is the first version of Yosegi.** Computers have tested it a lot, and people hardly at all. Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits). It is made and tested for Windows and Linux. **There is no version for the Mac**: [work on it has ended](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued), because nobody here has one to test on.
 
 <p align="center">
 <a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%2C%2064%20bit-2a6f97" alt="Windows 10 and 11, 64 bit">
 <a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/linux.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/linux.yml/badge.svg?branch=main" alt="Linux"></a>
 <img src="https://img.shields.io/badge/Linux-64%20bit-2a6f97" alt="Linux, 64 bit">
-<img src="https://img.shields.io/badge/status-beta-b5651d" alt="Beta">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0--only-3f7f5f" alt="Licence: AGPL-3.0-only"></a>
 </p>
 
@@ -382,7 +381,7 @@ The tests download nothing. Where Demucs is installed, the real one is tried onl
 
 ## Status and known limits
 
-The version is 0.1.0.
+The version is 0.1.0, the first one.
 
 - **Plugins of other makers have hardly been tried.** Those that need a login, a dongle or a large library have not been tried at all. That is why a process of its own for each plugin is off until you switch it on, for all of them or for a single one.
 - **Nothing is signed yet**, so Windows warns about the installer.
@@ -407,7 +406,7 @@ The version is 0.1.0.
 | [SEPARATION-MODELS.md](docs/SEPARATION-MODELS.md), [benchmarks](docs/SEPARATION-BENCHMARKS.md) | Which networks separate songs, and how well? |
 | [PLUGINS.md](docs/PLUGINS.md) | What can a faulty plugin do, and what does its own process cost? |
 | [FIDELITY.md](docs/FIDELITY.md) | What happens to sound on its way through? |
-| [RELEASE-READINESS.md](docs/RELEASE-READINESS.md) | What was tested before the beta, and what was not? |
+| [RELEASE-READINESS.md](docs/RELEASE-READINESS.md) | What was tested before the first version, and what was not? |
 | [CHANGELOG.md](CHANGELOG.md) | What is new in each version? |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How do I report something, build it and propose a change? |
 | [MANUAL-TESTS.md](docs/MANUAL-TESTS.md) | What can only a person with the hardware try? |

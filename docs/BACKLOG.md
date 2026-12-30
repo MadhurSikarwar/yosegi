@@ -1,4 +1,4 @@
-# After the beta
+# After the first version
 
 None of this stands in the way of v0.1.0. After the release, work follows what people report: faults that can be repeated, plugins and sound cards that do not work, measurements from real projects, and security updates of the parts. There will be no more general reviews without a reason.
 

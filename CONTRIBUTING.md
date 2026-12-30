@@ -1,6 +1,6 @@
 # Contributing
 
-Yosegi is in beta and is made by one person. Reports from real work are the most useful thing right now, more than new features.
+Yosegi is young and is made by one person. Reports from real work are the most useful thing right now, more than new features.
 
 ## Reporting something
 

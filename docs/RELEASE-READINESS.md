@@ -1,6 +1,6 @@
-# Is Yosegi ready for its next version?
+# Is Yosegi ready for its first version?
 
-As of 30 December 2026, for `main`. **It should be 0.2.0**, for Windows and Linux, both 64 bit. It adds things and changes no project of before.
+As of 31 December 2026, for `main`. **It is 0.1.0**, for Windows and Linux, both 64 bit. The owner decided on that day that the first version that people get has this number and is not called a beta.
 
 | | Windows | Linux |
 |---|---|---|
@@ -11,19 +11,19 @@ As of 30 December 2026, for `main`. **It should be 0.2.0**, for Windows and Linu
 | A signature that says who made it | BLOCKED BY CREDENTIALS. Windows warns before the first start | BLOCKED BY CREDENTIALS. Usual there |
 | Provenance attested by GitHub, checksums | Ready, with the tag | Ready, with the tag |
 | Tried by a person, with a real sound card | **Not yet.** [Six tests](MANUAL-TESTS.md) | **Not yet.** [The part about Linux](MANUAL-TESTS.md#on-linux) |
-| **May it be released?** | **As a beta, after these six tests** | **As a beta, after one person has recorded with it** |
+| **May it be released?** | **After these six tests** | **After one person has recorded with it** |
 
-**What stands in the way is in the owner's hands**, in this order: the tests by hand, the version 0.2.0 with its tag, and publishing the draft. A certificate and a key for signing would be good, and need not wait for each other.
+**What stands in the way is in the owner's hands**, in this order: the old draft, which has to go first, the tests by hand, and publishing the new draft. A certificate and a key for signing would be good, and need not wait for each other.
 
-**The draft of 0.1.0 must not be published.** It is older than all of this, cannot fetch FFmpeg by itself, and its installer loads libraries that lie beside it ([what was found](SECURITY-ARCHITECTURE.md#what-was-found-in-this-pass)).
+**The draft from 28 December 2026 must not be published.** It has the same number, 0.1.0, and was never public. It is older than all of this, is only for Windows, cannot fetch FFmpeg by itself, and its installer loads libraries that lie beside it ([what was found](SECURITY-ARCHITECTURE.md#what-was-found-in-this-pass)). It was made from `3f088d8`. The right one has files for Linux as well.
 
 The parts: [systems](PLATFORM-COMPATIBILITY.md), [security](SECURITY-ARCHITECTURE.md), [memory](MEMORY-SAFETY.md), [privacy](PRIVACY.md), [parts of others](DEPENDENCIES.md), [speed and size](PERFORMANCE.md), [models](SEPARATION-MODELS.md).
 
 ---
 
-# 0.1.0 Beta, for the record
+# The first preparation, for the record
 
-This part is about 0.1.0 for Windows, as it lies in the draft.
+This part is about the draft from 28 December 2026, for Windows, which was not published. It was called a beta then. Only [how to publish](#how-to-publish) is about the version of today.
 
 The record of the preparation of the first public release: what is done, what was checked, what is missing, and how to publish. It takes over from the last technical check, whose measurements are in the second half of this page.
 
@@ -33,7 +33,7 @@ The record of the preparation of the first public release: what is done, what wa
 
 | Requirement | State | |
 |---|---|---|
-| Version, name, tag, prerelease | COMPLETE | 0.1.0, "Yosegi v0.1.0 Beta", `v0.1.0`, marked as a prerelease by the workflow |
+| Version, name, tag | COMPLETE | 0.1.0, `v0.1.0` |
 | Assessment of all licences | COMPLETE | [THIRD-PARTY.md](THIRD-PARTY.md). AGPL-3.0 fits. It is no legal advice |
 | A licence for Yosegi | COMPLETE | AGPL-3.0-only, Copyright (C) 2026 Madhur Sikarwar. Decided by the owner on 28 December 2026. In [LICENSE](../LICENSE), the program, the installer, the list of parts and all pages |
 | Licence texts, notices, list of parts | VERIFIED | In the installer and in the release. CI compares them with the source of JUCE |
@@ -41,7 +41,7 @@ The record of the preparation of the first public release: what is done, what wa
 | Works right after installing, with no second step | VERIFIED | The installer brings FFmpeg. The owner asked for that on 28 December 2026 |
 | Separating songs, if wanted | VERIFIED on the processor | A box in the installer, off by default. **Not tried with an NVIDIA card**, because GitHub has none. Test 14 asks for it |
 | Unsigned release, said clearly | COMPLETE | [Below](#signing) |
-| Signing | DEFERRED TO POST-BETA | Needs a certificate, which only the owner can get |
+| Signing | DEFERRED TO AFTER THE FIRST VERSION | Needs a certificate, which only the owner can get |
 | The whole way from a phone video to finished files | VERIFIED | [All 24 steps](#the-whole-way) |
 | README, changelog, contributing, security, forms for issues | COMPLETE | |
 | Release notes | COMPLETE | [releases/0.1.0.md](releases/0.1.0.md) |
@@ -50,7 +50,7 @@ The record of the preparation of the first public release: what is done, what wa
 | **Six tests by hand** | **REQUIRES MANUAL TESTING** | [MANUAL-TESTS.md](MANUAL-TESTS.md). None has been done |
 | The tag | Moves only when the owner says so | `v0.1.0` stood on `3f088d8`, from before the installer brought FFmpeg along. Its draft must not be published |
 | **Publishing the draft** | **REQUIRES OWNER DECISION** | [The steps](#how-to-publish) |
-| Everything in [BACKLOG.md](BACKLOG.md) | DEFERRED TO POST-BETA | |
+| Everything in [BACKLOG.md](BACKLOG.md) | DEFERRED TO AFTER THE FIRST VERSION | |
 
 Nothing is BLOCKED by a fault of the program.
 
@@ -60,7 +60,7 @@ Nothing is BLOCKED by a fault of the program.
 
 Less urgent:
 
-- **The models for separating songs.** Their author says that their licence is not clear. Yosegi does not hand them out and says so in the dialog and in the release notes. Leaving separation out of the beta would be the more careful way.
+- **The models for separating songs.** Their author says that their licence is not clear. Yosegi does not hand them out and says so in the dialog and in the release notes. Leaving separation out would be the more careful way.
 - **Steinberg's logo.** Its guidelines want the "VST Compatible" logo wherever the name is used. The text that they ask for is there, the logo is not.
 - **Private reports of security problems.** [SECURITY.md](../SECURITY.md) sends people to GitHub's form for that. It has to be switched on once: **Settings, Security, Private vulnerability reporting**.
 
@@ -210,7 +210,7 @@ What failed in CI 51 looked like a matter of security: a program that Yosegi sta
 
 ## How to publish
 
-Each step is up to the owner. If there is a tag `v0.1.0` already, its draft and the tag have to go first, as described at the end of this part.
+Each step is up to the owner. The draft from 28 December 2026 and its tag have to go first, as described at the end of this part. Otherwise the workflow stops before it makes the new draft.
 
 1. **Look which commit it is.**
    ```powershell
@@ -222,14 +222,14 @@ Each step is up to the owner. If there is a tag `v0.1.0` already, its draft and 
 2. **CI.** All nine jobs have to be green for this very commit: [the runs of `main`](https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml?query=branch%3Amain). The workflow checks it again.
 3. **Make the tag.**
    ```powershell
-   git tag -a v0.1.0 origin/main -m "Yosegi v0.1.0 Beta"
+   git tag -a v0.1.0 origin/main -m "Yosegi v0.1.0"
    ```
 4. **Push it.** This starts the workflow. It publishes nothing.
    ```powershell
    git push origin v0.1.0
    ```
-5. **Watch** [the workflow Release](https://github.com/MadhurSikarwar/yosegi/actions/workflows/release.yml). Five jobs, about 20 minutes: `ready`, `build`, `package`, `tried`, `draft`.
-6. **Look at the draft** under [Releases](https://github.com/MadhurSikarwar/yosegi/releases). Nobody else sees it. The title is "Yosegi v0.1.0 Beta", and the text begins with "This installer is not signed".
+5. **Watch** [the workflow Release](https://github.com/MadhurSikarwar/yosegi/actions/workflows/release.yml). What its jobs do stands in [RELEASE.md](RELEASE.md#every-release).
+6. **Look at the draft** under [Releases](https://github.com/MadhurSikarwar/yosegi/releases). Nobody else sees it. The title is "Yosegi v0.1.0", the text begins with "This installer is not signed", and there are files for Windows and for Linux.
 7. **Download** `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json` into one folder, and check them from a checkout of the tag:
    ```powershell
    git switch --detach v0.1.0
@@ -239,7 +239,7 @@ Each step is up to the owner. If there is a tag `v0.1.0` already, its draft and 
    ```
    The last line has to be "all of it is right".
 8. **The six tests by hand** with this installer: [MANUAL-TESTS.md](MANUAL-TESTS.md). If one fails, do not publish.
-9. In the draft, choose **Edit** and look that **Set as a pre-release** is ticked.
+9. In the draft, choose **Edit** and look that **Set as the latest release** is ticked.
 10. **Publish release.**
 
 After that: wait for the workflow [Downloads](https://github.com/MadhurSikarwar/yosegi/actions/workflows/downloads.yml), some minutes. It puts the download buttons into the README, [once everybody can use them](RELEASE.md#the-buttons-in-the-readme). Then put the date into the changelog.
@@ -260,7 +260,7 @@ No fault is known that loses work, spoils a recording or writes a wrong export. 
 
 ## The recommendation
 
-**SHIP WITH KNOWN LIMITATIONS**, as a beta, when the six tests by hand have passed.
+**SHIP WITH KNOWN LIMITATIONS**, when the six tests by hand have passed.
 
 - **For it:** every test that a computer can do by itself passes. The finished installer works on computers that never saw it. The sound is right to the sample. Saving survives everything that was tried. What does not work is written where people see it.
 - **Why not simply SHIP:** no hand has pulled a cable, no plugin that is sold was tried, and nothing is signed.

@@ -2,7 +2,7 @@
 
 ## Which versions get corrections
 
-Only the newest one. Yosegi is in beta, and there are no separate branches for older versions.
+Only the newest one. There are no separate branches for older versions.
 
 ## Reporting a problem
 
