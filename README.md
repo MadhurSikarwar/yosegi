@@ -490,6 +490,26 @@ The tests download nothing. Where Demucs is installed, the real one is tried onl
 
 [docs/FIDELITY.md](docs/FIDELITY.md) has the measurements. Among them: a mix without effects leaves the samples as they are, and playing gives the same bits as exporting.
 
+### From a commit to a download
+
+Nobody uploads a file by hand. What people download was built, tried and compared by GitHub, from a commit that has passed everything.
+
+```mermaid
+flowchart LR
+    C["A commit"] --> W["Windows, nine jobs<br/>tests, sanitizers, fuzzer, races,<br/>two equal builds, upgrades"]
+    C --> L["Linux, ten jobs<br/>tests, lost memory, packages,<br/>six systems"]
+    W --> M["main"]
+    L --> M
+    M --> T["A tag, such as v0.1.0"]
+    T --> B["Build once more, pack,<br/>write checksums, attest"]
+    B --> I["Install, use and remove it<br/>on a computer that never saw it"]
+    I --> D["A draft, for the owner only"]
+    D -->|"published"| R["Release"]
+    R --> F["Every file is downloaded<br/>and compared, then the buttons<br/>on this page appear"]
+```
+
+Without green tests for exactly that commit, the workflow makes no release. Every week the long tests run as well, and the packages that separation needs are compared with the lists of known faults. [RELEASE.md](docs/RELEASE.md) has each step.
+
 ## Project layout
 
 | Folder | Contents |
