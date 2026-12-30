@@ -10,7 +10,8 @@ $stub = Join-Path $Built 'YosegiSetup_artefacts\Release\YosegiSetup.exe'; $targe
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('yosegi-package-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $zip = "$stage.zip"
 try {
     New-Item -ItemType Directory (Join-Path $stage 'helper') -Force | Out-Null
-    Copy-Item (Join-Path $Built 'Yosegi_artefacts\Release\Yosegi.exe') $stage; Copy-Item $stub (Join-Path $stage 'Remove Yosegi.exe'); Copy-Item "$root\README.md" (Join-Path $stage 'Read me.md'); Copy-Item "$root\LICENSE" (Join-Path $stage 'Licence of Yosegi.txt'); Copy-Item "$root\docs\LICENCES.txt" (Join-Path $stage 'Licences.txt') # all of them ask for that
+    Copy-Item (Join-Path $Built 'Yosegi_artefacts\Release\Yosegi.exe') $stage; Copy-Item $stub (Join-Path $stage 'Remove Yosegi.exe'); Copy-Item "$root\LICENSE" (Join-Path $stage 'Licence of Yosegi.txt'); Copy-Item "$root\docs\LICENCES.txt" (Join-Path $stage 'Licences.txt') # all of them ask for that
+    [IO.File]::WriteAllText((Join-Path $stage 'Read me.md'), ([IO.File]::ReadAllText("$root\README.md") -replace '(?s)<!-- downloads:begin .*?<!-- downloads:end -->\r?\n', '')) # without the buttons, because whoever reads it there has downloaded it already
     Copy-Item "$root\helper\separate.py", "$root\helper\networks.py", "$root\helper\setup.ps1", "$root\helper\requirements.txt", "$root\helper\requirements-cpu.txt", "$root\helper\requirements-cu126.txt" (Join-Path $stage 'helper')
     & "$PSScriptRoot\sign.ps1" (Join-Path $stage 'Yosegi.exe'), (Join-Path $stage 'Remove Yosegi.exe'); if ($LASTEXITCODE) { throw 'Signing failed' }
 

@@ -10,7 +10,7 @@ if readelf -SW "$program" | grep -q "\.debug_info"; then mkdir -p "$out/../symbo
 
 fill() # folder: everything that belongs to the program
 {
-    mkdir -p "$1/helper"; install -m 755 "$program" "$1/Yosegi"; strip "$1/Yosegi"; install -m 755 "$ff/ffmpeg" "$ff/ffprobe" "$1/"; install -m 644 "$root/LICENSE" "$1/Licence of Yosegi.txt"; install -m 644 "$root/docs/LICENCES.txt" "$1/Licences.txt"; install -m 644 "$ff/Licence of FFmpeg.txt" "$1/"; install -m 644 "$root/README.md" "$1/Read me.md"
+    mkdir -p "$1/helper"; install -m 755 "$program" "$1/Yosegi"; strip "$1/Yosegi"; install -m 755 "$ff/ffmpeg" "$ff/ffprobe" "$1/"; install -m 644 "$root/LICENSE" "$1/Licence of Yosegi.txt"; install -m 644 "$root/docs/LICENCES.txt" "$1/Licences.txt"; install -m 644 "$ff/Licence of FFmpeg.txt" "$1/"; sed '/^<!-- downloads:begin /,/^<!-- downloads:end -->/d' "$root/README.md" > "$1/Read me.md"; chmod 644 "$1/Read me.md" # whoever reads it there has downloaded it already
     for f in separate.py networks.py requirements.txt requirements-cpu.txt requirements-cu126-linux.txt; do install -m 644 "$root/helper/$f" "$1/helper/"; done; install -m 755 "$root/helper/setup.sh" "$1/helper/"
 }
 desktop() # command
