@@ -346,6 +346,31 @@ flowchart TB
 - **Bypassing does not click.** It fades to a copy of the sound with the same delay.
 - **Heavy work happens beforehand.** Changes of speed and pitch, reversal and spectral edits are rendered to files in the cache, which are then mapped into memory for playing.
 
+### One block of sound
+
+This happens some hundred times in a second while a song plays. The sound card gives the time: at 48 kHz and 256 samples it is 5.3 thousandths of a second.
+
+```mermaid
+sequenceDiagram
+    participant W as Window
+    participant S as Session
+    participant E as Engine
+    participant A as Audio thread
+    participant R as Read-ahead
+    W->>S: a fader is moved
+    S->>S: a new project, the old one stays for undo
+    S->>E: a new plan, through one atomic pointer
+    R->>R: keeps the coming seconds in memory
+    loop every block of the sound card
+        A->>E: takes the newest plan
+        A->>A: tracks, then buses, then the master, 128 frames at a time
+        A->>A: delays even out what the effects take
+        A-->>W: levels and spectrum, through atomic values
+    end
+```
+
+Whatever takes long never happens on that thread. Stretching, separating, waveforms, spectrograms and exports run in the background, and their results arrive as finished files.
+
 ### Threads
 
 | Thread | Its work |
