@@ -52,8 +52,12 @@ CoverPicker::CoverPicker (String& p) : path (p)
 }
 void CoverPicker::pick (const String& p) { path = p; refresh(); if (onChange) onChange(); }
 void CoverPicker::refresh() { const File c (path); image = c.existsAsFile() ? juce::ImageFileFormat::loadFrom (c) : juce::Image(); clear.setVisible (path.isNotEmpty()); repaint(); }
-void CoverPicker::resized() { auto c = getLocalBounds(); box = c.removeFromLeft (76); c.removeFromLeft (16); choose.setBounds (c.removeFromTop (28).removeFromLeft (choose.idealWidth() + 6)); c.removeFromTop (6); clear.setBounds (c.removeFromTop (26).removeFromLeft (70)); }
-void CoverPicker::paint (Graphics& g) { g.setColour (col::well); g.fillRect (box); if (image.isValid()) g.drawImage (image, box.toFloat(), juce::RectanglePlacement::fillDestination); else { g.setFont (type()); g.setColour (col::faint); g.drawText ("No cover", box, Just::centred); } }
+void CoverPicker::resized()
+{
+    // The page of an export has less room once its result stands there. Then the picture is smaller, and both buttons stand beside each other.
+    auto c = getLocalBounds(); const bool low = c.getHeight() < 60; box = c.removeFromLeft (std::min (76, c.getHeight())); c.removeFromLeft (16); auto top = c.removeFromTop (28); choose.setBounds (top.removeFromLeft (choose.idealWidth() + 6)); c.removeFromTop (6); top.removeFromLeft (6); clear.setBounds ((low ? top : c.removeFromTop (26)).removeFromLeft (70));
+}
+void CoverPicker::paint (Graphics& g) { g.setColour (col::well); g.fillRect (box); if (image.isValid()) g.drawImage (image, box.toFloat(), juce::RectanglePlacement::fillDestination); else if (box.getWidth() > 60) { g.setFont (type()); g.setColour (col::faint); g.drawText ("No cover", box, Just::centred); } }
 
 void paintDropZone (Graphics& g, juce::Rectangle<int> box, bool over, const String& title, const String& note)
 {
