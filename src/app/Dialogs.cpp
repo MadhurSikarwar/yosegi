@@ -350,18 +350,30 @@ const std::vector<Shortcut>& shortcuts()
 {
     static const std::vector<Shortcut> v { { "Space", "Play or pause, or play the selection" }, { "Shift+Space", "Play on past the selection" }, { "Home", "Go to start" }, { "R", "Record on armed tracks" }, { "[ and ]", "Previous and next take" }, { "L", "Loop the time selection" }, { "K", "Metronome" }, { "T", "Tap tempo" }, { "A", "Compare with the original" }, { "Shift+A", "Compare with the reference song" }, { "S", "Split at the playhead" }, { "Del", "Delete clips, or audio in the selection" }, { "Shift+Del", "Delete and close the gap" }, { "Left, Right", "Nudge clips 10 ms, or move the playhead" }, { "Shift or Ctrl+Left", "Nudge by a beat, or by 1 ms" }, { "Alt+Left, Alt+Right", "Jump to the previous or next stroke or edge" }, { "Shift+Alt+Left, Right", "Select up to there" }, { "Ctrl+L", "Lock or unlock clips" }, { "Ctrl+G, Ctrl+Shift+G", "Group and ungroup clips" }, { "Ctrl+D", "Duplicate clips" }, { "Ctrl+X, Ctrl+C", "Cut and copy sound or clips" }, { "Ctrl+V", "Paste, replacing what is there" }, { "Ctrl+Shift+V", "Paste and make room" }, { "Ctrl+A", "Select all clips" }, { "M", "Add section marker" }, { "B", "Add beat marker" }, { "V, C", "Select tool, split tool" }, { "N", "Snapping on or off" }, { "+ and -", "Zoom in and out" }, { "Ctrl+Up, Ctrl+Down", "Taller or shorter waveforms" }, { "Z", "Zoom to selection" }, { "Shift+Z", "Show everything" }, { "Ctrl+Z, Ctrl+Y", "Undo and redo" }, { "Ctrl+T, Ctrl+B", "Add track, add bus" }, { "Ctrl+Shift+T", "Add instrument" }, { "Q", "Quantise notes" }, { "Ctrl+I", "Import" }, { "Ctrl+N, Ctrl+O", "New project, open project" }, { "Ctrl+S, Ctrl+Shift+S", "Save, save as" }, { "Ctrl+E", "Export" }, { "Esc", "Clear selection" }, { "?", "This list" } }; return v;
 }
+static const std::vector<Shortcut>& mouseMoves()
+{
+    static const std::vector<Shortcut> v { { "Scroll", "Move through tracks" }, { "Shift+scroll", "Move in time" }, { "Ctrl+scroll", "Zoom at the pointer" }, { "Alt+scroll", "Track height" }, { "Drag on a waveform", "Select sound" }, { "Drag a clip's name bar", "Move the clip" }, { "Shift+click", "Stretch the selection" }, { "Double-click volume line", "Add or remove a point" }, { "Drag on the ruler", "Select time" }, { "Alt+drag a clip", "Copy it" }, { "Alt+drag a clip's edge", "Stretch it" }, { "Ctrl+Alt+drag a clip", "Slide the sound inside it" }, { "Shift+drag a control", "Fine adjustment" }, { "Double-click a control", "Reset it" }, { "Middle drag", "Move the view" }, { "Drag on the spectrogram", "Select a region" }, { "Scroll on the spectrogram", "Zoom frequency" }, { "Alt+scroll on it", "Size of the brush" }, { "Scroll on an EQ point", "Change its Q" } }; return v;
+}
 class ShortcutsDialog : public DialogBody
 {
 public:
-    ShortcutsDialog() { title = "Keyboard and mouse"; wantWidth = 780; wantHeight = 34 + 17 * (int) ((shortcuts().size() + 20) / 2); }
+    ShortcutsDialog()
+    {
+        // As wide as the longest line, so that none of them is cut off.
+        for (auto* all : { &shortcuts(), &mouseMoves() }) for (auto& k : *all) { first = std::max (first, textWidth (help::keys (k.keys), type (13, medium)) + 12); second = std::max (second, textWidth (k.what, type()) + 4); }
+        title = "Keyboard and mouse"; wantWidth = 2 * (first + second) + 16; wantHeight = 34 + 17 * (int) ((shortcuts().size() + 20) / 2);
+    }
     void paint (Graphics& g) override
     {
-        static const std::vector<Shortcut> mouse { { "Scroll", "Move through tracks" }, { "Shift+scroll", "Move in time" }, { "Ctrl+scroll", "Zoom at the pointer" }, { "Alt+scroll", "Track height" }, { "Drag on a waveform", "Select sound" }, { "Drag a clip's name bar", "Move the clip" }, { "Shift+click", "Stretch the selection" }, { "Double-click volume line", "Add or remove a point" }, { "Drag on the ruler", "Select time" }, { "Alt+drag a clip", "Copy it" }, { "Alt+drag a clip's edge", "Stretch it" }, { "Ctrl+Alt+drag a clip", "Slide the sound inside it" }, { "Shift+drag a control", "Fine adjustment" }, { "Double-click a control", "Reset it" }, { "Middle drag", "Move the view" }, { "Drag on the spectrogram", "Select a region" }, { "Scroll on the spectrogram", "Zoom frequency" }, { "Alt+scroll on it", "Size of the brush" }, { "Scroll on an EQ point", "Change its Q" } };
+        const auto& mouse = mouseMoves();
         // Keys fill the first column and run on into the second, above the mouse actions.
         auto r = getLocalBounds().withTrimmedTop (12); const auto& keys = shortcuts(); const size_t half = (keys.size() + mouse.size() + 2) / 2; auto left = r.removeFromLeft (r.getWidth() / 2 - 8); r.removeFromLeft (16);
-        auto list = [&g] (juce::Rectangle<int>& a, const std::vector<Shortcut>& v, size_t from, size_t to) { for (size_t i = from; i < std::min (to, v.size()); ++i) { auto q = a.removeFromTop (17); g.setFont (type (13, medium)); g.setColour (col::brass); g.drawText (help::keys (v[i].keys), q.removeFromLeft (150), Just::centredLeft); g.setFont (type()); g.setColour (col::text); g.drawText (v[i].what, q, Just::centredLeft, true); } };
+        auto list = [&g, this] (juce::Rectangle<int>& a, const std::vector<Shortcut>& v, size_t from, size_t to) { for (size_t i = from; i < std::min (to, v.size()); ++i) { auto q = a.removeFromTop (17); g.setFont (type (13, medium)); g.setColour (col::brass); g.drawText (help::keys (v[i].keys), q.removeFromLeft (first), Just::centredLeft); g.setFont (type()); g.setColour (col::text); g.drawText (v[i].what, q, Just::centredLeft, true); } };
         list (left, keys, 0, half); list (r, keys, half, keys.size()); r.removeFromTop (10); list (r, mouse, 0, mouse.size());
     }
+
+private:
+    int first = 0, second = 0; // how wide the keys are, and what they do
 };
 
 /** Which version this is, where its source is, and whose parts and names are in it. The licences of the parts and the owner of the names want that to be seen in the program. */
