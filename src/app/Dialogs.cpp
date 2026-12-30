@@ -254,7 +254,7 @@ class ModelsDialog : public DialogBody
 public:
     explicit ModelsDialog (Session& x) : s (x)
     {
-        title = "Separation models"; wantWidth = 600; wantHeight = 90 + 46 * (int) separationModels().size(); button ("Close", [this] { close(); });
+        title = "Separation models"; wantWidth = 660; wantHeight = 90 + 46 * (int) separationModels().size(); button ("Close", [this] { close(); });
         for (auto& m : separationModels()) { auto* b = buttons.add (new ui::Button ("Download")); b->setTitle (String ("Download ") + m.label); b->onClick = [this, &m] { modelIsHere (m) ? drop (m) : fetch (m); }; addAndMakeVisible (b); said.add (String()); } look();
     }
     void resized() override { for (int i = 0; i < buttons.size(); ++i) buttons[i]->setBounds (row (i).removeFromRight (104).withHeight (28).translated (0, 5)); }
