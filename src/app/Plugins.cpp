@@ -50,7 +50,7 @@ public:
         head.now.rate = sr; plugin->setPlayHead (&head); plugin->setRateAndBufferSizeDetails (sr, kBlock); plugin->prepareToPlay (sr, kBlock); delay = says = std::clamp (plugin->getLatencySamples(), 0, longest = longestDelay (sr)); channels = std::max ({ 2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels() }); space.setSize (channels, kBlock); notes.ensureSize (1 << 14);
         name = plugin->getName(); plugin->addListener (this); Running::get().add (this);
     }
-    ~Hosted() override { Running::get().remove (this); window.reset(); plugin->setPlayHead (nullptr); /* the plugin may outlive this */ if (! usable() || ! guarded ([&] { plugin->removeListener (this); plugin->releaseResources(); plugin.reset(); })) plugin.release(); /* rather lost than touched again */ }
+    ~Hosted() override { Running::get().remove (this); closeWindow(); const bool lost = hidden || ! usable(); if (hidden) window.release(); plugin->setPlayHead (nullptr); /* the plugin may outlive this, and so may its window, but never without it */ if (lost || ! guarded ([&] { plugin->removeListener (this); plugin->releaseResources(); plugin.reset(); })) plugin.release(); /* rather lost than touched again */ }
     bool usable() const override { return ! failed && ! hangs(); }
     bool hangs() const override { const auto t = since.load(); return t != 0 && juce::Time::getMillisecondCounter() - t > 4000; }
     bool state (juce::MemoryBlock& m) override { if (! guarded ([&] { plugin->getStateInformation (m); })) failed = true; return ! failed; }
@@ -59,8 +59,10 @@ public:
     {
         if (! usable() && ! std::exchange (told, true)) news.said.add (name + (failed ? " has crashed and is switched off" : " does not come back, so there is no more sound") + ". Your work is all there. Save the project, then start Yosegi again."); if (odd > 50 && ! std::exchange (toldOdd, true)) news.said.add (name + " gives out values that are no sound. They are silenced."); if (const auto e = edits.load(); e != seen) { seen = e; news.edited |= windowOpen(); }
     }
-    bool showWindow (const String& title) override { if (! usable()) return false; if (window) window->toFront (true); else if (! guarded ([&] { window = std::make_unique<PluginWindow> (title, *plugin, [w = juce::WeakReference<Hosted> (this)] { if (w) w->closeWindow(); }); })) { failed = true; return false; } return true; }
-    void closeWindow() override { window.reset(); } bool windowOpen() const override { return window != nullptr; }
+    bool showWindow (const String& title) override { if (! usable()) return false; if (window) { putAway (false); window->toFront (true); } else if (! guarded ([&] { window = std::make_unique<PluginWindow> (title, *plugin, [w = juce::WeakReference<Hosted> (this)] { if (w) w->closeWindow(); }); })) { failed = true; return false; } return true; }
+    /** Closing it runs the plugin's own code, which often waits for its sound thread. One that has crashed or hangs may never let go of what that waits for, and Yosegi would stand still with it. So the window of such a one is only put out of sight, by the system and without a word to the plugin. */
+    void closeWindow() override { if (const auto t = since.load(); failed || (t != 0 && juce::Time::getMillisecondCounter() - t > 200)) putAway (true); else { window.reset(); hidden = false; } }
+    bool windowOpen() const override { return window != nullptr && ! hidden; }
     /** In a process of its own it says what is; Yosegi hears of that and settles it there. */
     int latency() const override { return ear.load() ? says.load() : delay; }
     bool settle (bool) override { const int d = says; if (failed || d == delay) return false; delay = d; return true; } // nothing holds its sound back here, so one that is shorter counts at once
@@ -83,12 +85,13 @@ public:
     String paramName (int i) const override { auto* p = param (i); return p ? p->getName (60) : String(); }
     double paramValue (int i) const override { auto* p = param (i); return p ? p->getValue() : 0; }
     juce::AudioProcessorParameter* param (int i) const { return plugin->getParameters()[i]; }
+    void putAway (bool away) { if (window && hidden != away) { hidden = away; if (auto* p = window->getPeer()) p->setVisible (! away); } }
     std::unique_ptr<juce::AudioPluginInstance> plugin; std::atomic<bool> failed { false }; String last;
 
 private:
     void audioProcessorParameterChanged (juce::AudioProcessor*, int i, float v) override { ++edits; if (auto* e = ear.load()) e->moved (i, v); }
     void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& c) override { if (c.latencyChanged) says = std::clamp (plugin->getLatencySamples(), 0, longest); if (c.programChanged || c.nonParameterStateChanged) { ++edits; if (auto* e = ear.load()) e->changed(); } }
-    std::atomic<juce::uint32> since { 0 }, /* when it was asked for the block that it is working on */ edits { 0 }; juce::uint32 seen = 0; std::atomic<int> says { 0 }; bool instrument = false, told = false, toldOdd = false; int delay = 0, longest = 0, channels = 2; juce::AudioBuffer<float> space; juce::MidiBuffer notes; SongHead head; std::unique_ptr<PluginWindow> window; JUCE_DECLARE_WEAK_REFERENCEABLE (Hosted)
+    std::atomic<juce::uint32> since { 0 }, /* when it was asked for the block that it is working on */ edits { 0 }; juce::uint32 seen = 0; std::atomic<int> says { 0 }; bool instrument = false, told = false, toldOdd = false, hidden = false; int delay = 0, longest = 0, channels = 2; juce::AudioBuffer<float> space; juce::MidiBuffer notes; SongHead head; std::unique_ptr<PluginWindow> window; JUCE_DECLARE_WEAK_REFERENCEABLE (Hosted)
 };
 } // namespace
 

@@ -48,7 +48,7 @@ static void write (const Song& s, bool offline, const juce::AudioBuffer<float>& 
 
 struct Tester;
 /** One colour, and a click sets the first control to where it was: 0 on the left, 1 on the right. */
-struct Panel : juce::AudioProcessorEditor { explicit Panel (juce::AudioProcessor& p) : AudioProcessorEditor (p) { if (fault ("window")) crash(); setSize (400, 200); } void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff2266cc)); } void mouseDown (const juce::MouseEvent& e) override { if (fault ("deaf")) while (fault ("deaf")) juce::Thread::sleep (20); auto* q = processor.getParameters()[0]; q->beginChangeGesture(); q->setValueNotifyingHost (juce::jlimit (0.f, 1.f, (float) e.x / (float) getWidth())); q->endChangeGesture(); } };
+struct Panel : juce::AudioProcessorEditor { explicit Panel (juce::AudioProcessor& p) : AudioProcessorEditor (p) { if (fault ("window")) crash(); setSize (400, 200); } /* Many wait here for their sound thread, so that it does not use a window that is gone. */ ~Panel() override { const juce::ScopedLock sl (processor.getCallbackLock()); } void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff2266cc)); } void mouseDown (const juce::MouseEvent& e) override { if (fault ("deaf")) while (fault ("deaf")) juce::Thread::sleep (20); auto* q = processor.getParameters()[0]; q->beginChangeGesture(); q->setValueNotifyingHost (juce::jlimit (0.f, 1.f, (float) e.x / (float) getWidth())); q->endChangeGesture(); } };
 
 #if JucePlugin_IsSynth
 constexpr const char* productName = "Test Synth";
