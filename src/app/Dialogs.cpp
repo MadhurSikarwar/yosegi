@@ -343,7 +343,7 @@ public:
     void resized() override { auto r = getLocalBounds().withTrimmedTop (10); note.setBounds (r.removeFromBottom (40)); view.setBounds (r); select.setSize (view.getWidth() - 12, std::max (view.getHeight(), select.getHeight())); }
 
 private:
-    Session& s; juce::Viewport view; juce::AudioDeviceSelectorComponent select; Text note { "ASIO, or Windows Audio in exclusive or low-latency mode, gives the shortest delay for recording. Turn on inputs here to record." };
+    Session& s; juce::Viewport view; juce::AudioDeviceSelectorComponent select; Text note { onWindows ? "ASIO, or Windows Audio in exclusive or low-latency mode, gives the shortest delay for recording. Turn on inputs here to record." : "A smaller buffer gives a shorter delay for recording, and more work for the computer. Turn on inputs here to record." };
 };
 
 const std::vector<Shortcut>& shortcuts()
