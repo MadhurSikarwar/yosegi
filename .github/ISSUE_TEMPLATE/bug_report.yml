@@ -40,11 +40,11 @@ body:
     validations:
       required: true
   - type: input
-    id: windows
+    id: system
     attributes:
-      label: Version of Windows
-      description: Press Windows+R and type winver
-      placeholder: Windows 11 25H2
+      label: Windows or Linux, and which version
+      description: On Windows, press Windows+R and type winver. On Linux, also say whether it is the .deb or the AppImage. The name of the system is in the settings, under About.
+      placeholder: Windows 11 25H2, or Ubuntu 26.04 with the .deb
     validations:
       required: true
   - type: input
@@ -52,7 +52,7 @@ body:
     attributes:
       label: Sound card, and its settings
       description: File, Audio settings. The bottom right of the window shows the rate and the size of the buffer. Only needed when it is about playing or recording.
-      placeholder: Focusrite Scarlett 2i2, ASIO, 48 kHz, 256 samples
+      placeholder: Focusrite Scarlett 2i2, ASIO (or ALSA, JACK), 48 kHz, 256 samples
   - type: input
     id: plugins
     attributes:
