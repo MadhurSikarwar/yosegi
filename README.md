@@ -159,6 +159,7 @@ Plugins: **Add effect, VST3 plugins, Find VST3 plugins** looks through the usual
 | Nothing can be imported or exported | FFmpeg is missing. **File, Set up extras** installs it. If it says that yours cannot be shut off from your other files, let it install its own |
 | No sound | **File, Audio settings** shows the sound card. If it was unplugged, Yosegi says so and goes on when it is back |
 | The sound stutters | Choose a larger buffer in **Audio settings**, 256 or 512 samples. Many plugins in processes of their own need more |
+| On Linux, `Alt` and dragging moves the whole window | The desktop has taken that key, as Linux Mint and Xfce do by default. Choose another one for moving windows in its settings. `Ctrl+D` copies a clip without the mouse |
 | A plugin crashes or does not answer | Its card says so. In the menu of the effect, **Where it runs** gives it a process of its own, so that it cannot take Yosegi with it |
 | A plugin only works in some programs | Keep it **Always inside Yosegi** in the same menu |
 | Yosegi ended in the middle of work | The next start offers the last state, which is at most some seconds old, and names a recording that was cut off |
