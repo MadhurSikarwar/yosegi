@@ -1,16 +1,16 @@
 # Tests by hand
 
-Six tests decide whether v0.1.0 may be published. They need a person and real hardware. The others below are good to know and do not hold it up.
+Six tests matter most. They need a person and real hardware. The owner published 0.1.0 on 31 December 2026 before they were done, so what they find is repaired in 0.1.1. The others below are good to know.
 
 **No test on this page has been done yet.** Tick a box only when you have seen the result yourself.
 
-## Before the release: six tests
+## The six tests
 
 They take about an hour together. Do them in this order, because each one uses what the one before has left.
 
 **You need:** a laptop with Windows 10 or 11, a USB sound card or USB headset with a microphone, a USB stick with nothing on it that matters, a short video from a phone, and for test 14 a computer or at least a Windows account that has never seen Yosegi.
 
-**The installer to test** is `YosegiSetup.exe` from the draft of the release, under [Releases](https://github.com/MadhurSikarwar/yosegi/releases). You have to be signed in to GitHub, because nobody else sees a draft. Without a draft, take the one from the [release rehearsal](RELEASE-READINESS.md#the-installer-to-test).
+**The installer to test** is `YosegiSetup.exe` from the newest [release](https://github.com/MadhurSikarwar/yosegi/releases/latest). For a commit that is not released yet, take the one from the [release rehearsal](RELEASE-READINESS.md#the-installer-to-test).
 
 **Use disposable material only.** Make a new project for these tests, and no recording that you would miss.
 
