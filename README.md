@@ -85,7 +85,7 @@ It was tried on Ubuntu 24.04 and 26.04, Debian 12 and 13, and Linux Mint 22. To 
 
 Yosegi was made for people who film themselves playing an instrument to a backing track, and want a clean mix of both. It works just as well for songs, vocals, drums and podcasts. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio stays on your computer, and Yosegi itself goes online only to download the extras that you ask for. The name comes from *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
 
-**This is the first version of Yosegi.** Computers have tested it a lot, and people hardly at all. Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits). It is made and tested for Windows and Linux. **There is no version for the Mac**: [work on it has ended](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued), because nobody here has one to test on.
+**Yosegi is new.** Computers have tested it a lot, and people hardly at all. Keep copies of recordings that you cannot make again, and read [what is not possible yet](#status-and-known-limits). It is made and tested for Windows and Linux. **There is no version for the Mac**: [work on it has ended](docs/PLATFORM-COMPATIBILITY.md#macos-discontinued), because nobody here has one to test on.
 
 <p align="center">
 <a href="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml"><img src="https://github.com/MadhurSikarwar/yosegi/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -172,7 +172,7 @@ The files and the steps for each system are [at the top of this page](https://gi
 
 ### The installer for Windows
 
-You need Windows 10 or 11 with 64 bits. No administrator rights are needed. The installer also downloads FFmpeg (264 MB), which Yosegi needs to open and save files. When it says **Yosegi is ready**, everything is there.
+You need Windows 10 or 11 with 64 bits. No administrator rights are needed. The installer looks at what is on your computer already, and shows what is here and what has to be downloaded, with its size. FFmpeg (264 MB), which Yosegi needs to open and save files, is downloaded unless there is one that Yosegi can use: complete, without faults that are known, and able to work locked away from your other files. When it says **Yosegi is ready**, everything is there.
 
 It is not signed yet, so Windows shows "Windows protected your PC" and an unknown publisher. The checksum shows that the file is the one that was published. Only a signature could also show who published it. There is no need to switch off Windows Defender or any other protection, and nobody should ask you to.
 
@@ -190,11 +190,11 @@ Do you want to separate songs into voice, drums, bass and the rest? Then tick **
 
 On top of that come 400 MB that all of them need once, or about 3 GB with an NVIDIA card. That takes 3 or 9 GB of room. The window adds it up while you choose. If a model cannot be downloaded, Yosegi is installed all the same, and fetches it when you need it first. **File, Separation models** adds and removes them later. Hand drums and Six stems use models of Demucs, whose makers [have not settled](docs/THIRD-PARTY.md#the-models-of-demucs) whether they may be used commercially. Everything else works without this.
 
-Without a window: `YosegiSetup.exe /quiet /ffmpeg /models scnet,htdemucs_6s`. The names are those in [SEPARATION-MODELS.md](docs/SEPARATION-MODELS.md). It ends with 0 when all is there, with 1 when nothing was installed, and with 3 when Yosegi is installed and a download is missing.
+Without a window: `YosegiSetup.exe /quiet /ffmpeg /models scnet,htdemucs_6s`. The names are those in [SEPARATION-MODELS.md](docs/SEPARATION-MODELS.md). What is here already is not downloaded again. It ends with 0 when all is there, with 1 when nothing was installed, and with 3 when Yosegi is installed and a download is missing.
 
 What is downloaded is used only if it is, to the last bit, the file that Yosegi was tested with.
 
-To update, run the newer installer. To remove Yosegi, use the Windows settings. Your projects, recordings and settings stay in both cases.
+To update, run the newer installer. To remove Yosegi, use the Windows settings. Your projects, recordings and settings stay in both cases. When you remove it, a list shows what was downloaded for it and how large that is, and a tick deletes that as well. Without a window: `"Remove Yosegi.exe" /remove /quiet /downloads`.
 
 ### The files for Linux
 
@@ -614,7 +614,7 @@ Without green tests for exactly that commit, the workflow makes no release. Ever
 
 ## Status and known limits
 
-The version is 0.1.0, the first one.
+The version is 0.1.1. The first one came out on 31 December 2026, and [the changelog](CHANGELOG.md) says what has changed since.
 
 - **Plugins of other makers have hardly been tried.** Those that need a login, a dongle or a large library have not been tried at all. That is why a process of its own for each plugin is off until you switch it on, for all of them or for a single one.
 - **Nothing is signed yet**, so Windows warns about the installer.

@@ -1,6 +1,6 @@
 # Tests by hand
 
-Six tests matter most. They need a person and real hardware. The owner published 0.1.0 on 31 December 2026 before they were done, so what they find is repaired in 0.1.1. The others below are good to know.
+Six tests matter most. They need a person and real hardware. The owner published 0.1.0 and 0.1.1 on 31 December 2026 before they were done, so what they find is repaired in the version after that. Installing 0.1.0 by hand has already shown that some models did not arrive, which 0.1.1 repairs. The others below are good to know.
 
 **No test on this page has been done yet.** Tick a box only when you have seen the result yourself.
 
@@ -34,7 +34,7 @@ What computers have done already, on GitHub for each version, and what is left f
 - [ ] 5. Drag the phone video into the window. Its sound appears on a track. Play it with `Space`. If you ticked the box, right-click the video under Media, choose **Separate into stems...**, and listen to the parts.
 - [ ] 6. `Ctrl+E`, file type **MP3**, **Export...**, and choose the desktop.
 - [ ] 7. Choose **Show in folder**, and play the MP3 in another program.
-- [ ] 8. **File, About Yosegi** says Yosegi 0.1.0. **Licences** opens a text, **Source code** opens the page of the tag `v0.1.0`.
+- [ ] 8. **File, About Yosegi** says Yosegi 0.1.1. **Licences** opens a text, **Source code** opens the page of the tag `v0.1.1`.
 
 **Expected:** everything works without help, without administrator rights, and without a message that you do not understand.
 **Fails when:** it cannot be installed or started, FFmpeg does not come along, Yosegi still wants something set up, the video cannot be imported, or the MP3 does not play or has another length.
