@@ -282,7 +282,7 @@ private:
     void fetch (const SeparationModel& m)
     {
         auto* b = buttons[indexOf (m)]; b->setEnabled (false); tell (m, "Starting..."); auto say_ = [w = SafePointer<ModelsDialog> (this), &m] (const String& t, bool done) { if (! w) return; w->tell (m, t); if (done) { w->buttons[w->indexOf (m)]->setEnabled (true); w->look(); } };
-        s.jobs.start ("Download " + String (m.label), [&m, say_] (const Job& j) { Job mine = j; mine.progress = [&j, say_] (double p, const String& t) { j.update (p, t); if (t.isNotEmpty()) juce::MessageManager::callAsync ([say_, t] { say_ (t, false); }); }; getModel (m, mine); return true; }, [say_] (bool) { say_ ("It is here, and is what its maker gave out.", true); }, Jobs::heavy, [say_] (const String& e) { say_ (e.isEmpty() ? String ("Stopped. The next try goes on from there.") : e, true); });
+        s.jobs.start ("Download " + String (m.label), [&m, say_] (const Job& j) { Job mine = j; mine.progress = [&j, say_] (double p, const String& t) { j.update (p, t); if (t.isNotEmpty()) juce::MessageManager::callAsync ([say_, t] { say_ (t, false); }); }; getModel (m, mine); return true; }, [say_] (bool) { say_ ("It is here, and is what its maker gave out.", true); }, Jobs::heavy, [say_, &x = s] (const String& e) { say_ (e.isEmpty() ? String ("Stopped. The next try goes on from there.") : e, true); if (e.isNotEmpty()) x.say (e, true); /* the line in here is short */ });
     }
 
     Session& s; juce::OwnedArray<ui::Button> buttons; juce::StringArray said; String total;

@@ -293,6 +293,16 @@ class Elsewhere(unittest.TestCase):
         self.assertEqual((code, got), (1, None), said)
         self.assertIn("Check the connection to the internet", said[-1])
 
+    def test_a_server_that_is_not_trusted(self):
+        """The connection is there, so nobody is sent to look at it. A stand-in for curl says what the real one does with a wrong date."""
+        with tempfile.TemporaryDirectory() as d:
+            curl = Path(d) / "curl"
+            curl.write_text("#!/bin/sh\nexit 60\n")
+            curl.chmod(0o755)
+            code, said, got, _ = self.fetch(b"abc", "0" * 64, path=f"{d}:{os.environ['PATH']}")
+        self.assertEqual((code, got), (1, None), said)
+        self.assertRegex(said[-1], r"^This computer does not trust the connection to 127\.0\.0\.1:\d+\. Are its date and time right\?")
+
     def test_no_function_takes_a_name_that_the_rest_needs(self):
         """A shell has one place for all names. So a step that keeps something for itself could change what comes after it."""
         text = self.SHELL.read_text(encoding="utf-8")

@@ -28,15 +28,16 @@ while True:
 }
 get_file() # what it is, address, file, bytes, SHA-256
 {
-    [ -f "$3" ] && [ "$(sum "$3")" = "$5" ] && return; nothing=0
+    [ -f "$3" ] && [ "$(sum "$3")" = "$5" ] && return; nothing=0; distrust=
     while [ "$(size "$3")" != "$4" ] && [ $nothing -lt 3 ]; do
         have=$(size "$3"); [ "$have" -gt "$4" ] && { rm -f "$3"; have=0; }; part_of "$2" "$3" "$have" & loader=$!; shown=
-        while kill -0 $loader 2> /dev/null; do now=$(($(size "$3") / 1000000)); [ "$now" != "$shown" ] && [ "$now" -gt 0 ] && say "Downloading $1, $now of $(($4 / 1000000)) MB"; shown=$now; sleep 0.4 2> /dev/null || sleep 1; done; wait $loader || :
+        while kill -0 $loader 2> /dev/null; do now=$(($(size "$3") / 1000000)); [ "$now" != "$shown" ] && [ "$now" -gt 0 ] && say "Downloading $1, $now of $(($4 / 1000000)) MB"; shown=$now; sleep 0.4 2> /dev/null || sleep 1; done; wait $loader; came=$?
+        if command -v curl > /dev/null; then [ $came = 60 ]; else [ $came = 5 ]; fi && distrust=1 || distrust= # what curl and wget say when they do not believe that the other end is who it says it is
         now=$(size "$3"); [ "$now" = "$4" ] && break; if [ "$now" -gt "$have" ]; then nothing=0; else nothing=$((nothing + 1)); fi
         [ $nothing -lt 3 ] && { if [ "$now" -gt 0 ]; then say "The connection was lost. Going on from there..."; else say "There is no connection. Trying again..."; fi; sleep "${YOSEGI_PAUSE:-3}"; }
     done
     [ "$(sum "$3")" = "$5" ] && return
-    if [ "$(size "$3")" = "$4" ]; then rm -f "$3"; say "What was downloaded is not the $1 that was expected, so it was thrown away. Try again."; else say "$1 could not be downloaded. Check the connection to the internet, then try again. What is there already is kept."; fi; exit 1
+    if [ "$(size "$3")" = "$4" ]; then rm -f "$3"; say "What was downloaded is not the $1 that was expected, so it was thrown away. Try again."; elif [ "$distrust" ]; then say "This computer does not trust the connection to $(printf '%s' "$2" | cut -d/ -f3). Are its date and time right? If so, this network may stand in between."; else say "$1 could not be downloaded. Check the connection to the internet, then try again. What is there already is kept."; fi; exit 1
 }
 # Runs pip and puts in plain words what it says. It says something itself when that is silent for long, because whoever waits for this script gives it up after ten minutes without a word.
 step() # what, program, arguments

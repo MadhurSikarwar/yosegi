@@ -39,14 +39,14 @@ function Invoke-Step([string]$what, [string]$exe, [string[]]$with, [int]$every =
 # Fetches one file and says how far it is. A connection that breaks off goes on from where it was, also the next time somebody tries.
 # curl is part of Windows, but it does not know the proxy that is set there, and some companies do not let it run. When it brings nothing twice in a row, .NET takes over, which does know it. When that brings nothing twice either, it is given up.
 function Get-File([string]$what, [string]$url, [string]$to, [long]$bytes, [string]$proto = '=https', [int]$pause = 3, [string]$curl = "$env:SystemRoot\System32\curl.exe") {
-    $size = { if (Test-Path $to) { (Get-Item $to).Length } else { 0 } }; $script:shown = 0; $nothing = 0; $net = $false
+    $size = { if (Test-Path $to) { (Get-Item $to).Length } else { 0 } }; $script:shown = 0; $script:distrust = $false; $nothing = 0; $net = $false
     $tell = { param($now) $n = [int][math]::Floor($now / 1e6); if ($n -ne $script:shown) { $script:shown = $n; "Downloading $what, $n of $([int][math]::Floor($bytes / 1e6)) MB" } }
     while ($true) {
         $have = & $size; if ($have -gt $bytes) { Remove-Item $to; $have = 0 }; if ($have -eq $bytes) { return }; $p = $null
         if (-not $net) { $p = Start-Process $curl (Get-Quoted @('-sSfL', '--proto', $proto, '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '-C', "$have", '-o', $to, $url)) -NoNewWindow -PassThru -ErrorAction SilentlyContinue; if (-not $p) { $net = $true } }
         if ($p) { $null = $p.Handle; while (-not $p.HasExited) { Start-Sleep -Milliseconds 400; & $tell (& $size) } } else { Copy-Rest $url $to $have ($proto -eq '=https') $tell }
         $now = & $size; if ($now -eq $bytes) { return }; if ($now -gt $have) { $nothing = 0 } else { $nothing++ }; if ($nothing -ge 2) { if ($net) { return }; $net = $true; $nothing = 0 }
-        if ($now -gt 0) { 'The connection was lost. Going on from there...' } else { 'There is no connection. Trying again...' }; Start-Sleep $pause
+        if ($now -gt 0) { 'The connection was lost. Going on from there...' } elseif ($script:distrust) { 'This computer does not trust the connection. Trying again...' } else { 'There is no connection. Trying again...' }; Start-Sleep $pause
     }
 }
 # What is missing of a file, with .NET. It comes back when all is there or the connection ends, and whoever calls it looks at what it has brought.
@@ -58,13 +58,16 @@ function Copy-Rest([string]$url, [string]$to, [long]$have, [bool]$safe, [scriptb
         $r = $q.GetResponse(); if ($safe -and $r.ResponseUri.Scheme -ne 'https') { return }
         $in = $r.GetResponseStream(); $from = [int]$r.StatusCode -eq 206; if (-not $from) { $have = 0 }; $out = [IO.File]::Open($to, $(if ($from) { 'Append' } else { 'Create' }), 'Write', 'Read'); $b = New-Object byte[] 262144 # one that cannot go on from there sends everything again
         while (($n = $in.Read($b, 0, $b.Length)) -gt 0) { $out.Write($b, 0, $n); $have += $n; & $tell $have }
-    } catch { } finally { if ($out) { $out.Dispose() }; if ($r) { $r.Close() } }
+    } catch {
+        # There is a connection, and the computer does not believe that the other end is who it says it is. With a wrong date nobody is believed.
+        $w = $_.Exception; while ($w -and $w -isnot [Net.WebException]) { $w = $w.InnerException }; $script:distrust = [bool]($w -and $w.Status -eq [Net.WebExceptionStatus]::TrustFailure)
+    } finally { if ($out) { $out.Dispose() }; if ($r) { $r.Close() } }
 }
 # The same for a file that is known to the last bit. Any other is thrown away. The script ends here if it cannot be had.
 function Get-Right([string]$what, [string]$url, [string]$to, [long]$bytes, [string]$sha) {
     $right = { (Test-Path $to) -and (Get-FileHash $to -Algorithm $(if ($sha.Length -eq 128) { 'SHA512' } else { 'SHA256' })).Hash -eq $sha }; $whole = { (Test-Path $to) -and (Get-Item $to).Length -eq $bytes }; if (& $right) { return }
     Get-File $what $url $to $bytes; if ((& $whole) -and -not (& $right)) { Remove-Item $to; Get-File $what $url $to $bytes } # whole, but another file: once more from the beginning
-    if (& $right) { return }; if (& $whole) { Remove-Item $to; "What was downloaded is not the $what that was expected, so it was thrown away." } else { "$what could not be downloaded. Check the connection to the internet, then try again. What is there already is kept." }; exit 1
+    if (& $right) { return }; if (& $whole) { Remove-Item $to; "What was downloaded is not the $what that was expected, so it was thrown away." } elseif ($script:distrust) { "This computer does not trust the connection to $(([Uri]$url).Host). Are its date and time right? If so, a virus scanner or this network may stand in between." } else { "$what could not be downloaded. Check the connection to the internet, then try again. What is there already is kept." }; exit 1
 }
 # Two at once, say the installer and Yosegi, would write into the same file. The second one waits here until the first one is done. Returns whether it had to. The turn is over when this script ends, however that happens.
 function Wait-Turn([string]$name, [string]$what, [int]$every = 20000) {
