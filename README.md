@@ -81,6 +81,8 @@ It was tried on Ubuntu 24.04 and 26.04, Debian 12 and 13, and Linux Mint 22. To 
 
 <!-- downloads:end -->
 
+**New here?** The **[user guide](docs/Yosegi-User-Guide.pdf)** (PDF, 72 pages) explains every feature step by step, with pictures, recipes, all effects and their settings, all keys, and an index.
+
 ![A song with six tracks: the timeline above, effects on the right, the mixer below](docs/images/mixer.png)
 
 Yosegi was made for people who film themselves playing an instrument to a backing track, and want a clean mix of both. It works just as well for songs, vocals, drums and podcasts. It is one C++20 program built with [JUCE](https://juce.com), with no browser engine and no server behind it. Your audio stays on your computer, and Yosegi itself goes online only to download the extras that you ask for. The name comes from *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern.
@@ -630,6 +632,7 @@ The version is 0.1.0, the first one. An installer with that number could be down
 
 | Page | What it answers |
 |---|---|
+| [User guide (PDF)](docs/Yosegi-User-Guide.pdf) | How do I use it? Every feature, step by step. `scripts/guide.py` makes it from [the text and pictures](docs/guide) and from the source |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How does it work inside, and why like that? |
 | [PRIVACY.md](docs/PRIVACY.md) | What happens to my recordings, and when does Yosegi go online? |
 | [SECURITY-ARCHITECTURE.md](docs/SECURITY-ARCHITECTURE.md) | What protects whom from what, and what does not? |

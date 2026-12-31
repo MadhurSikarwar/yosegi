@@ -1,0 +1,1099 @@
+The text of the user guide. scripts/guide.py makes docs/Yosegi-User-Guide.pdf from it. Everything before the first chapter is left out.
+
+=== number | name | wood 0 to 7 | anchor | a sentence or two about the chapter
+== Section ; anchor term; term      the terms go into the index
+--- Small heading
+1. A step        - A point        | a | table |  (first row is the head, "|w 20 80" sets the widths)
+!tip Head: text  !care  !know  !try       notes
+@fig name+name share caption        pictures side by side, share of the width in %
+@side name share caption ... @end   a tall picture beside text
+@room tip Head: text                a note that is only used when there is room at the end of the chapter
+@gen ...                            what guide.py reads from the source
+**what stands on the screen**, `keys`, {@anchor} becomes the name of a section and its page
+
+=== - | Find it fast | 1 | find | This guide shows everything that Yosegi can do, step by step. You do not have to read it from the beginning: look up what you want to do, and go to that page.
+== Three ways to find something ; ways Search
+- **Search.** This guide is real text. Press `Ctrl+F` in your PDF reader and type a word, such as *fade* or *limiter*.
+- **Jump.** Every page number in gold is a link. The list of chapters beside the page (bookmarks) opens every section and every effect.
+- **Look it up.** The contents follow on the next pages, and the index at the end has every term from A to Z.
+== How it is written ; howwritten
+Names that stand on the screen look **like this**. Keys look `like this`. A comma between names means one after the other: **File, Export...** is the entry Export in the menu File. On a clip or a file, *right-click* always opens a menu with everything that can be done with it.
+!tip Ask Yosegi itself: Rest the mouse on any button or control, and the line at the bottom of the window says what it is for. The menus explain their entries as well. Both can be switched off in the **File** menu.
+== What do you want to do? ; tasks
+|w 52 48
+| I want to... | Look here |
+| install Yosegi | {@install-windows} |
+| mix my first song from beginning to end | {@first} |
+| bring in a song, or the sound of a video | {@import} |
+| cut, move, fade or copy sound | {@clips} |
+| make a song faster or slower without changing its pitch | {@speed} |
+| move a song or a voice to another key | {@pitch} |
+| find the tempo, or set the number of beats in a bar | {@tempo} |
+| record my voice or instrument | {@recording} |
+| try the same passage many times and keep the best parts | {@takes} |
+| play notes with an instrument | {@notes} |
+| take the voice out of a song, or get only the drums | {@separate} |
+| remove a cough, a squeak or a hum | {@spectrogram} |
+| add echo, reverb or an equaliser | {@effects} |
+| know what a control of an effect does | {@fxref} |
+| let a volume change by itself during the song | {@automation} |
+| make my song as loud as others | {@loudness} |
+| get an MP3, a WAV or a video for YouTube | {@export} |
+| turn many files into another format | {@convert} |
+| know why something does not work | {@trouble} |
+| see all keys on one page | {@keys} |
+
+=== - | Contents | 4 | contents | Every line is a link.
+@contents
+
+=== 1 | Welcome to Yosegi | 0 | welcome | Yosegi records, edits, separates, mixes and masters sound. It is one program that works on your own computer, for Windows and Linux.
+== What it is for ; whatfor Purpose of Yosegi
+Yosegi was made for people who film themselves playing an instrument to a backing track, and want a clean mix of both. It works just as well for songs, singing, drums, podcasts and old recordings that need repair. It works with recorded sound, like a tape machine with a very good memory: you cut it, clean it, balance it, and give it a finished form.
+The name comes from *yosegi*, the Japanese craft of fitting small pieces of different woods into one pattern. That is why every track has a wood of its own.
+|w 24 76
+| You can | With |
+| Bring sound in | Recordings from your sound card, and MP3, WAV, FLAC, AAC, M4A, OGG, Opus, AIFF, WMA and MIDI files. The sound of MP4, MOV, MKV, AVI and WebM videos |
+| Edit | A timeline with many tracks, cuts without clicks, fades, stretching, changes of pitch, and a spectrogram in which single noises can be removed |
+| Take songs apart | Neural networks that separate a song into voice, drums, bass, guitar, piano and the rest |
+| Mix | 22 effects, 24 ready-made chains, buses, sends, automation and your own VST3 plugins |
+| Finish | Meters for loudness and true peaks, a comparison with a finished song, and export to WAV, FLAC, MP3, AAC, Opus or a video |
+== Four promises ; promises Privacy; Original recordings, never changed; Undo
+- **Your recordings are never changed.** Whatever you do happens in the project. The files on your disk stay as they are.
+- **Everything can be taken back.** `Ctrl+Z` goes back step by step, up to 300 steps.
+- **Your sound stays with you.** There is no account, no server and no statistics. Songs are separated on your own computer as well.
+- **Unsaved work is kept.** A recovery copy is written while you work, and offered to you if something goes wrong.
+== What your computer needs ; needs System requirements; Requirements; Graphics card
+|w 26 74
+| Part | What it takes |
+| System | Windows 10 or 11, or Linux (tried on Ubuntu 24.04 and 26.04, Debian 12 and 13, Linux Mint 22, and Fedora). 64 bit, with an Intel or AMD processor |
+| Room on the disk | About 20 MB for Yosegi, and 1 GB while FFmpeg is installed. Songs and stems need more: an hour of stereo takes about 1.4 GB |
+| For separating songs | 3 GB more. With an NVIDIA graphics card 9 GB, and it goes many times faster |
+| Sound card | The one that is built in is enough to begin. For recording, one with its own ASIO driver has the shortest delay |
+| Internet | Only to install, and to fetch what separates songs. After that everything works without it |
+!know Version 0.1.0 is the first one: It has been tested a lot by programs and hardly at all by people. Keep copies of recordings that you cannot make again, and save often.
+@room tip Begin small: Import one song, put two effects on it and export it. Ten minutes like that explain more than any manual, and nothing can break: your files stay as they are.
+
+=== 2 | Installing Yosegi | 5 | install | Installing takes a few minutes and needs no administrator rights. The installer looks at what is on your computer already, and fetches only what is missing.
+== On Windows ; install-windows Installing on Windows; SmartScreen; Unknown publisher; Checksum
+@side setup 47 The installer shows what is here, what is missing and how large it is.
+1. Go to **github.com/MadhurSikarwar/yosegi** and click **Download for Windows**.
+2. If the browser says that the file is not often downloaded, choose **Keep**.
+3. Compare the checksum, as described below. It shows that you have the right file.
+4. Open `YosegiSetup.exe`. The installer is not signed yet, so Windows says that it protected your PC. Choose **More info**, then **Run anyway**.
+5. Look at the list. **is here** means that nothing has to be downloaded for it.
+6. Tick **Also set up separating songs** if you want to take songs apart, and tick the models.
+7. Choose **Install**, and wait for **Yosegi is ready**. Then choose **Open Yosegi**.
+@end
+--- Comparing the checksum
+Open PowerShell, and run this. The long number that it answers has to be the one in the instructions on the download page.
+`Get-FileHash ~\Downloads\YosegiSetup.exe`
+!care Leave your protection on: Nothing here needs Windows Defender or another virus scanner to be switched off, and nobody should ask you to. If the checksum is another one, delete the file.
+== What the installer fetches ; fetches FFmpeg; Models, download; Download sizes
+|w 24 56 20
+| Part | What it is for | Size |
+| FFmpeg | Opens and saves all kinds of files. Needed | 264 MB |
+| Tools | PyTorch and Python, which run the models that separate songs. Only if you tick them | 400 MB, or about 3 GB with an NVIDIA card |
+| Fast | Four stems in the shortest time | 42 MB |
+| High quality | Four stems, clearly cleaner, in ten times the time | 214 MB |
+| Voice | The voice alone, or everything but the voice | 913 MB |
+| Hand drums | A tabla or dholak goes into Drums | 336 MB |
+| Six stems | Also guitar and piano | 55 MB |
+If the connection is lost, the download goes on from where it was. Without a connection, Yosegi is installed all the same. What is missing can come later: with **Try again**, or in Yosegi with **File, Set up extras...** and **File, Separation models...**
+@fig setup-fetching+setup-ready 92 While FFmpeg comes in, and at the end.
+== On Linux ; install-linux Linux; AppImage; Debian; Ubuntu; Fedora
+FFmpeg is inside both files, so there is nothing to download for opening and saving.
+--- Debian, Ubuntu and Linux Mint
+1. Click **Download for Debian / Ubuntu / Mint** on the project page.
+2. Double-click the file and choose **Install**. If nothing happens, run this in a terminal:
+`sudo apt install ~/Downloads/Yosegi-Linux.deb`
+--- Fedora and others
+1. Click **Download for Linux**. There is nothing to install: the file is the program.
+2. Right-click it, choose **Properties**, and allow it to run as a program.
+3. Double-click it. If nothing happens, run this in a terminal:
+`cd ~/Downloads && chmod +x Yosegi-Linux.AppImage && ./Yosegi-Linux.AppImage --appimage-extract-and-run`
+== Updating and removing ; removing Updating; Uninstalling; Removing Yosegi
+@side setup-remove 44 Removing shows what was downloaded.
+**To update**, run the newer installer. It goes over the old version. On Linux, install the newer `.deb` or replace the AppImage. Projects, recordings and settings stay.
+**To remove Yosegi on Windows**, use **Settings, Apps, Installed apps**. The window lists what was downloaded for Yosegi. Tick the box to delete that as well.
+**On Linux**, run `sudo apt remove yosegi`, or delete the AppImage.
+Your projects and recordings are never deleted.
+@end
+@room know For several computers: The installer works without a window as well: YosegiSetup.exe /quiet /ffmpeg /models scnet,htdemucs_6s. It ends with 0 when everything is there, with 1 when nothing was installed, and with 3 when a download is missing.
+@room tip Room for later: If the drive C is nearly full, separate songs later. The tools and models can be set up at any time with File, Set up extras.
+
+=== 3 | The window | 1 | window | Everything is in one window. This chapter names its parts, so that you know where to look when a later chapter speaks of them.
+== The whole window ; thewindow Window; Media list; Timeline; Inspector; Transport; Mixer; Status line
+@window The numbers are explained in the table that follows.
+|w 5 23 72
+| | Part | What it is for |
+| 1 | Bar at the top | File menu, undo, tools, and what can be done with the chosen clip or sound. **Export** is on the right |
+| 2 | Media | All recordings of the project, and the stems made from them |
+| 3 | Track heads | Name, **M** (mute), **S** (solo), **R** (arm for recording), **Auto** (curves) and a menu with three dots |
+| 4 | Timeline | Your song from left to right. Each row is a track with its clips |
+| 5 | Overview | The whole project at a glance. Drag to move, double-click to see everything |
+| 6 | Spectrogram | A picture of all tones. For tracks with notes, the piano roll is here |
+| 7 | Inspector | Three pages: **Effects**, **Track** and **Clip** |
+| 8 | Transport | Play, record, loop, metronome, position, comparison and tempo |
+| 9 | Mixer | A strip with a fader for each track |
+| 10 | Master | Where everything comes together, right before your speakers |
+| 11 | Meters | Tones, width and loudness of the whole mix |
+| 12 | Status line | Explains what is under the mouse, shows work in progress on the left, and the sound card on the right |
+== The bar at the top ; topbar Top bar; Select tool; Split tool; Snap; Follow; Fit; Zoom
+The buttons in the middle change with what you have chosen. For a clip they are **Split**, **Duplicate**, **Crop**, **Align...** and **Find beats**. For a stretch of sound they are these:
+@fig toolbar 78 When sound is selected, the bar shows what can be done with it.
+|w 24 76
+| Button | What it does |
+| Arrow, or `V` | The select tool, for choosing, moving and trimming. This is the usual one |
+| Blade, or `C` | The split tool. It cuts a clip where you click |
+| Snap, or `N` | Clips and cuts jump to the nearest beat, marker or edge. Switch it off to place something freely |
+| Follow | Keeps the place that is playing in view |
+| Fit, or `Shift+Z` | Shows the whole project |
+| Minus and plus | Less or more time in the same room |
+== Moving around ; moving Scrolling; Zooming; Waveform height; Track height
+|w 40 60
+| Do this | To get this |
+| Scroll | Move through the tracks |
+| `Shift` and scroll | Move in time |
+| `Ctrl` and scroll | Zoom at the pointer |
+| `Alt` and scroll | Make all tracks higher or lower |
+| `Ctrl+Up`, `Ctrl+Down` | Draw waveforms taller or shorter. The sound stays the same |
+| Drag with the middle button | Move the view in every direction |
+| Drag a line between two parts of the window | Give one of them more room |
+== The transport ; transport Play; Playhead; Position; Original; Processed; Reference; Clock
+@fig transport 100 From the left: play, go to start, record and its options, loop, metronome, position, comparison and tempo.
+- **Play** or `Space` starts and stops. When sound is selected, only that is played. `Shift+Space` plays on past it.
+- **The large figures** show the position in minutes, seconds and thousandths. The small number beside it is the bar and the beat.
+- **Original, Processed, Reference** switch what you hear: the recordings without effects, your mix, or a finished song for comparison. See {@compare}.
+- **Tempo** and the **beats in a bar** are explained in {@tempo}.
+!know The six petals: The play button lights up one petal after the other while the song runs, in time with the beats of the bar.
+== Working with controls ; controls Controls; Fine adjustment; Resetting a control; Typing a value
+- **Drag** a control to change it. Hold `Shift` while dragging for fine steps.
+- **Scroll** on a fader to move it. On all other controls, hold `Alt` and scroll.
+- **Double-click a control** to set it back to where it was at the beginning.
+- **Double-click a number** to type a value, and press `Enter`.
+- **Right-click a control of an effect** to let it change over time. See {@automation}.
+@room tip More room for the timeline: Drag the line above the mixer down, and the line beside the inspector to the right. Yosegi remembers the size of its window.
+@room know Every control has a name: Screen readers read all buttons, controls and values, and the Tab key goes from one to the next.
+
+=== 4 | Your first song | 2 | first | You have filmed yourself playing to a backing track, and want a clean mix of both. This chapter goes from the empty window to the finished file.
+@fig start 72 The empty window. Drop your files here, or choose **Import files**.
+== Step 1: Bring in the recordings ; first1 First song; Tutorial
+1. Drag the video and the backing track into the window. Each file gets its own track, and the sound is taken out of the video.
+2. Press `Space` to listen. Press `Shift+Z` to see everything.
+3. Press `Ctrl+S` and give the project a name. From now on, press `Ctrl+S` after each step that you like.
+== Step 2: Put both in time ; first2
+1. Click the clip that comes from the video.
+2. Choose **Align...** in the bar at the top.
+3. At **Match to**, choose the backing track, and then **Align**. Yosegi compares what both recordings have in common, and moves the clip.
+4. Listen to the beginning and to the end. If it is not right, move the clip by hand: `Left` and `Right` nudge it by 10 ms, and with `Ctrl` by a thousandth of a second.
+== Step 3: Cut and fade ; first3
+1. Drag the left and right end of a clip to cut off what you do not need.
+2. Drag the upper corners of the clip inwards to fade it in and out.
+3. To take something out of the middle, drag across the waveform and press `Del`.
+== Step 4: Clean it ; first4
+1. Click the clip. Its spectrogram appears under the timeline.
+2. Is there a squeak or a cough? Draw a box around it, and choose **Repair**.
+3. Is there hum or hiss all the time? Choose **Presets, Repair, Clean up a noisy recording** on the right. Select a pause with only the noise in it, and click **Learn from selection**.
+== Step 5: Mix ; first5
+1. Turn both faders in the mixer until your instrument and the backing track belong together. Begin with the backing track at -6 dB.
+2. Click the track of your instrument, and choose a chain under **Presets** on the right, such as **Tabla, Balanced tabla cover** or **Vocals, Lead vocal**.
+3. Press `A` to compare with the original recordings, and `A` again to go back.
+4. Watch the meters. If the red label with clipped samples appears, turn the tracks down.
+5. Click **Master** in the mixer, and choose **Presets, Mastering, Gentle master**.
+== Step 6: Make the finished file ; first6
+1. Press `Ctrl+E`.
+2. Choose a preset: **YouTube video at -14 LUFS** for a video with a picture, or **Share as MP3 320** to send it to somebody.
+3. Fill in the title and the artist, and choose a cover.
+4. Choose **Export...**, and say where the file goes. **Show in folder** opens the place.
+!try Take the instruments apart: Right-click the backing track under **Media**, and choose **Separate into stems...** You can then turn down the drums of the song, to leave room for your own. {@separate}
+@room tip Listen on other speakers: A mix that sounds good on headphones, on a phone and in a car is finished. Go back and change it when one of them disagrees. That is how everybody does it.
+@room know Your recordings are still there: Everything in this chapter happened in the project. The video and the song on your disk are as they were.
+
+=== 5 | Projects and files | 3 | projects | A project remembers what you did with your recordings. The recordings themselves stay where they are.
+== New, open and save ; saving New project; Open project; Save; Save as; Project files; Recent projects
+|w 34 24 42
+| In the File menu | Key | What it does |
+| New project | `Ctrl+N` | Begins with an empty timeline, and asks first whether to save this one |
+| Open project... | `Ctrl+O` | Opens a file that ends in `.yosegi` |
+| Open recent | | The projects that you worked on last |
+| Save | `Ctrl+S` | Saves the project |
+| Save as... | `Ctrl+Shift+S` | Saves it under another name, and leaves the old one as it is |
+A star behind the name at the top means that something is not saved yet. The version before your last save lies beside the project, with the ending `.yosegi.bak`. To go back to it, rename it so that it ends in `.yosegi`.
+== After a crash or a power cut ; recovery Recovery copy; Crash, getting work back; Autosave
+@side recover-dialog 46 The question at the next start.
+While you work, a copy of everything that is not saved is written every few seconds. The line at the bottom right says when that was last.
+If Yosegi ends without saving, the next start asks what to do: **Recover** opens the copy, **Discard** deletes it, and **Decide later** asks again the next time.
+@end
+A recording that was cut off is found again as well.
+== Importing ; import Importing; Drag and drop; Video, sound of; Formats, for import; MIDI, importing
+1. Drag files into the window, or press `Ctrl+I`. You can choose several files at once.
+2. Each file appears under **Media**, and on a track of its own.
+3. To use a recording again, drag it from **Media** onto the timeline, or double-click it. It then begins at the playhead.
+The first recording decides the sample rate of the project. Files with another rate are converted once, when they are imported. Recordings with many channels are mixed down to stereo.
+!know Videos whose sound begins late: Some cameras begin with the sound a moment after the picture. Usually Yosegi lets the sound begin at once. Switch on **File, Preserve source timing when importing** before you import, if you want to put the finished sound back under the video.
+== The Media list ; media Media list, menu; Preview of a file; Reference song; Original audio, copying
+Click the hexagon before a name to hear a recording. A right-click opens this menu:
+|w 38 62
+| Entry | What it does |
+| Add to timeline at playhead | Puts the recording on a track, where the playhead is |
+| Use as reference | Lets you compare your mix with this finished song |
+| Play it from the keyboard | Makes an instrument of it. For recordings of less than two minutes |
+| Separate into stems... | Takes a song apart into voice, drums, bass and the rest |
+| Inspect this file... | Looks for problems, and offers to repair them |
+| Export this file... | Saves this recording or its stems in another format |
+| Copy original audio without re-encoding... | Takes the sound out of a video exactly as it is |
+| Show original in folder | Opens the folder in which the recording lies |
+| Remove from project | Takes it out of this project. The file stays on your disk |
+== Moving a project to another computer ; collect Backing up; Copy recordings next to the project; Moving a project
+1. Save the project.
+2. Choose **File, Copy recordings next to the project**. All recordings that it uses are copied into a folder beside it.
+3. Copy the project and that folder. Both can be opened on Windows and on Linux.
+== When a recording is missing ; missing Missing recordings; Locate a file; Audio missing
+@fig missing 78 Clips stay where they are, and are silent until their recording is found.
+1. Right-click the file under **Media** and choose **Locate this file...**
+2. If several are missing, choose **Search a folder for all missing files...** Yosegi looks through that folder and everything in it.
+@room tip One folder for each song: Put the recordings and the project into one folder before you begin. Then nothing gets lost, and a backup is a copy of that folder.
+@room tip Keep a finished state: Use Save as with a new name, such as Song 2, before you try something bold. The old project stays as it is.
+
+=== 6 | Clips and the timeline | 4 | clips | A clip is a window onto a recording. You can move it, cut it and copy it as often as you like, and pull it open again at any time.
+== Choosing ; choosing Selecting clips; Selecting sound; Time selection; Clear selection
+|w 42 58
+| Do this | To choose this |
+| Click a clip | The clip. When nothing plays, the playhead goes there as well |
+| `Ctrl` or `Shift` and click | Several clips, one after the other |
+| `Ctrl+A` | All clips |
+| Drag across a waveform | A stretch of sound on this track, or on several |
+| Double-click a clip | All of its sound |
+| Drag on the ruler above the timeline | A stretch of time on all tracks |
+| `Shift` and click | Stretch the selection up to there |
+| `Shift+Alt+Left`, `Shift+Alt+Right` | Stretch the selection to the next stroke or edge |
+| `Esc` | Nothing |
+@fig selected 80 A selected stretch of sound. The space bar plays only that.
+== Moving and trimming ; trimming Moving clips; Trimming; Nudging; Sliding the sound; Copying a clip
+@fig locked 66 A clip has a name bar at the top. Drag it there to move it.
+|w 38 62
+| Do this | To get this |
+| Drag the name bar | Move the clip, also to another track |
+| Drag the left or right edge | Trim it. Nothing is lost: pull it open again whenever you like |
+| `Alt` and drag the clip | Copy it |
+| `Alt` and drag an edge | Stretch it: the same sound, faster or slower |
+| `Ctrl+Alt` and drag the clip | Slide the sound inside it. The clip stays where it is |
+| `Left`, `Right` | Nudge the chosen clips by 10 ms |
+| `Shift+Left`, `Shift+Right` | Nudge by a beat |
+| `Ctrl+Left`, `Ctrl+Right` | Nudge by a thousandth of a second |
+!know On Linux: Some desktops keep `Alt` and dragging for moving whole windows. Choose another key for that in the settings of the desktop, or use `Ctrl+D` to copy a clip.
+== Cutting and joining ; cutting Splitting; Cutting; Deleting; Gap, closing; Paste; Duplicate; Crop; Silence, inserting
+|w 32 22 46
+| Command | Key | What it does |
+| Split | `S` | Cuts the chosen clips in two at the playhead |
+| Delete | `Del` | Removes the chosen clips, or the chosen sound, and leaves a gap |
+| Delete and close the gap | `Shift+Del` | What comes after moves up |
+| Cut, copy | `Ctrl+X`, `Ctrl+C` | Remembers sound or clips, to put them somewhere else |
+| Paste | `Ctrl+V` | Puts them at the playhead, in the place of what was there |
+| Paste and make room | `Ctrl+Shift+V` | What comes after moves back |
+| Duplicate | `Ctrl+D` | A copy right behind it |
+| Crop | | Keeps only what lies within the time that you have chosen |
+Three more are in the menu of an empty place on the timeline. They work on **all tracks** in the time that you have chosen on the ruler: **Clear audio in time selection**, **Cut time selection out of all tracks**, and **Insert silence of this length on all tracks**.
+!know No clicks at cuts: Yosegi puts a very short fade at each cut. You can switch that off with **Soften cuts** in the menu of an empty place.
+== Fades and crossfades ; fades Fade in; Fade out; Crossfade; Fade shape
+1. Drag an upper corner of a clip inwards. The further, the longer the fade.
+2. For an exact length, choose the clip and open **Clip** on the right. **Fade in** and **Fade out** are given in milliseconds.
+3. Choose the **Shape**: **Linear** is even, **Equal power** suits a crossing of two sounds, and **Smooth** is the least noticeable.
+@fig crossfade 72 Where two clips on a track overlap, one fades into the next.
+If you do not want that, switch off **Crossfade overlapping clips** in the menu of an empty place on the timeline.
+== The volume line ; volumeline Volume of a clip; Volume line; Louder or quieter, a single place
+@fig volume-line 72 A chosen clip shows its volume as a line. Points make it rise and fall.
+1. Click a clip. A pale line appears across it.
+2. Drag the line up or down to make the whole clip louder or quieter.
+3. Double-click the line to add a point, and drag the point. A double-click on a point removes it.
+4. To change only a stretch, select the sound and choose **Volume** in the bar at the top, for example **-3 dB**.
+!care Auto hides this line: While **Auto** is switched on for a track, its whole row is a curve, and each click adds a point to it. Switch **Auto** off to choose and move clips there.
+== Locking and grouping ; grouping Lock in place; Group, clips; Ungroup
+- **Lock in place**, `Ctrl+L`, keeps a clip from being moved or changed by accident. The same key unlocks it.
+- **Group these clips**, `Ctrl+G`, joins the chosen clips. From then on they are chosen, moved, trimmed, stretched and cut together. That is made for several microphones of one performance, and for the stems of a song. `Ctrl+Shift+G` takes the group apart.
+== Tracks ; tracks Track, adding; Bus, adding; Instrument track; Track menu; Wood of a track; Renaming; Track order
+|w 34 66
+| To do this | Do that |
+| Add a track | `Ctrl+T`, or the plus above the track heads |
+| Add a bus, add an instrument | `Ctrl+B`, `Ctrl+Shift+T` |
+| Rename it | Double-click its name |
+| Move it up or down | Drag its head, or use its menu |
+| Make it higher | Drag the lower edge of its head |
+| Give it another colour | **Track** on the right, **Wood** |
+| Copy it with all clips and effects | **Duplicate** in its menu |
+| Send it somewhere else | **Output** in its menu, or the button under the name in the mixer |
+== Markers ; markers Markers; Section marker; Sync point; Verse and refrain
+- Press `M` to mark a part of the song at the playhead, such as *Verse* or *Refrain*. A double-click on the strip under the ruler does the same.
+- Double-click a marker to rename it, and drag it to move it. A click makes the playhead go there.
+- A right-click on it makes it a **Section**, a **Sync point** or a **Beat**. With **Snap** switched on, clips jump to markers.
+@room tip Work with the keyboard: Click a clip, press Alt+Right to jump to a stroke, S to split, Alt+Right again, S again, and Del. That takes one stroke out in five keys.
+@room tip Repair a wrong note: Select a good one of the same kind, copy it, put the playhead at the beginning of the bad one with Alt+Left, and paste. The short fades at the cuts hide the joint.
+
+=== 7 | Shaping a clip | 5 | clip-panel | Choose a clip and open the page **Clip** on the right. Here is everything that belongs to this one clip: its loudness, its speed and pitch, and the tools that cut it up.
+== The Clip page ; clippage Clip page; Gain; Matching loudness; Loudness of a clip; Reverse
+@side clip-panel 38 The page Clip.
+**Name** and **Starts at** say what the clip is called and when it begins, in seconds. Type a number to place it exactly.
+**Gain** makes this clip louder or quieter, from -48 to +24 dB, before its effects.
+**Match to -18 LUFS** measures the clip and sets its gain, so that it is as loud as others. -18 is a usual level for mixing, **-23** is that of television, and **-14** that of streaming. **Reset** takes gain and volume line back.
+**Cut up** has two tools, which are described below.
+**Fades** are given in milliseconds, with their shape.
+**Reversed**, further down, plays the clip backwards. That is good for a swell before a refrain.
+**Spectral edits** lists all places that you have changed in the spectrogram. Each can be adjusted or removed later.
+@end
+== Speed: faster or slower ; speed Speed; Faster; Slower; Stretching; Tempo of a song, changing; Practising slowly
+@fig stretch 72 Hold Alt and drag an edge. A label shows the new speed and length.
+1. Click the clip, open **Clip**, and find **Speed and pitch**.
+2. Double-click the number at **Speed**, type the new one, and press `Enter`. 100 % is as recorded, and it goes from 25 % to 400 %.
+3. Leave **Keep pitch when speed changes** ticked. Without it, faster is also higher, as with a tape.
+4. **Keep the level when stretching** evens out that stretched sound becomes a little quieter. It is switched on by itself.
+!know From one tempo to another: Divide the tempo that you want by the one that the song has, and multiply by 100. From 95 to 100 BPM, that is 100 / 95 x 100 = 105.26 %.
+--- A whole song that is separated into stems
+All stems need exactly the same speed, or they drift apart. There are two ways:
+- Type the same number for each clip, one after the other.
+- Choose all of them with `Ctrl` and a click, press `Ctrl+G`, hold `Alt` and drag the right edge of one. All that are equally long follow.
+Afterwards, choose a clip and **Find beats**, so that the grid fits the new speed.
+!care The Tempo box does not do that: The number at **Tempo** in the transport moves the grid, the metronome and notes. Recordings keep their speed.
+== Pitch: higher or lower ; pitch Pitch; Semitones; Key of a song, changing; Transposing; Octave; Tuning
+**Pitch** moves a clip by up to 24 semitones in both directions, and its speed stays the same.
+|w 16 34 50
+| Type this | A C becomes | Good for |
+| 1 | C sharp | Moving a song a little, to suit a voice |
+| 2 | D | A whole tone |
+| -1 | B | One lower |
+| 12 or -12 | C, an octave away | A second voice above or below the first |
+| 0.5 | halfway to C sharp | A quarter tone |
+| 0.1 | nearly the same | Tuning to an instrument that cannot be tuned. 0.01 is one cent |
+To move a **whole song** to another key, give the same number to the voice, the bass and all instruments. Drums mostly stay. A tabla is tuned, so it should move as well.
+!tip How far you can go: Up to three semitones sound natural with most recordings. With more, a voice begins to sound like another person.
+== Taking out silence ; silence Remove silence; Silence, removing; Pauses
+@side silence 38 The dark parts on the clip will go.
+1. Choose the clip, and click **Remove silence...**
+2. Turn **Quieter than** until the dark parts on the clip cover only the pauses.
+3. **For at least** says how long a pause has to be. **Keep before** and **Keep after** leave a little room, so that no beginning and no end is cut off.
+4. Tick **Close the gaps** to move the pieces together. Without it, everything stays in time.
+5. The red button says how many seconds will go. Click it.
+You can pull each piece open again later. Nothing is lost.
+@end
+== Splitting at every stroke ; strokes Split at strokes; Strokes; Slicing; Drum hits
+@fig strokes 86 A line at each stroke. Pieces play on as before until you move them.
+1. Choose the clip, and click **Split at strokes...**
+2. Turn **Sensitivity** until there is a line at every stroke that you want, and none in between.
+3. **Shortest** keeps pieces from becoming too short.
+4. Click **Split into**. With **Snap** switched on, you can now move single strokes onto the beat.
+== Lining up two recordings ; align Align; Two microphones; Camera sound; Synchronising
+@side align-dialog 46 Align moves the chosen clip.
+Use this for two microphones, or for the sound of a camera and a good recording of the same moment.
+1. Choose the clip that should move.
+2. Click **Align...** in the bar at the top.
+3. Choose the other recording at **Match to**, and click **Align**.
+@end
+It works best when both recordings have heard the same thing. Otherwise they are matched by their rhythm, which can be a beat early or late. If Yosegi says that the match is weak, check it by ear.
+== Effects on one clip ; clipfx Clip effects; Effects on a clip; Effects on selected sound
+1. Choose a clip, and open **Effects** on the right.
+2. Switch from **Track** to **Clip**. What you add now is heard on this clip only, before the effects of its track.
+3. For a part of a clip, select the sound and choose **Effects...** in the bar at the top. It becomes a clip of its own with its own effects.
+With several clips chosen, **Presets, Use these on every chosen clip** gives all of them the same effects.
+@room tip A telephone voice: Select one line of singing, choose Effects, and add a Parametric EQ with a high-pass at 400 Hz and a low-pass at 3000 Hz.
+@room tip Practise with it: Set a song to 70 % speed, select a difficult passage on the ruler and press L. It repeats at the original pitch until you can play it.
+
+=== 8 | Tempo, beats and bars | 6 | tempo | When Yosegi knows the beat of a song, clips and cuts snap to it, echoes fall in time, and the metronome can count along.
+== Finding the tempo ; findbeats Tempo, finding; Find beats; BPM; Beat detection; Tap tempo
+1. Choose a clip with a clear beat, and click **Find beats** in the bar at the top.
+2. A mark appears for each beat, and the tempo stands in the box beside **Tempo**.
+3. If the players become faster and slower, right-click the clip and choose **Find beats and follow tempo changes** instead.
+**By hand:** press `T` or click **Tap** along with the music. After three taps the tempo appears, and it becomes more exact with each further one. Or type the number into the box.
+!tip When the number looks wrong: Music with a cross-rhythm can fool it. Try another stem of the same song. Twice or half of what you expect is a question of how you count: change the number by hand.
+== Beats in a bar ; bars Time signature; Bar; Beats in a bar; Set beat 1; Tala; Dadra; Teentaal; Waltz
+Yosegi finds beats, but not how many of them make a bar. You set that in the box beside the tempo, from 1 to 32.
+1. Put the playhead at the first beat of a bar, and click **Set beat 1**.
+2. Press `K` for the metronome. The first beat of each bar is higher than the others.
+3. Change the number until the high click always falls on the first beat.
+|w 30 14 56
+| Music | Beats | How to count |
+| Most songs | 4 | 1 2 3 4 |
+| Waltz | 3 | 1 2 3 |
+| Dadra | 6 | 3 and 3. If the tempo counts every second matra, take 3 |
+| Rupak | 7 | 3, 2 and 2 |
+| Keherwa | 8 | 4 and 4, or take 4 |
+| Jhaptal | 10 | 2, 3, 2 and 3 |
+| Ektal | 12 | Six times 2 |
+| Teentaal | 16 | Four times 4 |
+For a tala, **Set beat 1** belongs to the *sam*.
+== Changes of tempo within a song ; tempochanges Tempo changes; Tempo change, adding
+@fig tempo 72 Small flags above the timeline show where another tempo begins.
+1. Set the first tempo.
+2. Right-click an empty place on the timeline where it should change, and choose **Change tempo here**. The change goes to the nearest beat.
+3. Type the new tempo or number of beats. It counts from there on. The box always shows the tempo at the playhead.
+4. Drag a flag to move it. Its menu has **Go to this tempo**, **Remove tempo change** and **Remove all tempo changes**.
+Notes move with the tempo. Recordings do not: see {@speed}.
+== The metronome and snapping ; metronome Metronome; Click; Snapping
+Press `K` to switch the metronome on and off. It is never in the exported file. With **Snap** switched on (`N`), clips, cuts and selections jump to beats, markers and edges. Drag a clip near a beat, and it is pulled there.
+@room tip Mark the parts: Press M at the beginning of each verse and refrain. With the beats and the markers in place, cutting a song shorter is a matter of two cuts and Shift+Del.
+@room know Echoes in time: The Delay effect has a setting Follow tempo. Its echoes then fall on a note value such as an eighth, and move along when the tempo changes.
+
+=== 9 | Recording | 7 | recording | Yosegi records any number of tracks at once, while the others play. Whatever you record is kept as a file of its own.
+== Preparing ; recsetup Recording, preparing; Sound card; Input; Microphone; Headphones
+@side audio-settings 44 File, Audio settings.
+1. Connect the microphone or instrument. Put on headphones, so that the microphone does not hear the song.
+2. Open **File, Audio settings...** and choose your sound card for **Output** and **Input**.
+3. Tick the channels that you need at **Active input channels**.
+4. Choose a small **buffer**, such as 128 or 256 samples, when you want to hear yourself without delay.
+5. Close it with **Done**.
+@end
+== Recording a track ; rectrack Recording a track; Arm; Hear the input; Monitoring; Input level
+1. Press `Ctrl+T` for a new track.
+2. Click **R** on its head. The meter now shows what comes in.
+3. Play as loudly as you will. The meter should stay below the red. If not, turn the input down at the sound card: too loud cannot be repaired well.
+4. To choose another socket, open **Track** on the right, and choose it at **Input**.
+5. **Hear the input** lets you hear yourself with the effects of the track. Only do that with headphones.
+6. Put the playhead where you want to begin, and press `R`. Press `Space` or `R` again to stop.
+@fig recording 100 While it records, the position is red, and each track shows its level.
+The recording appears as a clip. The delay of the sound card is taken out by itself, so that it lies where you played it.
+!know Where recordings go: They are WAV files in the folder **Yosegi Recordings** in your folder for music. They have 32 bits, so nothing is lost between the converter and the file. Yosegi never deletes them.
+== Count-in ; countin Count-in; Recording options
+Click the three dots beside the record button, and choose **Count in one bar** or **Count in two bars**. The metronome counts before the recording begins, in the tempo of the song. Without a tempo it counts at 120 BPM.
+== Recording only one passage ; punchin Punch-in; Repairing a passage; Record only the time selection
+1. Drag across the ruler to choose the passage that was not good.
+2. Choose **Record only the time selection** in the options beside the record button.
+3. Press `R`. The song begins a little before that, so that you can play yourself in. Only the chosen time is recorded.
+== Many attempts, one good result ; takes Takes; Loop recording; Comping; Best parts of several takes
+@fig takes 72 The selected time runs round and round, and every pass becomes a take.
+1. Select the passage on the ruler, and press `L`. The loop is on.
+2. Press `R` and play it as often as you like. Stop when you have had enough.
+3. All attempts lie in one clip. Press `[` and `]` to go through them, or choose one at **Take** on the page **Clip**.
+4. To combine the best parts, split the clip with `S` where one attempt becomes better than the other, and choose a take for each piece.
+5. **Keep only this take** in the menu of the clip removes the others when you are done.
+== Hearing yourself without delay ; latency Latency; Buffer size; ASIO; WASAPI; Delay while recording
+The buffer decides how late you hear yourself. At 48 kHz:
+|w 22 20 58
+| Buffer | One way | Good for |
+| 64 samples | 1.3 ms | Playing through effects, on a quick computer |
+| 128 samples | 2.7 ms | Recording |
+| 256 samples | 5.3 ms | Recording with many effects |
+| 512 samples | 10.7 ms | Mixing |
+| 1024 samples | 21.3 ms | Mixing with many plugins |
+On Windows, **ASIO**, or **Windows Audio** in exclusive or low-latency mode, gives the shortest delay. On Linux, use **JACK**, which PipeWire offers as well.
+@room tip Leave some air: Record with peaks between -18 and -6 dB. There is no need to be close to 0, because the recording is exact enough at every level.
+@room tip Record dry: Add reverb afterwards. A room that was recorded cannot be taken out again, and one that was added can be changed at any time.
+
+=== 10 | Instruments and notes | 2 | notes | Yosegi has two instruments of its own, and plays VST3 instruments. You can play them, record what you play, and write notes with the mouse.
+== Adding an instrument ; addinstrument Instrument, adding; Yosegi synth; Synthesizer; Drum kit
+@side synth 40 The Yosegi synth.
+1. Press `Ctrl+Shift+T`, or choose **Add instrument** with the plus above the tracks.
+2. The Yosegi synth opens with an electric piano. Choose another **Sound**: organ, soft pad, plucked string, bass, lead, bells or a drum kit.
+3. To use the sampler or a VST3 instrument, open the menu with three dots on the instrument, and choose **Use another instrument**.
+4. Play it with a MIDI keyboard, or with the letters of your computer keyboard.
+@end
+All settings of both instruments are listed in {@fxinstruments}.
+== Playing with the letter keys ; letters Letter keys; Computer keyboard as a piano; MIDI keyboard
+1. Click the track, and switch on **Letter keys** in the piano roll.
+2. The keys `A` to `K` are the white keys, and `W` to `U` the black ones. `Z` and `X` go an octave down and up.
+3. Switch it off again afterwards. While it is on, the letters are no shortcuts.
+== Recording what you play ; recordnotes MIDI, recording; Notes, recording
+Click **R** on the head of the instrument's track, press `R`, and play. What you play becomes a clip with notes. A count-in works here as well.
+== The piano roll ; pianoroll Piano roll; Notes, editing; Quantise; Velocity; Swing; Grid
+@fig piano-roll 90 Notes below the timeline: height is pitch, length is time. The bars at the bottom show how hard each is struck.
+Double-click an empty place in the row of an instrument to add a clip for notes. Click the clip, and the piano roll appears.
+|w 40 60
+| Do this | To get this |
+| Double-click an empty place | A new note |
+| Double-click a note | It is removed |
+| Drag a note | Another time or pitch |
+| Drag its left or right end | Another beginning or length |
+| Drag across an empty place, `Shift` and click | Choose several notes |
+| `Up`, `Down` | A semitone up or down. With `Shift` an octave |
+| `Left`, `Right` | One step of the grid. With `Ctrl` a thousandth of a second |
+| Drag a bar at the bottom, or **Loudness** | How hard a note is struck |
+| `Ctrl` and scroll, `Alt` and scroll | Zoom in time, higher rows |
+**Quantise**, or `Q`, moves notes onto the grid. **Grid** chooses the note value, **Strength** how far they move (50 % keeps some of how you played), and **Swing** delays every second note.
+On the page **Clip**, **-12**, **-1**, **+1** and **+12** move all notes of a clip by semitones.
+!tip Loop while you edit: Select a bar on the ruler, press L and Space, and change the notes while it goes round. A click on a key of the piano at the left lets you hear its note.
+== The sampler: any sound as an instrument ; sampler Sampler; Recording as an instrument
+@side sampler 40 The sampler with a drum recording.
+1. Right-click a recording under **Media**, and choose **Play it from the keyboard**. It has to be shorter than two minutes.
+2. Set **Recorded note** to the note that it really is. 60 is the C in the middle of the keyboard.
+3. Choose how it **Plays**: **While held** stops when you let go, **To the end** suits drums, and **Looped** goes round.
+4. Raise **Start** to skip silence at the beginning.
+@end
+== Turning notes into sound ; bounce Turn into audio; Bounce; Export notes as MIDI; MIDI, exporting
+- **Turn into audio** on the page **Clip**, or in the menu of the track, makes a recording of the instrument with its effects. That saves work for the computer. The instrument is muted, so you can still change it.
+- **File, Export notes as MIDI...** saves the notes for other music programs.
+!know Notes follow the tempo: When you change the tempo, clips with notes move to the same beats. A song that is made of instruments can be tried at any speed without a loss.
+@room tip A drone for practice: Add an instrument with the Organ or Soft pad, write one long note, and loop it. A tanpura can be recorded once and played from the sampler, looped, in any key.
+@room tip Double a bass: Write the same notes with the Yosegi synth, sound Bass, quietly under a thin recorded bass. It gives weight to small speakers.
+
+=== 11 | Separating songs | 3 | separate | A neural network takes a finished song apart into voice, drums, bass and more. All of it happens on your own computer.
+== Separating a song step by step ; sepsteps Stems; Separate into stems; Karaoke; Vocals, isolating; Vocals, removing; Drums, isolating
+@side separate-dialog 42 The window for separating.
+1. **Save your project** with `Ctrl+S`.
+2. Right-click the song under **Media**, or a clip on the timeline, and choose **Separate into stems...**
+3. Choose what you want, as described in the table below.
+4. Untick the **stems** that you do not need.
+5. **Run on** shows your graphics card, if there is one that can be used. Otherwise it is the processor.
+6. Leave **Put stems on new tracks and mute the original** ticked.
+7. Click **Separate**. The progress is at the bottom left of the window. You can go on working.
+@end
+When it is done, each stem lies on a track of its own. The original is muted, not deleted. Use **S** to hear one stem alone and **M** to silence it.
+@fig stems 80 The song is muted, and its stems are on tracks of their own.
+!care A fault in version 0.1.0: Clicking from one choice to another in this window can end Yosegi. Save before you open it. It does not happen when you choose the model in the list beside **Another model**: SCNet is Fast, SCNet XL is High quality, Mel-Band RoFormer is Voice, Demucs 4 fine-tuned is Hand drums, and Demucs 4 six-stem is Six stems.
+== Which choice for what ; whichmodel Fast; High quality; Voice; Hand drums; Six stems; Tabla, separating; Dholak
+|w 18 40 42
+| Choice | What you get | Take it when |
+| Fast | Voice, drums, bass, other | You want to try something |
+| High quality | The same, clearly cleaner. Takes ten times longer | The result goes into a finished mix |
+| Voice | The voice, and everything else as one | You want a karaoke version, or only the singing |
+| Hand drums | A tabla or dholak goes into Drums | The song has Indian percussion |
+| Six stems | Also guitar and piano. The piano is the weakest | You need the guitar on its own |
+!know Tabla and dholak: None of the networks was made for them. Fast, High quality and Voice put most of their strokes into **Other**, and Hand drums and Six stems into **Drums**, together with whatever else is there.
+== All models ; models Models; SCNet; Demucs; BS-RoFormer; Mel-Band RoFormer; Separation models
+@gen models
+**File, Separation models...** shows which of them are on your computer, downloads them beforehand, and removes them to free their space. A model that is missing is also fetched when you need it first. The makers of the Demucs models have not settled whether they may be used commercially.
+== Quality, time and heat ; passes Passes; Graphics card, for separating; Time that separating takes
+- **Passes** separates the song two or four times and takes the average. That sounds a little better, and takes two or four times as long.
+- **Drums level** turns the drums of the result down beforehand, to leave room for your own playing.
+- On an NVIDIA card it goes many times faster. As an example: High quality with four passes took 18 minutes for a song of four minutes, on a laptop with a GTX 1660 Ti.
+- A laptop becomes hot, and then slows itself down. Raise its back, and close other heavy programs.
+!tip Is the card working?: The Task Manager of Windows often shows 0 % for this kind of work. Look at the memory of the card instead, or at the progress in Yosegi.
+@room tip Put them back together: All stems at 0 dB sound nearly like the original. So you can change one of them a little, for example the voice by 2 dB, and nobody hears that the song was taken apart.
+@room tip One song, two models: Separate it once with Voice and once with Hand drums. Take the voice from the first and the drums from the second. Each model is good at something else.
+@room know Rights: Separating a song does not make it yours. Ask whoever made it before you publish something with it.
+
+=== 12 | The spectrogram | 1 | spectrogram | A spectrogram shows every tone at every moment. What can be seen can be removed: a squeak, a cough, a ringing phone, a wrong string.
+== Reading the picture ; readspectro Spectrogram, reading; Frequency; Overtones
+@fig spectro 92 Bass is below, treble above, and loud is bright. Here a box lies around a whistle.
+Time runs from left to right, as on the timeline above it. A drum stroke is a bright column, because it has all tones at once. A held note is a bright line, with fainter lines above it: its overtones. Hum is a line that never ends, and hiss a haze over everything.
+== Removing a single sound ; repair Repair; Noise, single; Cough; Squeak; Whistle; Lower a sound; Box; Brush
+1. Click a clip. The switch at the left has to stand on **Clip**.
+2. Drag a **box** around the noise. Scroll over the picture to see less or more of the tones, and `Ctrl` and scroll to see less time.
+3. Click **Loop** to hear the place over and over.
+4. Choose what happens to it:
+|w 20 80
+| Button | What it does |
+| Lower | Makes it as much quieter as the control beside it says. -12 dB is a good beginning |
+| Raise | The same button when the control is above 0. Makes it louder |
+| Repair | Brings it down to the level of the sound just before and after. Best for squeaks, coughs and bumps |
+| Remove | Takes it away altogether |
+@fig brush 92 The brush paints over noises that do not fit into a box.
+For a sound that glides or is oddly shaped, choose **Brush** and paint over it. `Alt` and scroll changes its size.
+!know Nothing is final: All edits are listed on the page **Clip**, under **Spectral edits**. You can change their level or remove them at any time.
+== What the picture shows ; spectrosource Spectrogram source; Live spectrogram
+|w 16 84
+| Switch | What you see |
+| Clip | The chosen clip, before effects. Here you can edit |
+| Track | The chosen track, after its effects. You can edit here too, on tracks with recordings |
+| Master | The whole mix, after mastering |
+| Live | What is playing now |
+== The settings ; spectrosettings FFT size; Hop; Window function; Spectrogram settings; Logarithmic scale
+|w 20 32 48
+| Setting | Choices | When to change it |
+| Scale | Logarithmic, Linear | Logarithmic is like the keys of a piano. Linear shows more of the treble |
+| FFT size | 256 to 16384 | Larger tells tones apart, for hum and held notes. Smaller tells moments apart, for clicks |
+| Hop | Up to 94 % overlap | More is finer, and takes longer |
+| Window | Hann, Hamming, Blackman, Blackman-Harris, Kaiser, Rectangular | Hann suits nearly everything |
+| Channel | Left and right, Left, Right, Side | Side shows what differs between left and right |
+| Level, dB | Darkest and brightest | Raise the darkest when hiss covers the picture |
+| Range, Hz | Lowest and highest | Its menu has ready ranges for bass, voice, drums and air |
+@room tip Find it by ear first: Loop the bar with the noise, close your eyes, and count where it comes. Then look at that place. The eye finds a hundred things in a spectrogram, and only one of them disturbs.
+@room tip Look at the end of notes: Hum and hiss are easiest to see where the music fades. Select such a place, and you know at which tones they lie.
+@room tip Less is more: A noise at -12 dB is mostly covered by the music. Removing it altogether can leave a hole that is easier to hear than the noise was.
+
+=== 13 | Mixing | 0 | mixer | Mixing decides how loud each part is, where it stands from left to right, and which space it is in. The mixer at the bottom has a strip for each track.
+== A strip of the mixer ; strip Fader; Pan; Mute; Solo; Mixer strip; Level meter
+@fig mixer-strips 74 Six tracks, each with its own wood.
+|w 24 76
+| Part | What it does |
+| Round knob | **Pan**: from the left (100 L) over the centre to the right (100 R) |
+| M | **Mute**: silences this track |
+| S | **Solo**: only this track, and others with Solo, are heard |
+| Button below | **Output**: the master, or a bus |
+| Fader | The volume, from silence to +12 dB. The number below it can be typed |
+| Meter | The average is solid, and the peak paler. Orange begins at -6 dB, and red at 0 |
+== Balance in five steps ; balance Balance; Mixing, order of work; Clipping, in the mix
+1. Pull all faders down. Bring up the most important track, mostly the voice or your instrument, until its peaks are near -10 dB.
+2. Add the others one by one, each only as loud as it has to be.
+3. Move tracks that cover each other to different sides with the pan knobs. Bass, kick drum and voice stay in the centre.
+4. If one still covers the other, make room with an equaliser: lower in one what is important in the other.
+5. Watch the meter of the master. When the label **samples clipped** appears, turn all tracks down by the same amount.
+!tip Many tracks at once: Tracks in one **group** move their faders, mutes and solos together. Choose it on the page **Track**, from A to H. Hold `Ctrl` to move only one of them.
+== The Track page ; trackpage Track page; Input gain; Group, tracks
+@side track-panel 36 The page Track.
+**Name** and **Wood** help you to find a track again.
+**Input gain**, from -24 to +24 dB, sets the level before the effects. Compressors and gates react to it.
+**Volume** and **Pan** are the same as in the mixer.
+**Group** links tracks, as described above.
+**Input**, **Arm** and **Hear the input** are for recording.
+**Automation** shows a curve for the volume, the pan or the mute. See {@automation}.
+**Duplicate**, **Export...** and **Delete** work on the whole track.
+@end
+== Buses and sends ; buses Bus; Send; Reverb, shared; Output of a track; Before the fader
+A **bus** is a track that others play into. There are two uses for it.
+@fig bus-strips 46 Two tracks send to one bus.
+--- Changing several tracks together
+1. Click the output button of a drum track, and choose **New bus**.
+2. Choose the same bus as the output of the other drums. One fader now moves all of them, and one compressor holds them together. **Presets, Buses, Bus glue** is made for that.
+--- One room for all
+1. Press `Ctrl+B` for a bus. Choose **Presets, Buses, Hall send** for it.
+2. Each strip now shows a row with the name of the bus. Click it to send this track there.
+3. Turn the small knob beside it, for more or less of the room.
+4. A right-click on the row has **Before the fader**: what is sent then does not follow the fader of the track.
+== Comparing ; compare Reference song; Original, comparing with; Bypass all
+- `A` switches between your mix and the recordings without effects. Is it really better, or only louder?
+- For a **reference**, right-click a finished song that you like under **Media**, and choose **Use as reference**. `Shift+A` switches to it. It is played at the loudness of your mix, so that the comparison is fair.
+- **Bypass all** on the page **Effects** switches the effects of one track off and on.
+== The meters ; meters Loudness; LUFS; True peak; Phase; Stereo image; Mono; Spectrum; Momentary loudness; Integrated loudness
+@fig sound-meters+stereo-image 84 The spectrum on the left. **Image** shows the width instead, on the right.
+|w 22 78
+| Meter | What it says |
+| Spectrum | How loud each part of the tones is, from bass to treble. Pale triangles show what was loudest |
+| Momentary | Loudness of the last 0.4 seconds, in LUFS |
+| Short | Loudness of the last 3 seconds |
+| Integrated | Loudness of everything since you pressed **Reset**. This is the number that streaming services speak of |
+| Peak dBTP | The highest peak, also between the samples. Above 0 it can distort |
+| Phase | From -1 to +1. Near +1, left and right belong together. Below 0, parts disappear in mono |
+| Mono | Lets you listen in mono, as on a phone |
+@room tip Rest your ears: After twenty minutes everything sounds right. Take a break, turn the volume down, and listen again. What disappears first when it is quiet needs a little more level.
+@room tip Mute one track at a time: If the song is better without it, or if you do not notice that it is gone, leave it out. A mix with fewer parts sounds larger.
+@room tip Quiet is honest: Mix at the loudness of a conversation. Bass and treble always seem stronger when it is loud, and the balance is wrong afterwards.
+
+=== 14 | Working with effects | 5 | effects | An effect changes the sound of a track, a clip or the whole mix. You can add as many as you like, change their order, and switch them off to compare.
+== Adding an effect ; addeffect Effect, adding; Effects page; Presets; Chain; Effect order
+@side eq 38 Two effects on a track.
+1. Click a track. To change the whole mix, click **Master** in the mixer.
+2. Open **Effects** on the right, and choose **Add effect**. Each entry says what it is for.
+3. Turn its controls while the song plays.
+4. Click the small hexagon before its name to switch it off and on. Compare often.
+**Presets** has ready-made chains for voices, instruments and the master. A chain takes the place of the effects that are there. They are all listed in {@chains}.
+The sound goes through the effects from top to bottom. **Drag the title** of an effect to move it.
+@end
+== The card of an effect ; effectcard Effect menu; Bypass; Reset values; Hide an effect
+|w 28 72
+| Part | What it does |
+| Hexagon | Switches the effect off and on |
+| Name | Drag it to change the order. Double-click it to fold the controls away. The effect goes on working |
+| Bar beside the name | How much a compressor, limiter or gate is turning down just now |
+| Three dots | Move up, move down, reset values, remove |
+| Control | Drag it, or double-click its number to type. Double-click the control itself to reset it |
+| Gold control | It follows a curve |
+== In which order? ; order Order of effects
+There is no law, but this order works for most tracks:
+|w 8 30 62
+| | Effect | Why there |
+| 1 | Repair: hum, noise, clicks | Before anything else makes the noise louder |
+| 2 | Pitch correction | It needs a clean, dry voice |
+| 3 | Noise gate | Closes the pauses, before the compressor lifts them |
+| 4 | Parametric EQ | Takes away what disturbs |
+| 5 | Compressor, De-esser | Evens out what is left |
+| 6 | Saturation, Clarity | Adds colour |
+| 7 | Chorus, Delay, Reverb | Puts all of it into a room |
+| 8 | Limiter | Only at the end of the master |
+== One effect that listens to another track ; sidechain Sidechain; Listens to; Ducking; Kick and bass
+The **Compressor** and the **Noise gate** have a list **Listens to**. Usually it says **This track**. Choose another one, and the effect reacts to that track instead.
+1. Put a compressor on the bass.
+2. Choose the kick drum at **Listens to**.
+3. Lower the threshold until the bass steps back a little at each kick.
+Music under a speaking voice works in the same way: put the compressor on the music, and let it listen to the voice.
+== The equaliser ; eq Parametric EQ, using; Equaliser; EQ bands; Dynamic EQ; Mid and side; High-pass; Low-pass; Shelf; Bell; Notch
+@side dynamic-eq 38 Band 2 works only on the middle, and only when it gets loud there.
+1. Drag a point: to the side for the tone, up and down for louder and quieter.
+2. **Scroll** on a point to make it wider or narrower.
+3. **Double-click** the curve for a new point, or choose **Add band**. There can be 24.
+4. Choose the type in the list below: **Bell** for a hill or a valley, **Low shelf** and **High shelf** for everything below or above, **High-pass** and **Low-pass** to cut away an end, **Band-pass**, **Band-stop** and **Notch** for special cases.
+5. **Works on** chooses the whole sound, only its middle, only its sides, or one channel.
+6. **Dynamic range** lets a band work only when it is louder there than **Above** says. With 0 it is a usual equaliser.
+@end
+|w 24 76
+| Range | What you hear there |
+| 20 to 60 Hz | Rumble. Cut it with a high-pass on everything but bass and kick drum |
+| 60 to 200 Hz | Warmth and weight. The bayan of a tabla, the bass, the body of a voice |
+| 200 to 500 Hz | Mud, when many instruments share it. Lower it a little on some of them |
+| 500 Hz to 2 kHz | The middle, where most melodies are. Too much sounds like a telephone |
+| 2 to 5 kHz | Clarity, and what makes words understandable. Too much is tiring |
+| 5 to 10 kHz | Strikes, consonants, the edge of the dayan |
+| 10 to 20 kHz | Air and shine. Also hiss |
+!tip Cut narrow, lift wide: To find what disturbs, make a narrow band with +10 dB and move it slowly. Where it sounds worst, lower the band to -4 dB.
+@room tip Turn it until it is too much: Then go back by half. That is quicker than small steps, and shows what the control really does.
+@room tip Add one thing at a time: When you add three effects at once, you cannot tell which of them helped.
+
+=== 15 | All effects and their settings | 5 | fxref | Each of the 22 effects and both instruments, with every setting, its range, where it starts, and what it does. The colour shows the family: tone, loudness, space, repair or instrument.
+== Tone and colour ; fxtone Tone, effects for
+@gen fx:eq
+Its bands go from 20 Hz to 20 kHz and from -24 to +24 dB. High-pass and low-pass cut with 12, 24 or 48 dB per octave. More about them is in {@eq}.
+@fig amp+pitch+room 88 Guitar amp, Pitch correction and Room, as they look in the program.
+@gen fx:bass,clarity,saturation,amp
+== Loudness ; fxdynamics Dynamics, effects for
+@gen fx:compressor,multiband,limiter,gate,deesser,transient
+== Space and movement ; fxspace Space, effects for
+@gen fx:reverb,room,delay,chorus,width
+== Repair, pitch and tools ; fxrepair Repair, effects for
+@gen fx:denoise,hum,declick,declip,pitch,gain
+== Instruments ; fxinstruments Instruments, settings of
+@gen fx:synth,sampler
+@room tip A setting that you cannot find: Search this guide for its name with Ctrl+F. Every setting of every effect is on these pages, with the name that it has on the screen.
+
+=== 16 | Ready-made chains | 1 | chains | A chain is a row of effects that go together, with settings that suit a kind of sound. It is a beginning: every recording needs something else, so listen and adjust.
+== Using a chain ; usechain Presets, for effects; Chain, saving
+@side menu-presets 40 The menu Presets.
+1. Click a track, or **Master** in the mixer.
+2. Choose **Presets**, a group and a chain. It takes the place of the effects that are there. `Ctrl+Z` brings those back.
+3. Set the threshold of the compressors first. They depend on how loud your recording is.
+4. To keep your own settings, choose **Save this chain...** and give them a name. They are then in the same menu, in every project.
+@end
+== All 24 chains ; allchains Tabla, chains for; Voice, chains for; Guitar, chains for; Mastering, chains for; Lead vocal; Tabla clarity; Gentle master; Loud master
+@gen chains
+!know The buses: The chains **Hall send**, **Concert hall send** and **Echo send** let only the room or the echo through. Put them on a bus, and send tracks there. On a normal track, the sound itself would be gone.
+@room tip Set the level first: Chains expect a recording of usual loudness. Choose Match to -18 LUFS on the page Clip before you load one, and its threshold fits from the beginning.
+@room tip Two chains, one track: Load the first one and save it under a name of your own. Then add the effects of the second one by hand. Presets always replace what is there.
+
+=== 17 | Automation | 6 | automation | Automation lets a setting change by itself during the song: a voice that is louder in the refrain, a filter that opens slowly, an echo on a single word.
+== Drawing a curve ; drawcurve Auto; Curve; Volume, changing over time; Automation points
+@fig automation 72 The volume of the song rises between two points.
+1. Click **Auto** on the head of a track. The row now shows the volume as a curve.
+2. Click where the change should begin. A point appears.
+3. Click where it should end, and drag that point up or down.
+4. A right-click on a point has **Delete point**.
+5. Click **Auto** again when you are done. The curve goes on working, and you can choose clips again.
+!care One click, one point: While **Auto** is on, the pointer is a plus on the whole row, and every click adds a point where you click. If the volume jumps for no reason, look here first, and take it back with `Ctrl+Z`.
+== Curves for other settings ; lanes Pan, changing over time; Effect settings, changing over time; Send, changing over time; Remove automation
+- **Pan and mute:** choose them on the page **Track**, under **Automation**.
+- **A setting of an effect:** right-click its control and choose **Automate**. The curve appears on the timeline.
+- **A band of the equaliser:** right-click its frequency, gain or width.
+- **A send:** right-click its knob in the mixer.
+@fig curve-eq 72 The frequency of a band of the equaliser, as a curve.
+Effects on the master keep their settings for the whole song. Put what should change on a track or a bus instead.
+== Recording your movements ; writecurve Automation, recording; Moving controls while playing
+1. Give the setting a curve, as described above.
+2. Play the song, and move the control or the fader. The curve is drawn as you move it.
+3. Play it again. The control moves by itself.
+4. Do it once more where you do not like it. The new movement takes the place of the old one there.
+== Removing curves ; removecurve Clear all curves
+Right-click the control and choose **Remove automation**, or choose **Clear all** on the page **Track** to remove all curves of that track.
+@room tip Ride the voice: Instead of a heavy compressor, play the song and move the fader of the voice with the mouse, a little up at quiet words and a little down at loud ones. It sounds more natural.
+@room tip An echo on one word: Send the voice to a bus with Echo send. Automate the send, and let it rise only at the last word of a line.
+
+=== 18 | VST3 plugins | 3 | plugins | Yosegi works with effects and instruments of other makers in the VST3 format.
+== Finding and using plugins ; findplugins VST3; Plugins, finding; Plugin window
+1. Install the plugin as its maker describes.
+2. Choose **Add effect, VST3 plugins, Find VST3 plugins**. Yosegi looks through the usual folder:
+|w 24 76
+| System | Folder |
+| Windows | C:\Program Files\Common Files\VST3 |
+| Linux | ~/.vst3, /usr/local/lib/vst3 and /usr/lib/vst3 |
+3. The plugins are now in the same menu, sorted by maker. Instruments are in the menu of an instrument track, under **Use another instrument**.
+4. **Open window** on the card shows the plugin's own window with all its settings. They are saved with your project.
+!care Only from makers that you trust: A plugin is a program. It may do whatever you may do on this computer, also when it runs in a process of its own.
+== When a plugin crashes ; plugincrash Plugin crash; Process of its own; Where it runs; Start again
+@side plugin-off 42 A plugin that failed too often is switched off.
+A plugin inside Yosegi can take Yosegi with it. If you do not trust one, let it run in a process of its own: open the menu of its card, and choose **Where it runs, Always in a process of its own**. When it crashes, the song goes on, and the plugin is started again.
+**Add effect, VST3 plugins, Run each in a process of its own** does that for all of them.
+@end
+|w 36 64
+| Entry | When to choose it |
+| Always inside Yosegi | The plugin works well, or only in this way. The least work for the computer |
+| Always in a process of its own | The plugin has crashed before, or you are trying it out |
+| Do not wait for them | The sound stutters with many plugins in processes of their own. Everything is then heard a little later |
+A plugin that ended Yosegi while it was started is left out the next time. Yosegi says so and keeps its settings, and **Find plugins** in that message looks for plugins again. A plugin in a process of its own that failed too often is switched off, and **Start again** on its card gives it another try.
+!know Hardly tried yet: Plugins with a login, a dongle or a very large library have not been tried with this version.
+@room tip Freeze heavy instruments: Turn into audio in the menu of the track makes a recording of a VST3 instrument. After that it costs the computer nothing.
+
+=== 19 | Mastering and export | 7 | export | Mastering is the last touch on the whole mix. Export makes the finished file from it, exactly as you hear it.
+== Mastering in four steps ; mastering Mastering; Master, effects on; Limiter, on the master
+1. Click **Master** in the mixer, and open **Effects**.
+2. Choose **Presets, Mastering, Gentle master**: a compressor that holds the mix together, and a limiter that catches the peaks.
+3. Raise **Drive** of the limiter for more loudness. More than 6 dB begins to flatten the music.
+4. Compare with a reference song with `Shift+A`. {@compare}
+== How loud should it be? ; loudness Loudness target; Streaming, loudness for; YouTube, loudness for; Podcast, loudness for; Television, loudness for
+|w 34 22 22 22
+| For | Loudness | Highest peak | Preset for export |
+| Streaming and YouTube | -14 LUFS | -1 dBTP | Streaming upload, YouTube video |
+| Podcasts | -16 LUFS | -1 dBTP | Podcast |
+| Television | -23 LUFS | -1 dBTP | Broadcast |
+| Loud music | -11 to -9 LUFS | -1 dBTP | Set it by hand |
+Streaming services turn loud songs down. Louder than their target gains nothing, and costs liveliness.
+== The export window ; exportwindow Export; Tags; Cover picture; Artwork; Title and artist; Extra time for reverb; Replacing a file
+@fig export-video 74 Set to a video with a cover picture.
+1. Press `Ctrl+E`, or click **Export** at the top right.
+2. Choose a **Preset**, or set everything yourself:
+|w 25 75
+| Setting | What it does |
+| What to export | **Full mix**, the **Time selection**, or **Separate tracks**: one file for each track that you tick |
+| Extra time | Seconds after the last sound, so that reverb can fade. 2 at the beginning, up to 30 |
+| Set integrated loudness | Brings the whole song to the loudness at **Target** |
+| Peak ceiling | No peak becomes higher than this |
+| Strict peak ceiling | The finished file is measured once more. One with a higher peak is made again, or not written at all |
+| Dither | Hides rounding when bits are taken away. Leave it on |
+| Title, artist, album... | What players show with the song |
+| Choose cover... | A picture. WAV files cannot hold one |
+3. The line at the bottom says how long and how large the file becomes. Click **Export...**
+4. If a file with that name is there, you decide: **Replace**, **Rename new** or **Skip**.
+5. When it is done, the window shows the real loudness and the highest peak of the finished file. **Show in folder** opens the place.
+!know Separate tracks: Each file has the effects, the volume and the pan of its track, but not its buses and not the master.
+== File types ; filetypes WAV; FLAC; MP3; AAC; M4A; Opus; MP4; Bitrate; Bit depth; Sample rate; Variable bitrate
+|w 14 34 24 28
+| Type | Sample rates | Quality | Take it for |
+| WAV | 44.1, 48, 88.2, 96, 192 kHz | 16, 24 or 32 bits | Keeping, further work, a CD |
+| FLAC | 44.1, 48, 88.2, 96, 192 kHz | 16 or 24 bits | The same, in about half the size |
+| MP3 | 44.1, 48 kHz | Up to 320 kbps | Sending to anybody |
+| AAC (M4A) | 44.1, 48, 88.2, 96 kHz | Up to 512 kbps | Phones and Apple devices |
+| Opus | 48 kHz | Up to 512 kbps | The smallest files at good quality |
+| Video (MP4) | 44.1, 48 kHz | Up to 512 kbps | YouTube and other sites, with a still picture |
+A video can have 1920 x 1080, 3840 x 2160, 1080 x 1080 (square) or 1080 x 1920 (vertical) points. **Variable bitrate** uses as much as the sound needs, and **constant bitrate** always the same.
+== All presets for export ; exportpresets Presets, for export
+|w 42 58
+| Preset | What it sets |
+| Master file, WAV 24-bit | Everything as it is, for keeping |
+| Streaming upload, FLAC at -14 LUFS | 24 bits, peaks up to -1 dBTP |
+| YouTube video at -14 LUFS | MP4 with AAC at 320 kbps and 48 kHz |
+| Podcast, MP3 192 at -16 LUFS | 44.1 kHz, constant bitrate |
+| Share as MP3 320 | 44.1 kHz, loudness as in your mix |
+| Broadcast, WAV at -23 LUFS | 24 bits, 48 kHz |
+| Small file, Opus 128 | Variable bitrate, 48 kHz |
+**Save as preset** keeps your own settings beside them.
+@room tip Always keep a WAV: Export a master file with 24 bits, also when you only need an MP3 today. Every compressed file should be made from that one, and never from another compressed file.
+@room tip Listen to the finished file: From beginning to end, once, before you send it. It is the only way to be sure.
+
+=== 20 | Converting and inspecting files | 4 | convert | Two tools that work without a project: one turns many files into another format, and the other looks for problems and repairs them.
+== Converting many files ; convertsteps Convert files; Converting; Batch; File size, limiting; Folder, converting
+@fig convert-settings 88 The settings of the converter. **Keep** leaves tags and pictures as they are.
+1. Choose **File, Convert files...**
+2. Drag files or whole folders into the window. The folders inside are kept.
+3. Choose the **Format**. **Same as the file** leaves the sample rate and the channels as they are.
+4. If you like, tick **Set integrated loudness**, so that all files become equally loud, or **Limit the size of each file**, for example to 10 MB for an e-mail. The bitrate is then worked out for you.
+5. At **Tags** and **Artwork**, choose **Keep**, **Change** or **Remove**.
+6. Choose a folder at **Save in**, and click **Convert**.
+Three files are worked on at a time. Each can be paused, stopped and tried again. A broken file says what is wrong with it and holds up no other. You can close the window: the work goes on.
+!know Copied, not compressed again: With **Copy sound that would not change**, files that already are what you ask for keep their sound exactly. Only tags and picture follow your choice.
+== Inspecting and repairing a file ; inspect Inspect a file; Audio inspector; Clipped peaks; Clicks, removing; Off centre; Repaired copy
+@fig inspect-damaged 78 An old recording with five problems, and what can be done about each.
+1. Choose **File, Inspect a file...** and drop a file into the window. It is only read.
+2. Look at the list. Red problems should be repaired, and hollow ones are up to you.
+3. **Hear it** plays the place. **Original** and **Repaired** let you compare.
+4. Tick what should be repaired, and choose **Save repaired copy...** The old file stays as it is.
+|w 38 62
+| What it finds | What it can do |
+| Peaks are cut off | Rebuild the peaks. The file gets quieter, because they need room |
+| Clicks or crackle | Remove the clicks |
+| The wave is off centre | Centre it |
+| Peaks are above your ceiling | Turn it down to fit |
+| Silence at the start or the end | Cut it |
+| One channel is silent | Play the other one on both sides |
+| Left and right work against each other | Turn one side over |
+| Both channels are the same, or no sound at all | It tells you, and there is nothing to repair |
+@room tip Before you send a master: Inspect the finished file. If the list says that nothing is wrong with this file, it is ready.
+@room know Surround sound: It stays surround when you convert, except in MP3 files or when you set a loudness. More than eight channels fit only into WAV files.
+
+=== 21 | Settings, storage and privacy | 2 | settings | What Yosegi keeps on your computer, how to get room back, and when it goes online.
+== Audio settings ; audiosettings Audio settings; Output device; Exclusive mode; JACK; ALSA; PipeWire
+**File, Audio settings...** has the sound card, its channels, the sample rate and the buffer.
+|w 34 66
+| Kind of device | When to choose it |
+| Windows Audio | Always works, together with other programs |
+| Windows Audio (Exclusive Mode) | A shorter delay. Other programs are silent meanwhile |
+| Windows Audio (Low Latency Mode) | A shorter delay, together with other programs |
+| ASIO | The shortest delay, if your sound card has its own driver |
+| ALSA, JACK | On Linux. PipeWire and PulseAudio offer both |
+When a sound card is unplugged, Yosegi says so, and goes on when it is back.
+== Extras ; extras Set up extras; FFmpeg, updating; PyTorch
+@side extras 44 File, Set up extras.
+**FFmpeg** opens and saves files. Without it, nothing can be imported or exported.
+**Vocal and instrument separation** are the tools that run the models.
+**Install** fetches what is missing, and **Update** puts the version that Yosegi is tested with in the place of an older one. You can go on working meanwhile.
+@end
+== Stored sounds ; stored Stored sounds; Cache; Disk space; Room on the disk, getting back
+@side stored 44 File, Stored sounds.
+Yosegi plays from copies of your recordings that it can read quickly. Stems and changed clips are kept as well, so that they are there at once the next time.
+**Remove copies** deletes what can be made again. **Check all** reads everything once, and repairs what is damaged. The oldest stems go by themselves when there are more than 20 GB.
+Your own recordings are never touched.
+@end
+== Where everything lies ; folders Folders; Where files are stored; Settings, where they are
+|w 40 60
+| Place | What is there |
+| Music, Yosegi Recordings | What you have recorded. Yours, and never deleted |
+| Where you save | Projects, the version before (`.bak`), and exports |
+| `.yosegi` in your user folder | Settings, recovery copies, stored sounds, and what was downloaded |
+== When Yosegi goes online ; online Internet, when it is used; Offline; Data protection
+Only for these, and only when you start them: the installer fetches FFmpeg, **Set up extras** fetches the tools, and a model for separating songs is fetched the first time. **Source code** and **Licences** open your browser. There is no check for updates. Everything else works without a connection.
+A project contains the full paths of its recordings, so whoever you give it to can read the names of your folders. An exported file does not.
+@room tip Encrypt the drive: Recordings on a laptop are as safe as the laptop. Device encryption or BitLocker on Windows, and LUKS on Linux, protect all of them at once.
+@room know Fewer explanations: Once you know your way around, switch off Explain what is under the mouse and Explain entries of menus in the File menu. Menus then become shorter.
+
+=== 22 | Recipes | 1 | recipes | Complete instructions for things that people often want to do. Each one uses only what this version can do.
+== A karaoke version of a song ; r-karaoke Karaoke version; Minus-one
+1. Import the song, right-click it under **Media**, and choose **Separate into stems...**
+2. Choose **Voice**, and then **Separate**.
+3. Click **M** on the track **Vocals**. To leave a trace of the voice as a guide, turn its fader to -20 dB instead.
+4. Export the mix with `Ctrl+E`.
+== Playing tabla to a song without its drums ; r-tabla Tabla cover; Playing along
+1. Separate the song with **Hand drums** if it has a tabla or dholak, or with **High quality** if it has a drum kit.
+2. Mute the track **Drums**, or turn it down by 10 dB to keep some of the feeling.
+3. Find the beats with one of the other stems, and set the beats in a bar. {@bars}
+4. Record your tabla on a new track. {@rectrack}
+5. Choose **Presets, Tabla, Balanced tabla cover** for it, and adjust the compressor.
+6. Send it to a bus with **Hall send**, together with the voice, so that both are in one room.
+== Practising slowly ; r-practice Practice; Loop
+1. Click the clip, and set its **Speed** to 70 %. The pitch stays.
+2. Drag across the ruler to choose the difficult passage, and press `L`.
+3. Raise the speed by 5 % when it goes well.
+== A second voice ; r-harmony Harmony; Doubling a voice; Second voice
+1. Choose the track with the voice. On the page **Track**, choose **Duplicate**.
+2. Set the **Pitch** of the copied clip to -12 for a deep voice, or 12 for a high one.
+3. Turn the copy down until you hardly notice it, and miss it when it is muted. -12 to -18 dB is usual.
+4. To make a voice only thicker, use 0.08 instead of 12, and move the copy 15 ms to the right.
+== Music that steps back when somebody speaks ; r-ducking Podcast, music under; Voice over music
+1. Put the voice and the music on two tracks.
+2. Add a **Compressor** to the music, and choose the voice at **Listens to**.
+3. Set the ratio to 4:1, the attack to 20 ms, and the release to 400 ms.
+4. Lower the threshold until the music is about 8 dB quieter while somebody speaks. The bar beside the name of the effect shows it.
+== Cleaning a noisy recording ; r-clean Hiss; Hum; Noise reduction, using; Old recordings
+1. Choose the track, and **Presets, Repair, Clean up a noisy recording**.
+2. Select a pause in which only the noise can be heard, at least half a second long.
+3. Click **Learn from selection** on the card **Noise reduction**.
+4. Raise **Reduction** until the noise no longer disturbs. 10 to 15 dB sounds natural.
+5. For hum, set **Mains** of the **Hum remover** to 50 Hz, or to 60 Hz in North America.
+For crackle and cut off peaks, begin with **Rescue a damaged recording** instead.
+== Many microphones, one drum kit ; r-drums Drum kit; Microphones, several
+1. Import or record all microphones, and choose all their clips with `Ctrl+A`.
+2. Press `Ctrl+G`. Every cut now goes through all of them.
+3. If two microphones sound thin together, add **Gain** to one of them, and switch on **Invert polarity**.
+4. Send all of them to a new bus, and choose **Presets, Buses, Bus glue** for it.
+== The good sound back under the video ; r-video Video, putting sound back
+1. Switch on **File, Preserve source timing when importing**.
+2. Import the video, and clean and mix its sound. Do not move or trim the clip.
+3. Export the full mix as WAV with 48 kHz.
+4. In your video program, put the WAV file at the very beginning under the picture, and mute the old sound.
+== A podcast ; r-podcast Podcast; Speech
+1. Record each person on a track of their own.
+2. Choose **Match to -18 LUFS** for each clip, so that all are equally loud.
+3. Choose **Presets, Vocals, Spoken voice** for each track.
+4. Use **Remove silence...** with **Close the gaps** on long pauses. For several people, cut the time out of all tracks instead.
+5. Export with the preset **Podcast, MP3 192 at -16 LUFS**.
+== A song in another key ; r-key Changing the key
+1. Separate the song into stems, or use it as it is.
+2. Give the same **Pitch** to all clips that have notes, for example -2.
+3. If it sounds blurred, do it with the stems. Each one alone survives the change better than the whole song.
+== An echo that swings with the song ; r-echo Echo in time
+1. Find the beats of the song first.
+2. Add a **Delay** to the voice or guitar, and choose **1/8 dotted** at **Follow tempo**.
+3. Choose **Ping-pong**, so that the echoes go from side to side.
+4. Set **Mix** to 15 %, and take the bass out of the echoes with **Low cut** at 300 Hz.
+== A backing track that is too loud ; r-headroom Headroom; Distortion, avoiding; Mix too loud
+1. Look at **Peak dBTP** at the bottom right. Above 0, the mix distorts.
+2. Choose all tracks as one group on the page **Track**, and pull one fader down by that number and 6 dB more.
+3. Click **Reset** beside the meters, and play the loudest part again.
+4. Add **Presets, Mastering, Gentle master** to the master. The limiter catches what is left.
+@room tip Write your own recipe: When a chain works for your instrument and your room, choose Save this chain. The next song begins where this one ended.
+@room tip One change, one save: Save as with a new number before a big step. Three versions of a mix, heard the next morning, are worth more than an evening of doubt.
+
+=== 23 | When something goes wrong | 7 | trouble | Look for what you see. Most problems have a simple reason.
+== Sound and playing ; t-sound No sound; Stuttering; Crackling while playing; Distortion
+|w 36 64
+| What you see or hear | What helps |
+| No sound | Look at **File, Audio settings...** Is it the right device? Is a track on **S** (solo), or the track on **M** (mute)? Does the switch stand on **Processed**? |
+| Everything sounds as without effects | The switch in the transport stands on **Original**. Press `A` |
+| Another song plays | The switch stands on **Reference**. Press `Shift+A` |
+| The sound stutters | Choose a larger buffer in **Audio settings**, 256 or 512 samples. Close other programs. Many plugins in processes of their own need more |
+| It distorts, and a red label says that samples clipped | The mix is too loud. {@r-headroom} |
+| I hear myself twice | Switch off **Hear the input**, or the direct sound at your sound card |
+| It howls | The microphone hears the speakers. Use headphones |
+== Editing ; t-edit Plus sign as pointer; Volume jumps; Clip cannot be moved
+|w 36 64
+| What you see | What helps |
+| The pointer is a plus, and every click changes the volume | **Auto** is switched on for this track. Click it. {@drawcurve} |
+| A clip cannot be moved | It is locked. `Ctrl+L` unlocks it |
+| Several clips move when I move one | They are a group. `Ctrl+Shift+G` takes it apart |
+| Clips jump to places that I do not want | Switch off **Snap** with `N` |
+| Letters do nothing, or play notes | **Letter keys** is switched on in the piano roll |
+| Typing the tempo does not make the song faster | It only moves the grid. Change the **Speed** of the clip. {@speed} |
+| Something disappeared | Press `Ctrl+Z` until it is back |
+== Files ; t-files Import does not work; Certificate; Project does not open
+|w 36 64
+| What you see | What helps |
+| Nothing can be imported or exported | FFmpeg is missing. **File, Set up extras...** installs it |
+| It says that FFmpeg cannot be shut off from other files | Let Yosegi install its own, with the same window |
+| "Audio missing" on a clip | Right-click the file under **Media**, then **Locate this file...** |
+| "lies too deep" | Windows opens files with up to 259 letters in their path. Move it nearer to the drive |
+| A project does not open, or is not what it was | The version before is beside it, with the ending `.yosegi.bak` |
+| Yosegi ended in the middle of work | Start it again. It offers the last state |
+| A download says that the connection is not trusted | Are the date and the time of the computer right? If so, a virus scanner or the network may stand in between |
+| Little room on the drive | **File, Stored sounds..., Remove copies** |
+== Separating songs ; t-separate Separation does not work; Yosegi closes while choosing a model
+|w 36 64
+| What you see | What helps |
+| **Separate** is grey | The tools are not there yet. Choose **Set it up** in the same window |
+| Yosegi closes when I click another choice | A fault in version 0.1.0. Choose the model in the list beside **Another model** |
+| No progress can be seen | It is at the bottom left of the window, with a cross to stop it |
+| It takes very long | It runs on the processor, or the laptop is hot. Choose **Fast**, and 1 pass |
+| The tabla is in **Other** | Choose **Hand drums** |
+== On Linux ; t-linux Alt key on Linux; FUSE
+|w 36 64
+| What you see | What helps |
+| The AppImage does nothing | Allow it to run as a program under **Properties**. If that does not help, start it in a terminal with `--appimage-extract-and-run` |
+| `Alt` and dragging moves the whole window | The desktop has taken that key. Choose another one there |
+| Short buffers stutter | The desktop has to let programs for sound go first, with `rtkit` or the group `audio`. Most do |
+== Asking for help ; t-report Reporting a fault; Help; Bug
+1. Look at **File, About Yosegi** for your version.
+2. Go to **github.com/MadhurSikarwar/yosegi**, and choose **Issues**, **New issue**.
+3. Say what you did, what you expected, and what happened instead. Your system and the sound card help, and pictures too.
+4. Do not attach recordings that are not yours to share. Everything there is public.
+@room tip Switch it off and on: Press Bypass all on each track, one after the other. The track where the problem disappears has the effect that causes it.
+@room know Known limits: Paths with more than 259 letters cannot be opened on Windows, very short buffers do not suit every computer, and plugins of other makers have hardly been tried.
+
+=== 24 | Keyboard and mouse | 6 | keys | All keys on one page. In Yosegi, press `?` to see them.
+== Keys ; allkeys Keyboard shortcuts; Shortcuts; Keys
+@gen keys
+== Mouse ; allmouse Mouse moves
+@gen mouse
+!know Letters are shortcuts: When Yosegi is in front, each letter does something at once. `S` cuts, and `R` records. Click into another program before you type there.
+
+=== 25 | Every command explained | 0 | commands | What each button, menu entry and setting does, in the words that the program itself uses. The settings of the effects are in chapter 15.
+== All commands ; allcommands Commands; Menu entries; Buttons
+@gen commands
+
+=== 26 | Words | 4 | words | The words of sound engineers, in plain language.
+== Glossary ; glossary Glossary
+|w 22 78
+| Word | What it means |
+| Attack | How quickly an effect reacts, or how a note begins |
+| Bit depth | How finely loudness is stored. 16 bits suit a CD, 24 are for work |
+| BPM | Beats per minute: the tempo |
+| Buffer | The small piece of sound that the computer prepares at a time. Small means less delay and more work |
+| Bus | A track that other tracks play into |
+| Clip | A window onto a recording, on the timeline |
+| Clipping | Peaks that are cut off because the sound is too loud. It is heard as distortion |
+| Compressor | Turns loud moments down, so that everything becomes more even |
+| dB | Decibel, the measure of loudness. 6 dB less is about half the voltage, and 10 dB less sounds half as loud |
+| dBTP | Decibels of the true peak, which is measured between the samples as well |
+| Dither | A very soft noise that hides rounding |
+| Dry and wet | The sound without and with an effect |
+| Equaliser | Makes chosen tones louder or quieter |
+| Frequency | How high a tone is, in hertz (Hz). An A of a tuning fork has 440 |
+| Headroom | The distance between the loudest peak and the limit |
+| Latency | The delay between playing and hearing |
+| Limiter | A wall that no peak gets over |
+| LUFS | Loudness as the ear hears it. Closer to 0 is louder |
+| Matra | A beat of an Indian rhythm cycle |
+| Mid and side | The middle of a stereo sound, and what differs between left and right |
+| MIDI | Notes and controls, but no sound |
+| Mono, stereo | One channel, or two |
+| Octave | Twelve semitones. The same note, higher or lower |
+| Pan | Where a sound is heard, from left to right |
+| Phase | Whether two waves work together or against each other |
+| Release | How quickly an effect lets go |
+| Sam | The first beat of an Indian rhythm cycle |
+| Sample rate | How many times per second the sound is measured. 48 kHz is 48,000 times |
+| Semitone | The step from one key of a piano to the next |
+| Send | A copy of a track that goes to a bus |
+| Sidechain | An effect on one track that listens to another |
+| Stem | One part of a song on its own, such as the voice |
+| Take | One attempt of a recording |
+| Tala | An Indian rhythm cycle, such as Teentaal with 16 matras |
+| Threshold | The level at which an effect begins to work |
+| Transient | The short, sharp beginning of a sound |
+| VST3 | A format for effects and instruments of other makers |
+
+=== - | Index | 5 | index | Every number is a link.
+@index
+== About this guide ; aboutguide About this guide; Licence; Copyright
+This guide belongs to the version that stands at the bottom of each page. The effects with their ranges, the chains, the keys, the models and the list of commands are read from the program itself, and all pictures show the real program.
+Yosegi is free software under the GNU Affero General Public License, version 3 (AGPL-3.0-only). You may use it, change it and pass it on, and whoever passes it on has to offer its source under the same licence. The licence covers the program, and not the recordings, projects and exports that you make with it.
+It is made with JUCE, and works together with FFmpeg and with networks that other people have trained. All of them have licences of their own. **File, About Yosegi, Licences** opens the list, and the project page has the source of everything.
+Have you found a mistake, or something that nobody can understand? Please report it: {@t-report}.
