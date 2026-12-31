@@ -35,7 +35,7 @@ gpg --armor --export "Yosegi" > yosegi.asc     # for everybody, into the reposit
 
 **Files for reading a crash** (`symbols-Windows`, `symbols-Linux`) are kept for 90 days with the run, and are in no package. For a release that people have, download them once and keep them.
 
-**It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*` or `release-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those three have never run, because they need a tag, and a service for the first one.
+**It is tried out before it is needed.** When one of its own files changes on a branch `hardening-*` or `release-*`, or when it is started by hand, everything runs but signing, attesting and the draft. Those need a tag. Attesting and the draft have run for `v0.1.0`. Signing has never run, because it needs a service as well.
 
 Without GitHub it goes like this: `scripts\package.ps1` builds `YosegiSetup.exe`, `YosegiSetup.exe.sha256` and `YosegiSetup.provenance.json`. From the same programs it always makes the same file: the archive has a fixed order and fixed dates. `scripts\verify.ps1 YosegiSetup.exe` checks all of it, see below. As long as there is no certificate it needs `-Unsigned`, and says for each program that it is not signed.
 
@@ -58,7 +58,7 @@ Nobody but the owner can download from a draft. So the README on `main` has no b
 - After publishing, `main` is one commit further than on your computer: `git pull` before you go on. That commit starts no other checks, because GitHub starts none for what a workflow pushes. It changes nothing that is built: the copy of the README in the packages has no buttons.
 - If the buttons do not come, open the workflow **Downloads** and choose **Run workflow**. It does the same.
 - GitHub takes the workflow from the commit of the tag. A version that must not be offered any more, for example because of a fault in its installer, goes into `WITHDRAWN` in the script.
-- **What was never seen:** the whole way at GitHub, because nothing has been published yet. It was tried with a small GitHub and a repository that are made up (`tests/helper/test_downloads.py`).
+- **What was seen:** 0.1.0 was published on 31 December 2026, and the buttons came by themselves. **What was not:** that they go when a release is withdrawn. That was only tried with a small GitHub and a repository that are made up (`tests/helper/test_downloads.py`).
 
 ## Where a release comes from
 
