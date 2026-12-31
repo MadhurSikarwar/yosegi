@@ -37,7 +37,9 @@ struct Temps
 /** Finds ffmpeg or ffprobe next to the app, then on PATH. */
 String toolPath (const String& name);
 /** What the FFmpeg on this computer can do. It works when it has all that Yosegi needs. */
-struct FFmpegSupport { bool works = false; String version; bool old = false; /* the setup would install a newer one */ bool caged = false; /* it cannot reach other files or the network */ bool used = false; /* Yosegi works with it: it is caged, or somebody has allowed it without that */ String why; /* it is not caged */ }; FFmpegSupport ffmpegSupport();
+struct FFmpegSupport { bool works = false; String version; bool old = false; /* the setup would install a newer one */ bool caged = false; /* it cannot reach other files or the network */ bool used = false; /* Yosegi works with it: it is caged, or somebody has allowed it without that */ String why; /* it is not caged */ };
+/** Looks at the FFmpeg that Yosegi would use. `tested` is the version that Yosegi is tested with. Without it, the setup beside the program says that. */
+FFmpegSupport ffmpegSupport (const String& tested = {});
 /** Compares versions like 8.1.1. False if one of them is no such number, as with builds of a certain day. */
 bool olderThan (const String& version, const String& other);
 /** Why a program did not do its work. Somebody who stopped it gets Cancelled instead. */

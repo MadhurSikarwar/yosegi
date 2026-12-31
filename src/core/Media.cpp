@@ -43,9 +43,9 @@ String toolPath (const String& name)
     fail (name + " was not found. Choose Set up extras in the File menu to install FFmpeg.");
 }
 
-FFmpegSupport ffmpegSupport()
+FFmpegSupport ffmpegSupport (const String& tested)
 {
-    FFmpegSupport r; try { toolPath ("ffprobe"); const auto said = runTool ({ toolPath ("ffmpeg"), "-hide_banner", "-version" }, {}, {}, { 0, 60 }); r.version = said.fromFirstOccurrenceOf ("ffmpeg version ", false, false).upToFirstOccurrenceOf (" ", false, false).upToFirstOccurrenceOf ("-", false, false); r.works = true; for (auto* l : { "soxr", "mp3lame", "opus" }) r.works = r.works && said.contains ("--enable-lib" + String (l)); const auto cage = tryCage(); r.caged = cage.state == CageTrial::works; r.why = cage.why; r.used = r.caged || isolation == Isolation::compatible; r.old = olderThan (r.version, helperFile ("setup.ps1").loadFileAsString().fromFirstOccurrenceOf ("$version = '", false, false).upToFirstOccurrenceOf ("'", false, false)); } catch (const std::exception&) {} return r;
+    FFmpegSupport r; try { toolPath ("ffprobe"); const auto said = runTool ({ toolPath ("ffmpeg"), "-hide_banner", "-version" }, {}, {}, { 0, 60 }); r.version = said.fromFirstOccurrenceOf ("ffmpeg version ", false, false).upToFirstOccurrenceOf (" ", false, false).upToFirstOccurrenceOf ("-", false, false); r.works = true; for (auto* l : { "soxr", "mp3lame", "opus" }) r.works = r.works && said.contains ("--enable-lib" + String (l)); const auto cage = tryCage(); r.caged = cage.state == CageTrial::works; r.why = cage.why; r.used = r.caged || isolation == Isolation::compatible; r.old = olderThan (r.version, tested.isNotEmpty() ? tested : helperFile ("setup.ps1").loadFileAsString().fromFirstOccurrenceOf ("$version = '", false, false).upToFirstOccurrenceOf ("'", false, false)); } catch (const std::exception&) {} return r;
 }
 bool olderThan (const String& version, const String& other)
 {
