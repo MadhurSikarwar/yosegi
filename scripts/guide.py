@@ -1,4 +1,4 @@
-"""guide.py [OUT.pdf]: makes the user guide, docs/Yosegi-User-Guide.pdf, from docs/guide/guide.txt and the pictures beside it.
+"""guide.py [OUT.pdf]: makes the user guide, Yosegi-User-Guide.pdf, from docs/guide/guide.txt and the pictures beside it.
 Effects with their ranges, chains, keys, models and what each command does are read from the source of Yosegi, so that the guide says what the program does.
 Needs ReportLab. Says for each page how much room was left, because every page is meant to be full. The markup is explained at the top of guide.txt."""
 import io, math, re, sys
@@ -625,4 +625,4 @@ def build(out):
     back(c); c.showPage(); c.save(); print(f'{out}: {len(pages) + 2} pages, {Path(out).stat().st_size / 1e6:.1f} MB'); print('pages with room at the end (points):', thin or 'none')
 
 
-if __name__ == '__main__': build(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'docs/Yosegi-User-Guide.pdf')
+if __name__ == '__main__': build(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'Yosegi-User-Guide.pdf')

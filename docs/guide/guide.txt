@@ -1,4 +1,4 @@
-The text of the user guide. scripts/guide.py makes docs/Yosegi-User-Guide.pdf from it. Everything before the first chapter is left out.
+The text of the user guide. scripts/guide.py makes Yosegi-User-Guide.pdf from it. Everything before the first chapter is left out.
 
 === number | name | wood 0 to 7 | anchor | a sentence or two about the chapter
 == Section ; anchor term; term      the terms go into the index
