@@ -1,4 +1,4 @@
-# Whom the download of a model trusts, with certificates that are made here. Windows keeps old ones for years, and Python alone stumbles over them. That was the first fault that somebody found in 0.1.0.
+# Whom the download of a model trusts, with certificates that are made here. Windows keeps old ones for years, and Python alone stumbles over them. That was the first fault that a person found, in the first files of 0.1.0.
 # It changes whom this computer trusts, so it only runs in CI, on a computer that is thrown away.
 # Usage: certificates.ps1 python-with-pip-and-numpy folder-with-separate.py
 using namespace System.Security.Cryptography
@@ -32,9 +32,9 @@ try {
     $r = Ask $good $key; Check 'a server that nobody vouches for is refused' ($r.yosegi -like 'This computer does not trust the connection to localhost (*' -and $r.alone -ne 'ok') $r.yosegi
     Check 'it says so at once, and does not blame the connection' ([double]$r.seconds -lt 5 -and $r.yosegi -notmatch 'Check the connection' -and $r.yosegi.Length -lt 240) "$($r.seconds) s, $($r.yosegi)"; Check 'and neither does the setup of FFmpeg' ($r.setup -like 'This computer does not trust the connection to localhost.*') $r.setup
     Set-Known $root 'Root' 'LocalMachine' $true; $r = Ask $good $key; Check 'one that Windows knows is trusted' ($r.yosegi -eq 'ok' -and $r.alone -eq 'ok' -and $r.setup -eq 'ok') "$($r.alone), $($r.yosegi), $($r.setup)"
-    Set-Known $old 'CertificateAuthority' 'CurrentUser' $true; $r = Ask $good $key
-    Check 'with a certificate in Windows that has ended, Python alone gives up, as in 0.1.0' ($r.alone -match 'expired') $r.alone; Check 'and Yosegi does not' ($r.yosegi -eq 'ok' -and $r.setup -eq 'ok') "$($r.yosegi), $($r.setup)"
+    Set-Known $old 'CA' 'CurrentUser' $true; Check 'Windows keeps an old certificate' (Test-Path "Cert:\CurrentUser\CA\$($old.Thumbprint)"); $r = Ask $good $key
+    Check 'with a certificate in Windows that has ended, Python alone gives up, as Yosegi did at first' ($r.alone -match 'expired') $r.alone; Check 'and Yosegi does not' ($r.yosegi -eq 'ok' -and $r.setup -eq 'ok') "$($r.yosegi), $($r.setup)"
     # The repair does not trust more than before.
     $r = Ask $ended $key; Check 'a server whose own certificate has ended is refused' ($r.yosegi -like 'This computer does not trust*' -and $r.setup -like 'This computer does not trust*') "$($r.yosegi), $($r.setup)"; $r = Ask $other $key; Check 'and one that has the certificate of another' ($r.yosegi -like 'This computer does not trust*') $r.yosegi
-} finally { Set-Known $root 'Root' 'LocalMachine' $false; Set-Known $old 'CertificateAuthority' 'CurrentUser' $false; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+} finally { Set-Known $root 'Root' 'LocalMachine' $false; Set-Known $old 'CA' 'CurrentUser' $false; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 if ($bad) { "$bad PROBLEMS"; exit 1 }; 'the right ones are trusted'; exit 0

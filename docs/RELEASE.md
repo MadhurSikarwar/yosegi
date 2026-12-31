@@ -58,7 +58,7 @@ Nobody but the owner can download from a draft. So the README on `main` has no b
 - After publishing, `main` is one commit further than on your computer: `git pull` before you go on. That commit starts no other checks, because GitHub starts none for what a workflow pushes. It changes nothing that is built: the copy of the README in the packages has no buttons.
 - If the buttons do not come, open the workflow **Downloads** and choose **Run workflow**. It does the same.
 - GitHub takes the workflow from the commit of the tag. A version that must not be offered any more, for example because of a fault in its installer, goes into `WITHDRAWN` in the script.
-- **What was seen:** 0.1.0 was published on 31 December 2026, and the buttons came by themselves. **What was not:** that they go when a release is withdrawn. That was only tried with a small GitHub and a repository that are made up (`tests/helper/test_downloads.py`).
+- **What was seen:** when the first files of 0.1.0 were published on 31 December 2026, the buttons came by themselves. When the owner deleted that release some hours later, they went by themselves as well.
 
 ## Where a release comes from
 

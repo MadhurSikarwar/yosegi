@@ -1,6 +1,8 @@
 # The first version of Yosegi
 
-**[Yosegi 0.1.0](https://github.com/MadhurSikarwar/yosegi/releases/tag/v0.1.0) is public since 31 December 2026**, for Windows and Linux, both 64 bit. It was made from `6a5593b`. The owner decided on that day that the first version has this number and is not called a beta, and to publish it once everything that computers can try had passed twice. **The tests by hand had not been done.** They are still worth doing.
+**Yosegi 0.1.0 is the first version**, for Windows and Linux, both 64 bit. Its files are made from the commit that the tag [`v0.1.0`](https://github.com/MadhurSikarwar/yosegi/releases/tag/v0.1.0) names. The owner decided that it has this number and is not called a beta, and that it is published once everything that computers can try has passed. **The tests by hand have not been done.** They are still worth doing.
+
+**There were other files with this number.** They were made from `6a5593b` and could be downloaded for some hours on 31 December 2026. The first person who installed them could not download two of the models: Windows still kept a certificate that had ended, and Yosegi took it for the one that counts. The computers at GitHub are always new and have no such certificate, so no test had seen it. The owner withdrew the release and kept the number. What was repaired is in the [changelog](../CHANGELOG.md), and `tests/certificates.ps1` and `tests/released.ps1` now try computers that have old certificates or lack new ones.
 
 | | Windows | Linux |
 |---|---|---|
@@ -11,11 +13,11 @@
 | A signature that says who made it | BLOCKED BY CREDENTIALS. Windows warns before the first start | BLOCKED BY CREDENTIALS. Usual there |
 | Provenance attested by GitHub, checksums | Ready, with the tag | Ready, with the tag |
 | Tried by a person, with a real sound card | **Not yet.** [Six tests](MANUAL-TESTS.md) | **Not yet.** [The part about Linux](MANUAL-TESTS.md#on-linux) |
-| **Released** | On 31 December 2026, before these six tests | On 31 December 2026, before anybody had recorded with it |
+| **Released** | Before these six tests, as the owner decided | Before anybody had recorded with it |
 
-**What is open is in the owner's hands:** the tests by hand, a certificate for Windows, and a key for the packages for Linux. If a test by hand finds a fault, it is repaired in 0.1.1. The files of 0.1.0 are not exchanged, because people may have them.
+**What is open is in the owner's hands:** the tests by hand, a certificate for Windows, and a key for the packages for Linux. If a test by hand finds a fault, the next number is the better way to repair it. Two files with the same number can only be told apart by their checksums.
 
-What was checked for `6a5593b` before it was published:
+What was checked for `6a5593b`, from which the first files were made:
 
 | | Result |
 |---|---|
@@ -58,7 +60,7 @@ The record of the preparation of the first public release: what is done, what wa
 | Release workflow | VERIFIED but for signing | All five jobs have run for a tag, with both attestations and the draft. Signing needs a certificate |
 | CI for the final commit | VERIFIED for the commit on `main` | [Below](#ci) |
 | **Six tests by hand** | **REQUIRES MANUAL TESTING** | [MANUAL-TESTS.md](MANUAL-TESTS.md). None has been done |
-| The tag | Moved for the last time on 31 December 2026 | `v0.1.0` stood on `3f088d8`, from before the installer brought FFmpeg along. It stands on `6a5593b` now, and stays there |
+| The tag | Set again after the release was withdrawn | `v0.1.0` stood on `3f088d8`, from before the installer brought FFmpeg along, and then on `6a5593b`, from which the withdrawn files were made |
 | **Publishing the draft** | **REQUIRES OWNER DECISION** | [The steps](#how-to-publish) |
 | Everything in [BACKLOG.md](BACKLOG.md) | DEFERRED TO AFTER THE FIRST VERSION | |
 
@@ -254,7 +256,7 @@ Each step is up to the owner. 0.1.0 went this way, but for the steps 7 and 8. Fo
 
 After that: wait for the workflow [Downloads](https://github.com/MadhurSikarwar/yosegi/actions/workflows/downloads.yml), some minutes. It puts the download buttons into the README, [once everybody can use them](RELEASE.md#the-buttons-in-the-readme). Then put the date into the changelog.
 
-**If something is wrong before step 10:** delete the draft, then the tag with `git push origin :refs/tags/v0.1.0`, repair it, and begin again. After step 10 make 0.1.1 instead, because people may have the file.
+**If something is wrong before step 10:** delete the draft, then the tag with `git push origin :refs/tags/v0.1.0`, repair it, and begin again. After step 10 the next number is the better way, because people may have the file.
 
 ## Known limitations
 

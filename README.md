@@ -546,7 +546,7 @@ Without green tests for exactly that commit, the workflow makes no release. Ever
 
 ## Status and known limits
 
-The version is 0.1.1. The first one came out on 31 December 2026, and [the changelog](CHANGELOG.md) says what has changed since.
+The version is 0.1.0, the first one. An installer with that number could be downloaded for some hours on 31 December 2026, and was withdrawn. [The changelog](CHANGELOG.md) says what was repaired since.
 
 - **Plugins of other makers have hardly been tried.** Those that need a login, a dongle or a large library have not been tried at all. That is why a process of its own for each plugin is off until you switch it on, for all of them or for a single one.
 - **Nothing is signed yet**, so Windows warns about the installer.
