@@ -9,6 +9,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import sys
 import tempfile
 import threading
@@ -558,6 +559,30 @@ class Download(unittest.TestCase):
         for go in ("http://b.example/y", "ftp://b.example/y"):
             with self.assertRaises(urllib.error.URLError):
                 ask("https://a.example/x", go)
+
+    def test_a_server_that_is_not_trusted(self):
+        """Trying again does not help, and the connection is not what is wrong. tests/certificates.ps1 does this with real certificates."""
+        def refused(message, code):
+            e = ssl.SSLCertVerificationError(message)
+            e.verify_message, e.verify_code = message, code
+            return urllib.error.URLError(e)
+
+        for error, why in ((refused("certificate has expired", 10), "certificate has expired"), (refused("Eine Zertifikatkette wurde zwar verarbeitet, endete jedoch mit einem Stammzertifikat.", -2146762487), "error 800B0109"),
+                           (refused("", 0x800B0101), "error 800B0101"), (refused("प्रमाणपत्र", 0x800B0109), "error 800B0109")):
+            with mock.patch.object(urllib.request.OpenerDirector, "open", side_effect=error) as asked, self.assertRaises(SystemExit) as e:
+                sep.fetch("https://models.example/m", self.to, self.digest)
+            said = str(e.exception)
+            self.assertEqual(asked.call_count, 1)
+            self.assertIn(f"does not trust the connection to models.example ({why})", said)
+            self.assertNotIn("Check the connection", said)
+            self.assertLess(len(said), 230)  # there is room for four lines in the window of the installer
+
+    def test_the_system_decides_whom_to_trust(self):
+        context = sep.trust()
+        self.assertEqual(type(context).__module__.split(".")[-2:], ["truststore", "_api"])
+        with mock.patch.dict(sys.modules, {"pip._vendor": None}):
+            self.assertIsNone(sep.trust())  # a Python without pip decides by itself, and still looks at the certificate
+            self.fetch()
 
     def test_no_answer(self):
         self.cut = 99

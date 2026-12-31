@@ -16,9 +16,11 @@ import io
 import json
 import os
 import shutil
+import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from fractions import Fraction
 from pathlib import Path
@@ -114,14 +116,39 @@ class Closed(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def trust() -> ssl.SSLContext | None:
+    """Lets the system decide whether a server is the one that it says it is, as a browser does.
+
+    Python alone reads the store of Windows like a list. It then takes a certificate that has ended, although the server sends one that is good, and
+    does not see those that Windows only fetches when somebody needs them. On Linux it looks in one place, and not every system has them there.
+    pip comes with every Python that Yosegi sets up. It has what asks the system, and uses it for its own downloads. Without it, Python decides.
+    """
+    try:
+        from pip._vendor import truststore
+
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except (ImportError, AttributeError):
+        return None
+
+
+def distrusted(url: str, e: ssl.SSLCertVerificationError) -> str:
+    """Says in plain words that the connection is there, and that it is not trusted. What Windows says about it can be long, and in any language."""
+    why, code = str(getattr(e, "verify_message", "") or "").strip(), getattr(e, "verify_code", 0) or 0
+    if not why or len(why) > 60 or not why.isascii():
+        why = f"error {code & 0xFFFFFFFF:X}"
+    return (f"This computer does not trust the connection to {urllib.parse.urlsplit(url).hostname} ({why}). Are its date and time right? "
+            "If so, a virus scanner or this network may stand in between")
+
+
 def fetch(url: str, to: Path, digest: str, tell=lambda done, size: None) -> None:
     """Downloads a file, going on where an earlier try was broken off. It gets its name only if it is the right one."""
     part = to.with_suffix(".part")
+    opener = urllib.request.build_opener(Closed, urllib.request.HTTPSHandler(context=trust()))
     for attempt in range(5):
         have = part.stat().st_size if part.exists() else 0
         try:
             q = urllib.request.Request(url, headers={"User-Agent": "model-download", "Range": f"bytes={have}-"})
-            with urllib.request.build_opener(Closed).open(q, timeout=60) as r, open(part, "ab" if r.status == 206 else "wb") as f:
+            with opener.open(q, timeout=60) as r, open(part, "ab" if r.status == 206 else "wb") as f:
                 at = have if r.status == 206 else 0
                 size = at + int(r.headers.get("Content-Length") or 0)
                 if size > 1 << 30:
@@ -133,6 +160,8 @@ def fetch(url: str, to: Path, digest: str, tell=lambda done, size: None) -> None
                 if at < size:  # a connection that breaks looks like an end
                     raise ConnectionError("the connection broke off")
         except (OSError, TimeoutError) as e:
+            if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):  # it stays like that, however often it is tried
+                raise SystemExit(distrusted(url, getattr(e, "reason", e))) from None
             if getattr(e, "code", 0) == 416 or attempt == 4:  # there is nothing left to get, or no answer
                 if getattr(e, "code", 0) != 416:
                     raise SystemExit(f"The model could not be downloaded ({getattr(e, 'reason', e)}). Check the connection, then try again") from None
