@@ -13,7 +13,7 @@ This page says exactly what that means, and where it ends.
 | The first use of a model for separating songs, **File, Separation models**, or a model that you tick in the installer | huggingface.co or github.com | The same, and which model it is | The same |
 | **Source code**, **Licences** and links in **About Yosegi** open your browser | github.com | What a browser tells | |
 
-Nothing else. For each of these connections Windows decides whether the other side is who it says it is. It may ask Microsoft, or whoever has vouched for that server, about a certificate that it does not know yet, as it does for a browser. To see what is on the computer already, the installer starts the FFmpeg and the Python that it finds there. Nothing about that is sent anywhere.
+Nothing else. For each of these connections Windows decides whether the other side is who it says it is. For models and packages, the list that Mozilla keeps for Firefox counts as well. It may ask Microsoft, or whoever has vouched for that server, about a certificate that it does not know yet, as it does for a browser. To see what is on the computer already, the installer starts the FFmpeg and the Python that it finds there. Nothing about that is sent anywhere.
 
 The packages for Linux bring FFmpeg along, so they go online only for separation. **Once these things are there, all of Yosegi works without a connection.**
 

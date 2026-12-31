@@ -122,12 +122,16 @@ def trust() -> ssl.SSLContext | None:
     Python alone reads the store of Windows like a list. It then takes a certificate that has ended, although the server sends one that is good, and
     does not see those that Windows only fetches when somebody needs them. On Linux it looks in one place, and not every system has them there.
     pip comes with every Python that Yosegi sets up. It has what asks the system, and uses it for its own downloads. Without it, Python decides.
+    It also has the list that Mozilla keeps for Firefox. As with pip, a server that this list vouches for is good as well, because some companies
+    do not let Windows fetch what it is missing.
     """
     try:
-        from pip._vendor import truststore
+        from pip._vendor import certifi, truststore
 
-        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    except (ImportError, AttributeError):
+        context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(certifi.where())
+        return context
+    except (ImportError, AttributeError, OSError):
         return None
 
 
