@@ -1,6 +1,6 @@
-# Is Yosegi ready for its first version?
+# The first version of Yosegi
 
-As of 31 December 2026, for `main`. **It is 0.1.0**, for Windows and Linux, both 64 bit. The owner decided on that day that the first version that people get has this number and is not called a beta.
+**[Yosegi 0.1.0](https://github.com/MadhurSikarwar/yosegi/releases/tag/v0.1.0) is public since 31 December 2026**, for Windows and Linux, both 64 bit. It was made from `6a5593b`. The owner decided on that day that the first version has this number and is not called a beta, and to publish it once everything that computers can try had passed twice. **The tests by hand had not been done.** They are still worth doing.
 
 | | Windows | Linux |
 |---|---|---|
@@ -11,11 +11,21 @@ As of 31 December 2026, for `main`. **It is 0.1.0**, for Windows and Linux, both
 | A signature that says who made it | BLOCKED BY CREDENTIALS. Windows warns before the first start | BLOCKED BY CREDENTIALS. Usual there |
 | Provenance attested by GitHub, checksums | Ready, with the tag | Ready, with the tag |
 | Tried by a person, with a real sound card | **Not yet.** [Six tests](MANUAL-TESTS.md) | **Not yet.** [The part about Linux](MANUAL-TESTS.md#on-linux) |
-| **May it be released?** | **After these six tests** | **After one person has recorded with it** |
+| **Released** | On 31 December 2026, before these six tests | On 31 December 2026, before anybody had recorded with it |
 
-**What stands in the way is in the owner's hands**, in this order: the old draft, which has to go first, the tests by hand, and publishing the new draft. A certificate and a key for signing would be good, and need not wait for each other.
+**What is open is in the owner's hands:** the tests by hand, a certificate for Windows, and a key for the packages for Linux. If a test by hand finds a fault, it is repaired in 0.1.1. The files of 0.1.0 are not exchanged, because people may have them.
 
-**The draft from 28 December 2026 must not be published.** It has the same number, 0.1.0, and was never public. It is older than all of this, is only for Windows, cannot fetch FFmpeg by itself, and its installer loads libraries that lie beside it ([what was found](SECURITY-ARCHITECTURE.md#what-was-found-in-this-pass)). It was made from `3f088d8`. The right one has files for Linux as well.
+What was checked for `6a5593b` before it was published:
+
+| | Result |
+|---|---|
+| [CI for Windows](https://github.com/MadhurSikarwar/yosegi/actions/runs/52846991620), nine jobs | Green at the first attempt. In the window 1022 checks passed and 0 failed |
+| [Linux](https://github.com/MadhurSikarwar/yosegi/actions/runs/52846991364), ten jobs | Green at the first attempt, with the packages on six systems |
+| [The rehearsal of the release](https://github.com/MadhurSikarwar/yosegi/actions/runs/52847050288) | Green |
+| [The release itself](https://github.com/MadhurSikarwar/yosegi/actions/runs/52864114473), for the tag | Green, with the attestations and the draft |
+| The round before, for `8428c23` | Green as well. What was refined after it is in the [list of commits](https://github.com/MadhurSikarwar/yosegi/compare/8428c23...6a5593b) |
+
+A draft from 28 December 2026 had the same number. It was made from `3f088d8`, was only for Windows and never public, and its installer loaded libraries that lay beside it ([what was found](SECURITY-ARCHITECTURE.md#what-was-found-in-this-pass)). It was deleted before the tag was set again.
 
 The parts: [systems](PLATFORM-COMPATIBILITY.md), [security](SECURITY-ARCHITECTURE.md), [memory](MEMORY-SAFETY.md), [privacy](PRIVACY.md), [parts of others](DEPENDENCIES.md), [speed and size](PERFORMANCE.md), [models](SEPARATION-MODELS.md).
 
@@ -23,7 +33,7 @@ The parts: [systems](PLATFORM-COMPATIBILITY.md), [security](SECURITY-ARCHITECTUR
 
 # The first preparation, for the record
 
-This part is about the draft from 28 December 2026, for Windows, which was not published. It was called a beta then. Only [how to publish](#how-to-publish) is about the version of today.
+This part is about the draft from 28 December 2026, for Windows, which was not published and is deleted. It was called a beta then. What it says about the state of things is from that day. Only [how to publish](#how-to-publish) is about today.
 
 The record of the preparation of the first public release: what is done, what was checked, what is missing, and how to publish. It takes over from the last technical check, whose measurements are in the second half of this page.
 
@@ -48,7 +58,7 @@ The record of the preparation of the first public release: what is done, what wa
 | Release workflow | VERIFIED but for signing | All five jobs have run for a tag, with both attestations and the draft. Signing needs a certificate |
 | CI for the final commit | VERIFIED for the commit on `main` | [Below](#ci) |
 | **Six tests by hand** | **REQUIRES MANUAL TESTING** | [MANUAL-TESTS.md](MANUAL-TESTS.md). None has been done |
-| The tag | Moves only when the owner says so | `v0.1.0` stood on `3f088d8`, from before the installer brought FFmpeg along. Its draft must not be published |
+| The tag | Moved for the last time on 31 December 2026 | `v0.1.0` stood on `3f088d8`, from before the installer brought FFmpeg along. It stands on `6a5593b` now, and stays there |
 | **Publishing the draft** | **REQUIRES OWNER DECISION** | [The steps](#how-to-publish) |
 | Everything in [BACKLOG.md](BACKLOG.md) | DEFERRED TO AFTER THE FIRST VERSION | |
 
@@ -210,7 +220,7 @@ What failed in CI 51 looked like a matter of security: a program that Yosegi sta
 
 ## How to publish
 
-Each step is up to the owner. The draft from 28 December 2026 and its tag have to go first, as described at the end of this part. Otherwise the workflow stops before it makes the new draft.
+Each step is up to the owner. 0.1.0 went this way, but for the steps 7 and 8. For the next version put its number in the place of 0.1.0. If there is a draft for that number already, it has to go first together with its tag, as described at the end of this part. Otherwise the workflow stops before it makes a new one.
 
 1. **Look which commit it is.**
    ```powershell
@@ -239,7 +249,7 @@ Each step is up to the owner. The draft from 28 December 2026 and its tag have t
    ```
    The last line has to be "all of it is right".
 8. **The six tests by hand** with this installer: [MANUAL-TESTS.md](MANUAL-TESTS.md). If one fails, do not publish.
-9. In the draft, choose **Edit** and look that **Set as the latest release** is ticked.
+9. In the draft, choose **Edit** and look that **Pre-release** is not chosen. For the first release GitHub asked nothing else and marked it as the latest by itself. If there is a box **Set as the latest release**, it has to be ticked.
 10. **Publish release.**
 
 After that: wait for the workflow [Downloads](https://github.com/MadhurSikarwar/yosegi/actions/workflows/downloads.yml), some minutes. It puts the download buttons into the README, [once everybody can use them](RELEASE.md#the-buttons-in-the-readme). Then put the date into the changelog.
