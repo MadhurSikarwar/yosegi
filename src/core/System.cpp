@@ -179,7 +179,7 @@ SaveLock::SaveLock (const juce::File& target, int ms)
 }
 SaveLock::~SaveLock() { if (handle) CloseHandle (handle); }
 
-bool onlyMine (const juce::File& folder, bool) { return folder.createDirectory().wasOk(); }
+bool onlyMine (const juce::File& folder, bool) { return makeFolder (folder); }
 bool moveToNew (const juce::File& from, const juce::File& to) { return MoveFileExW (from.getFullPathName().toWideCharPointer(), to.getFullPathName().toWideCharPointer(), MOVEFILE_WRITE_THROUGH) != FALSE; }
 juce::uint32 lastFileError() { return GetLastError(); }
 /** Gives a new file what the one before had besides its content: when it was made, and who may do what with it, where that does not come from the folder. */

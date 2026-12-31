@@ -1,4 +1,5 @@
 #include "Pcm.h"
+#include "System.h"
 
 namespace yosegi
 {
@@ -36,7 +37,7 @@ void PcmFile::touch (int64 start, int64 n) const
 
 PcmWriter::PcmWriter (const juce::File& t) : target (t), temp (t.getSiblingFile (t.getFileNameWithoutExtension() + "." + newId().substring (0, 8) + ".part"))
 {
-    target.getParentDirectory().createDirectory(); out = temp.createOutputStream (1 << 20);
+    makeFolder (target.getParentDirectory()); out = temp.createOutputStream (1 << 20);
     if (out == nullptr) throw std::runtime_error (("Cannot write to " + target.getParentDirectory().getFullPathName()).toStdString());
 }
 PcmWriter::~PcmWriter() { if (out) { out.reset(); temp.deleteFile(); } }

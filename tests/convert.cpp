@@ -1,6 +1,7 @@
 #include "Helpers.h"
 #include "core/Convert.h"
 #include "core/Inspect.h"
+#include "core/System.h"
 
 using namespace yosegi;
 using namespace yosegi::test;
@@ -26,6 +27,15 @@ String whyNot (const std::function<void()>& f) { try { f(); } catch (const std::
 void that (bool ok, const char* what, const String& info, int line) { yosegi::test::check (ok, what, __FILE__, line, info.toStdString()); }
 }
 
+TEST ("convert: many at once make the same new folder")
+{
+    // Three files are converted at a time, and all of them may be the first in a folder that is not there yet. Each has to come out of this with the folder, also when those above it are new as well.
+    const auto top = folder ("made at once"); const int threads = 8, rounds = 300; std::atomic<int> without { 0 }, ready { 0 }; std::atomic<int> turn { -1 }; std::vector<std::thread> all;
+    for (int t = 0; t < threads; ++t) all.emplace_back ([&, t] { for (int k = 0; k < rounds; ++k) { const auto d = top.getChildFile (String (k)).getChildFile ("Album").getChildFile (t % 2 ? "CD 1" : "CD 2"); ++ready; while (turn < k) std::this_thread::yield(); if (! makeFolder (d) || ! d.isDirectory()) ++without; } });
+    for (int k = 0; k < rounds; ++k) { while (ready < threads * (k + 1)) std::this_thread::yield(); turn = k; } for (auto& t : all) t.join();
+    that (without == 0, "everybody has the folder", String (without.load()) + " of " + String (threads * rounds) + " do not", __LINE__); CHECK (makeFolder (top)); // one that is there is fine
+    const auto file = top.getChildFile ("a file"); file.replaceWithText ("x"); CHECK (! makeFolder (file) && ! makeFolder (file.getChildFile ("below")) && file.loadFileAsString() == "x"); // what cannot be made still says so
+}
 TEST ("convert: tags and artwork go along to every format")
 {
     const auto d = folder ("tags"), src = tagged (d.getChildFile ("in ü.mp3"), { "-c:a", "libmp3lame", "-b:a", "192k" }, 4, "s16p"); const auto was = probe (src).tags; const auto art = coverOf (src); CHECK (was.at ("title") == String::fromUTF8 ("A = B; #1 \\ é") && ! was.contains ("encoder") && art.getSize() > 1000);

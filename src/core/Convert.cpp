@@ -87,7 +87,7 @@ Converted convert (const juce::File& from, const ConvertSettings& c, const juce:
         else if (p.cover >= 0) try { const auto old = temp (".cover"); juce::StringArray a { toolPath ("ffmpeg"), "-v", "error", "-nostdin", "-y" }; a.addArray (onlyFile (from)); a.addArray ({ "-map", "0:" + String (p.cover), "-c", "copy", "-frames:v", "1", "-f", "image2pipe", old.getFullPathName() }); runMedia (a, job); coverJpeg (old, jpg, job); s.cover = jpg.getFullPathName(); if (p.info.codec == "opus" && p.info.duration > 0) p.info.bitRate -= (int) ((double) old.getSize() * 4 / 3 * 8 / p.info.duration); /* Ogg only tells the rate of the whole file */ }
         catch (const Cancelled&) { throw; } catch (const std::exception&) { r.note = "The artwork could not be read, so it was left out"; }
     }
-    if (const auto d = to.getParentDirectory(); ! d.isDirectory() && d.createDirectory().failed()) fail ("Could not make the folder " + d.getFullPathName());
+    if (const auto d = to.getParentDirectory(); ! makeFolder (d)) fail ("Could not make the folder " + d.getFullPathName());
     const auto part = temp.add (to.getSiblingFile (to.getFileNameWithoutExtension() + "." + temp.id.substring (0, 6) + ".new" + to.getFileExtension())); const double limit = format (s.format).lossy ? c.megabytes * 1048576 : 0; Encoded e;
     if (canCopy (c, p.info)) { e = copySound (from, p.info, s, part, job.part (0.05, 0.9, "Copying")); r.copied = limit <= 0 || (double) e.bytes <= limit; if (r.copied && s.strict) { r.loudness = measureFile (part, job.part (0.9, 1, "Checking")); if (! (r.loudness->truePeakDb <= s.ceiling + ceilingTolerance)) { r.copied = false; r.loudness.reset(); } } }
     if (! r.copied)

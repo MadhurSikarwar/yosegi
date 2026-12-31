@@ -13,3 +13,4 @@ The first version, for Windows and Linux. [Its release notes](docs/releases/0.1.
 - A connection that is not trusted is called that, and no longer a connection that is missing. That also goes for FFmpeg, for example when the date of the computer is wrong
 - The installer for Windows looks at what is here already, and shows what is here and what has to be downloaded, with its size. A good FFmpeg that is on the computer is used, and not downloaded again
 - When Yosegi is removed, it shows what was downloaded for it, and a tick deletes that as well. A copy of the uninstaller from an earlier time goes with it
+- When several files were converted at once into a folder that was not there yet, one of them could fail with "Could not make the folder", because two had made it at the same moment

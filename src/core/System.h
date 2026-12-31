@@ -177,6 +177,8 @@ inline std::atomic<juce::int64> testFree { -1 }; juce::int64 freeRoom (const juc
 juce::uint32 readWhole (const juce::File&, juce::MemoryBlock&, juce::int64 most);
 /** Makes a folder that only this user can look into, or makes one that is there like that, if `alsoOld`. On Windows the folders of a user are so from the beginning. False when it could not be done, or when it belongs to somebody else. */
 bool onlyMine (const juce::File& folder, bool alsoOld = true);
+/** Makes a folder, and those above it that are missing. JUCE looks first and makes it afterwards, and takes it for a failure when somebody else has made the same one in between, as several files do that are converted at the same time. Here it only counts whether it is there in the end. */
+inline bool makeFolder (const juce::File& d) { if (d.isDirectory()) return true; const auto above = d.getParentDirectory(); return above != d && makeFolder (above) && (d.createDirectory().wasOk() || d.isDirectory()); }
 /** Gives a file its final name, and fails when something with that name is already there. */
 bool moveToNew (const juce::File& from, const juce::File& to);
 /** Puts a finished file in the place of another in one step, so that there is always a whole one, whenever the program or the computer stops. Tries again while a virus scanner or a cloud folder holds it. Returns 0, or what Windows says is wrong. */

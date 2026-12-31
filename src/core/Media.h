@@ -1,6 +1,7 @@
 #pragma once
 #include "Pcm.h"
 #include "Saving.h"
+#include "System.h"
 
 namespace yosegi
 {
@@ -18,7 +19,7 @@ struct Job
 struct Folders
 {
     static juce::File home(); // %USERPROFILE%\.yosegi, or YOSEGI_HOME
-    static juce::File cache (const char* kind) { auto f = home().getChildFile ("cache").getChildFile (kind); f.createDirectory(); return f; }
+    static juce::File cache (const char* kind) { auto f = home().getChildFile ("cache").getChildFile (kind); makeFolder (f); return f; }
     /** For files that are only needed while this run of the program lasts. No other run looks into it before this one has ended. */
     static juce::File temporary();
     static String runLock (const String& folder) { return "yosegi-" + folder; }

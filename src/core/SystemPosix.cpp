@@ -595,7 +595,7 @@ SaveLock::~SaveLock() { if (handle) { ::unlink (raw (name.getFullPathName())); o
 
 bool onlyMine (const juce::File& folder, bool alsoOld)
 {
-    const auto path = folder.getFullPathName(); if (! folder.isDirectory()) { folder.getParentDirectory().createDirectory(); ::mkdir (raw (path), 0700); }
+    const auto path = folder.getFullPathName(); if (! folder.isDirectory()) { makeFolder (folder.getParentDirectory()); ::mkdir (raw (path), 0700); }
     struct stat s {}; if (::stat (raw (path), &s) != 0 || ! S_ISDIR (s.st_mode) || s.st_uid != getuid()) return false; return (s.st_mode & 077) == 0 || (alsoOld && ::chmod (raw (path), s.st_mode & 0700) == 0);
 }
 bool moveToNew (const juce::File& from, const juce::File& to) { toDisk (from); if (! renameToNew (raw (from.getFullPathName()), raw (to.getFullPathName()))) return false; toDisk (to.getParentDirectory()); return true; }
