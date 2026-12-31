@@ -57,15 +57,16 @@ static juce::String quoted (const juce::String& a)
 
 static const wchar_t* cageName() { static const std::wstring name = [] { auto s = juce::SystemStats::getEnvironmentVariable ("YOSEGI_CAGE", "Yosegi.Media").substring (0, 60); return std::wstring (s.toWideCharPointer()); }(); return name.c_str(); }
 /** What Windows knows the cage by. Null when it cannot be made at the moment. Only one that was made is remembered, so that the next program asks again. */
+static std::atomic<bool> cageWasMade { false };
 static PSID cageId()
 {
     static std::atomic<PSID> known { nullptr }; if (auto* id = known.load()) return id;
-    PSID id = nullptr; const auto made = CreateAppContainerProfile (cageName(), L"Yosegi media tools", L"Where Yosegi lets FFmpeg read and write recordings", nullptr, 0, &id);
+    PSID id = nullptr; const auto made = CreateAppContainerProfile (cageName(), L"Yosegi media tools", L"Where Yosegi lets FFmpeg read and write recordings", nullptr, 0, &id); if (SUCCEEDED (made)) cageWasMade = true;
     if (made == HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS) && FAILED (DeriveAppContainerSidFromAppContainerName (cageName(), &id))) id = nullptr;
     if (id == nullptr) { SetLastError ((DWORD) made); return nullptr; }
     PSID before = nullptr; if (! known.compare_exchange_strong (before, id)) { FreeSid (id); return before; } return id;
 }
-bool Cage::remove() { return SUCCEEDED (DeleteAppContainerProfile (cageName())); }
+bool Cage::remove() { return SUCCEEDED (DeleteAppContainerProfile (cageName())); } bool Cage::madeHere() { return cageWasMade; }
 static HANDLE openFor (const juce::File& f, DWORD access, DWORD share, DWORD how) { SECURITY_ATTRIBUTES open { sizeof (SECURITY_ATTRIBUTES), nullptr, TRUE }; return CreateFileW (f.getFullPathName().toWideCharPointer(), access, share, &open, how, FILE_ATTRIBUTE_NORMAL, nullptr); }
 int Cage::read (const juce::File& f) { auto* h = openFor (f, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING); if (h == INVALID_HANDLE_VALUE) return 0; files.push_back (h); return (int) files.size() + 2; }
 int Cage::write (const juce::File& f, bool onlyNew)

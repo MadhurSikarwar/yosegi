@@ -80,6 +80,8 @@ public:
     static constexpr juce::int64 memory = 4LL << 30;
     /** Takes away what Windows keeps for the cage of this user: a name and an empty folder. */
     static bool remove();
+    /** Whether this program has made it, because there was none. All copies of Yosegi share one, so nobody else may take it away while they run. */
+    static bool madeHere();
 
 private:
     friend class Process; std::vector<void*> files; void* again = nullptr; JUCE_DECLARE_NON_COPYABLE (Cage)

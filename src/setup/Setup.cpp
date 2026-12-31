@@ -112,10 +112,10 @@ String versionIn (const File& folder)
     auto n = juce::StringArray::fromTokens (exe.getVersion(), ".", {}); n.removeRange (3, n.size()); return n.isEmpty() ? String ("?") : n.joinIntoString (".");
 }
 /** The FFmpeg that Yosegi would use on this computer, wherever it came from, as Yosegi itself judges it. One beside the installer is not even started: that is a folder for downloads most of the time, and anybody may have put it there. */
-yosegi::FFmpegSupport ffmpegHere (const File& folder)
+yosegi::FFmpegSupport ffmpegHere()
 {
     for (auto* n : { "ffmpeg.exe", "ffprobe.exe" }) if (self().getSiblingFile (n).exists()) return {};
-    const auto f = yosegi::ffmpegSupport (ffmpegVersion); if (versionIn (folder).isEmpty() && versionIn (defaultFolder()).isEmpty()) yosegi::Cage::remove(); /* it was only tried, and perhaps nothing is installed after that */ return f;
+    return yosegi::ffmpegSupport (ffmpegVersion);
 }
 /** Nothing has to be fetched: it can do all that Yosegi asks of it, it can be kept away from other files, and it has no faults that are known. */
 bool fits (const yosegi::FFmpegSupport& f) { return f.works && f.caged && ! f.old; }
@@ -142,7 +142,7 @@ juce::int64 sizeOf (const std::vector<Download>& all) { juce::int64 n = 0; for (
 /** Deletes them. A folder gets another name first, so that nobody finds half of it, and one that is in use stays whole. Returns what is still there, in words. */
 String removeDownloads (const std::vector<Download>& all, const yosegi::Job& job, const std::function<void (const String&)>& say)
 {
-    yosegi::NamedLock lock ("yosegi-separation"); if (! lock.enter (0)) return "A song is being separated right now, so the downloads are still there."; juce::StringArray left;
+    yosegi::NamedLock lock ("yosegi-separation"); if (! lock.enter (5000)) return "A song is being separated right now, so the downloads are still there."; juce::StringArray left;
     for (auto& d : all) for (auto& f : d.files) { if (job.cancelled && job.cancelled()) { left.addIfNotAlreadyThere (d.label); continue; } say ("Deleting " + f.getFileName() + "..."); if (! (f.isDirectory() ? yosegi::dropFolder (f) : yosegi::patiently (patience, [&] (juce::uint32&) { return f.deleteFile(); }) == 0)) left.addIfNotAlreadyThere (d.label); }
     const auto home = yosegi::Folders::home(); for (auto& f : home.findChildFiles (File::findDirectories, false, ".old-*")) if (! clear (f)) left.addIfNotAlreadyThere (f.getFileName()); const auto models = yosegi::modelsFolder(); if (models.isDirectory() && models.getNumberOfChildFiles (File::findFilesAndDirectories) == 0) models.deleteFile();
     return left.isEmpty() ? String() : "Not deleted, because it is in use or was skipped: " + left.joinIntoString (", ") + ". It is in " + home.getFullPathName() + ".";
@@ -208,19 +208,21 @@ public:
         {
             if (missing()) { fetch(); return; } if (stage == Stage::done) { open(); return; }
             o.songs = songs.getToggleState(); o.shortcuts = o.remove || shortcuts.getToggleState(); if (! rows.isEmpty()) { o.models.clear(); for (auto* q : rows) if (q->box.getToggleState() && ! q->here) o.models.add (q->model.key); }
-            error = o.remove ? remove (o) : install (o); if (error.isNotEmpty()) { arrange(); return; }
+            error = o.remove ? remove (o) : install (o); if (error.isNotEmpty()) { arrange(); return; } installed_ = true;
             looker.signalThreadShouldExit(); if (! o.remove || (o.downloads && ! mine.empty())) fetch(); else show (Stage::done);
         };
     }
     ~Page() override { looker.stopThread (20000); stopThread (20000); }
+    /** Whether anything was put in its place or taken away. */
+    bool didAnything() const { return installed_; }
     /** Looks at what is on this computer already, while the window can be used. Installing waits only for what it has to know. */
     void look()
     {
-        looker.work = [this, w = me, to = o.to, removing = o.remove, python = here.tools]
+        looker.work = [this, w = me, removing = o.remove, python = here.tools]
         {
             yosegi::Job job; job.cancelled = [this] { return looker.threadShouldExit(); }; auto later = [w] (auto f) { juce::MessageManager::callAsync ([w, f] { if (w) f (*w); }); };
             if (removing) { try { const auto all = downloads (job); later ([all] (Page& p) { p.found (all); }); } catch (const yosegi::Cancelled&) {} return; }
-            const auto f = ffmpegHere (to); enough = fits (f); looked = true; later ([f] (Page& p) { auto h = p.here; h.ffmpeg = f; h.looked = true; p.found (h); });
+            const auto f = ffmpegHere(); enough = fits (f); looked = true; later ([f] (Page& p) { auto h = p.here; h.ffmpeg = f; h.looked = true; p.found (h); });
             if (python && ! toolsRun (job) && ! looker.threadShouldExit()) later ([] (Page& p) { auto h = p.here; h.tools = false; h.broken = true; p.found (h); });
         };
         looker.startThread();
@@ -330,7 +332,7 @@ private:
         later ([r] (Page& p) { p.show (Stage::done, r.wrong, r.at); });
     }
     Options o; Button go { "Install", Button::Style::primary }, cancel { "Cancel" }, where { "Change folder..." }; Line program { "Yosegi" }, ffmpeg { "FFmpeg" }, tools { "Tools" }; juce::ToggleButton also; /* what was downloaded goes as well */ std::vector<Download> mine; Here here;
-    struct Looker : juce::Thread { Looker() : Thread ("Look") {} void run() override { work(); } std::function<void()> work; } looker; std::atomic<bool> looked { false }, enough { false }; /* what the thread that fetches has to know about FFmpeg */ const String offer { "Also set up separating songs into instruments" }; juce::ToggleButton shortcuts { "Shortcuts on the desktop and in the Start menu" }, songs; juce::Rectangle<int> below; /* the list */ std::unique_ptr<juce::FileChooser> chooser; const int card; String error, note, /* what the setup says, or in the end what went wrong with it */ name; /* of the model */ Stage stage = Stage::ask; Extra at = Extra::ffmpeg; const SafePointer<Page> me { this };
+    struct Looker : juce::Thread { Looker() : Thread ("Look") {} void run() override { work(); } std::function<void()> work; } looker; bool installed_ = false; std::atomic<bool> looked { false }, enough { false }; /* what the thread that fetches has to know about FFmpeg */ const String offer { "Also set up separating songs into instruments" }; juce::ToggleButton shortcuts { "Shortcuts on the desktop and in the Start menu" }, songs; juce::Rectangle<int> below; /* the list */ std::unique_ptr<juce::FileChooser> chooser; const int card; String error, note, /* what the setup says, or in the end what went wrong with it */ name; /* of the model */ Stage stage = Stage::ask; Extra at = Extra::ffmpeg; const SafePointer<Page> me { this };
 };
 
 #ifndef YOSEGI_SETUP_PAGE_ONLY // the tests of the window only look at the page
@@ -350,12 +352,16 @@ public:
         if (o.quiet)
         {
             auto e = o.remove ? remove (o) : o.wrong.isNotEmpty() ? o.wrong : install (o); int code = e.isEmpty() ? 0 : 1; if (code == 0 && o.remove && o.downloads) if (e = removeDownloads (downloads ({}), {}, [] (const String&) {}); e.isNotEmpty()) code = 3;
-            if (code == 0 && ! o.remove) if (e = fetchAll (o, o.ffmpeg && ! fits (ffmpegHere (o.to)), {}, [] (Extra, const String&) {}, [] (const String& l) { std::cout << l << std::endl; }).wrong; e.isNotEmpty()) code = 3; /* Yosegi is there, and this is not */
+            if (code == 0 && ! o.remove) if (e = fetchAll (o, o.ffmpeg && ! fits (ffmpegHere()), {}, [] (Extra, const String&) {}, [] (const String& l) { std::cout << l << std::endl; }).wrong; e.isNotEmpty()) code = 3; /* Yosegi is there, and this is not */
             if (e.isNotEmpty()) std::cerr << e << std::endl; setApplicationReturnValue (code); quit(); return;
         }
         window = std::make_unique<Window> (o);
     }
-    void shutdown() override { window.reset(); juce::LookAndFeel::setDefaultLookAndFeel (nullptr); }
+    void shutdown() override
+    {
+        // Whoever only had a look and left keeps nothing of it: the cage that FFmpeg was tried in goes, if nobody had one before.
+        const bool only = window && ! dynamic_cast<Page*> (window->getContentComponent())->didAnything(); window.reset(); if (only && yosegi::Cage::madeHere()) yosegi::Cage::remove(); juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
 
 private:
     struct Window : juce::DocumentWindow { explicit Window (const Options& o) : DocumentWindow ("Yosegi Setup", col::edge, closeButton) { setUsingNativeTitleBar (true); auto* page = new Page (o, nvidiaMemory()); setContentOwned (page, true); setResizable (false, false); centreWithSize (getWidth(), getHeight()); setVisible (true); page->look(); } void closeButtonPressed() override { juce::JUCEApplication::quit(); } };

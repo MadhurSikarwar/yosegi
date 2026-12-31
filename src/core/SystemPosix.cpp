@@ -322,7 +322,7 @@ int fence (const juce::File& program)
 #endif
 } // namespace
 
-bool Cage::remove() { return true; } // nothing is kept for it
+bool Cage::remove() { return true; } bool Cage::madeHere() { return false; } // nothing is kept for it
 int Cage::read (const juce::File& f) { const int fd = openFor (f, O_RDONLY); if (fd < 0) return 0; files.push_back (handleOf (fd)); return (int) files.size() + 2; }
 int Cage::write (const juce::File& f, bool onlyNew)
 {
