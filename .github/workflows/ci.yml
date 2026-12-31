@@ -227,6 +227,8 @@ jobs:
           scripts\ci-run.ps1 -Log separated.log pwsh -NoProfile -File tests\separation.ps1 $data "$PWD\helper"; $code = $LASTEXITCODE
           # The networks that Yosegi has itself, with the PyTorch that people get.
           $env:YOSEGI_NEED_TORCH = 1; scripts\ci-run.ps1 -Log networks.log (Get-ChildItem $data -Recurse -Filter python.exe | Select-Object -First 1).FullName tests\helper\test_separate.py Networks; if ($code -or $LASTEXITCODE) { exit 1 }
+      - name: Whom the download of a model trusts
+        run: scripts\ci-run.ps1 -Log certificates.log pwsh -NoProfile -File tests\certificates.ps1 (Get-ChildItem "$env:RUNNER_TEMP\separation home" -Recurse -Filter python.exe | Select-Object -First 1).FullName "$PWD\helper"; $code = $LASTEXITCODE; Get-Content certificates.log; if ($code) { exit 1 }
       - name: Every part is named with its licence
         run: scripts\ci-run.ps1 -Log parts.log python scripts/parts.py
       - name: The downloads in the README are those that the script writes

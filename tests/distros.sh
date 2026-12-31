@@ -16,4 +16,8 @@ fi
 if command -v dnf > /dev/null; then dnf install -y -q freetype fontconfig alsa-lib libX11 libXext libXinerama libXrandr libXcursor libXrender google-noto-sans-fonts > /dev/null 2>&1; fi
 rm -rf "$YOSEGI_HOME"; mkdir -p "$YOSEGI_HOME"; cp "$in/Yosegi-Linux.AppImage" "$work/"; chmod +x "$work/Yosegi-Linux.AppImage"; (cd "$work" && ./Yosegi-Linux.AppImage --appimage-extract > /dev/null); check "nothing is missing for the AppImage" bash -c "! ldd \$(find '$work/squashfs-root' -name Yosegi -type f | head -1) | grep 'not found'"
 check "the AppImage starts and goes on running" runs xvfb-run -a "$work/Yosegi-Linux.AppImage" --appimage-extract-and-run
+# Two models, one from each server, with the Python that Yosegi sets up. Every system keeps the list of whom it trusts in another place.
+if command -v apt-get > /dev/null; then apt-get install -y curl ca-certificates > /dev/null 2>&1; fi
+helper="$(dirname "$(find "$work/squashfs-root" -name separate.py | head -1)")"; model() { "$YOSEGI_HOME/python/bin/python3" -I -u "$helper/separate.py" --get "$1" && ls "$YOSEGI_HOME/models" | grep -q "$2"; }
+check "separating songs can be set up" sh "$helper/setup.sh" separation --cpu; check "a model comes from GitHub" model scnet scnet_checkpoint; check "and one from Hugging Face" model htdemucs_6s 5c90dfd2
 [ $bad = 0 ] && echo "DONE" || { echo "$bad PROBLEMS"; exit 1; }
